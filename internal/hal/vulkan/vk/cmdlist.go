@@ -2,7 +2,11 @@
 
 package vk
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/go-webgpu/goffi/ffi"
+)
 
 // A CmdList holds the vkCmd* calls of a render pass back so that commands
 // the encoder only learns it needs when the pass ends, its barriers, can
@@ -11,7 +15,7 @@ import "unsafe"
 // While holding (SetHold), every method records its call: its arguments are
 // copied into Go memory, including what a pointer argument points to, so
 // nothing the caller passed needs to outlive the method. Flush then makes
-// the recorded calls in order, each through its Commands wrapper, and the
+// the recorded calls in order, all of them in one ffi.CallBatch, and the
 // command buffer receives the same commands in the same order as if they
 // had been made at once. A vkCmd* function returns nothing and only appends
 // to its command buffer, so the delay is invisible to Vulkan.
@@ -29,6 +33,9 @@ type CmdList struct {
 	chunks []*cmdChunk // filled in order; chunks[cur] is being filled
 	cur    int
 	hold   bool
+
+	// batch is the C calls of a flush, kept between flushes (cmdlist_batch.go).
+	batch []ffi.BatchCall
 
 	// replay, when set, receives each record instead of the driver (tests).
 	replay func(r *cmdRecord, data []uint64)
@@ -114,14 +121,16 @@ func (l *CmdList) Discard() {
 	l.cur = 0
 }
 
-// Flush makes the recorded calls, in order, and empties the list.
+// Flush makes the recorded calls, in order, with one transition into C for
+// all of them (ffi.CallBatch), and empties the list.
 func (l *CmdList) Flush() {
+	if l.replay == nil {
+		l.flushBatch()
+	}
 	for _, c := range l.chunks[:l.cur+1] {
-		for i := range c.recs[:c.n] {
-			if l.replay != nil {
+		if l.replay != nil {
+			for i := range c.recs[:c.n] {
 				l.replay(&c.recs[i], c.data[:])
-			} else {
-				l.call(&c.recs[i], c.data[:])
 			}
 		}
 		c.n, c.used = 0, 0
@@ -158,62 +167,6 @@ func wordsOf[T any]() int {
 // at returns the data word i as a *T.
 func at[T any](data []uint64, i uint32) *T {
 	return (*T)(unsafe.Pointer(&data[i]))
-}
-
-// call makes the recorded call r through its Commands wrapper; data is the
-// chunk's data words.
-func (l *CmdList) call(r *cmdRecord, data []uint64) {
-	c, cb, a := l.cmds, r.cb, &r.args
-	switch r.op {
-	case opDraw:
-		c.CmdDraw(cb, uint32(a[0]), uint32(a[1]), uint32(a[2]), uint32(a[3]))
-	case opDrawIndexed:
-		c.CmdDrawIndexed(cb, uint32(a[0]), uint32(a[1]), uint32(a[2]), int32(uint32(a[3])), uint32(a[4]))
-	case opBindPipeline:
-		c.CmdBindPipeline(cb, PipelineBindPoint(a[0]), Pipeline(a[1]))
-	case opBindDescriptorSet:
-		var offsets *uint32
-		if n := a[3]; n > 0 {
-			offsets = at[uint32](data, r.data+1)
-		}
-		c.CmdBindDescriptorSets(cb, PipelineBindPoint(a[0]), PipelineLayout(a[1]), uint32(a[2]), 1,
-			at[DescriptorSet](data, r.data), uint32(a[3]), offsets)
-	case opBindVertexBuffer:
-		c.CmdBindVertexBuffers(cb, uint32(a[0]), 1, at[Buffer](data, r.data), at[DeviceSize](data, r.data+1))
-	case opBindIndexBuffer:
-		c.CmdBindIndexBuffer(cb, Buffer(a[0]), DeviceSize(a[1]), IndexType(a[2]))
-	case opSetViewport:
-		c.CmdSetViewport(cb, 0, 1, at[Viewport](data, r.data))
-	case opSetScissor:
-		c.CmdSetScissor(cb, 0, 1, at[Rect2D](data, r.data))
-	case opSetBlendConstants:
-		c.CmdSetBlendConstants(cb, *at[[4]float32](data, r.data))
-	case opSetStencilReference:
-		c.CmdSetStencilReference(cb, StencilFaceFlags(a[0]), uint32(a[1]))
-	case opBeginRenderPass:
-		info := at[RenderPassBeginInfo](data, r.data)
-		if info.ClearValueCount > 0 {
-			info.PClearValues = at[ClearValue](data, r.data+uint32(wordsOf[RenderPassBeginInfo]()))
-		}
-		c.CmdBeginRenderPass(cb, info, SubpassContents(a[0]))
-		info.PClearValues = nil
-	case opEndRenderPass:
-		c.CmdEndRenderPass(cb)
-	case opDrawIndirect:
-		c.CmdDrawIndirect(cb, Buffer(a[0]), DeviceSize(a[1]), uint32(a[2]), uint32(a[3]))
-	case opDrawIndexedIndirect:
-		c.CmdDrawIndexedIndirect(cb, Buffer(a[0]), DeviceSize(a[1]), uint32(a[2]), uint32(a[3]))
-	case opDrawIndirectCount:
-		c.CmdDrawIndirectCount(cb, Buffer(a[0]), DeviceSize(a[1]), Buffer(a[2]), DeviceSize(a[3]), uint32(a[4]), uint32(a[5]))
-	case opDrawIndexedIndirectCount:
-		c.CmdDrawIndexedIndirectCount(cb, Buffer(a[0]), DeviceSize(a[1]), Buffer(a[2]), DeviceSize(a[3]), uint32(a[4]), uint32(a[5]))
-	case opExecuteCommands:
-		c.CmdExecuteCommands(cb, 1, at[CommandBuffer](data, r.data))
-	case opWriteTimestamp:
-		c.CmdWriteTimestamp(cb, PipelineStageFlagBits(a[0]), QueryPool(a[1]), uint32(a[2]))
-	default:
-		panic("vk: CmdList record with unknown op")
-	}
 }
 
 // Draw calls or records vkCmdDraw.
