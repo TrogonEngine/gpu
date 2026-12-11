@@ -1,0 +1,420 @@
+//go:build !(js && wasm)
+
+package vk
+
+import "unsafe"
+
+// A CmdList holds the vkCmd* calls of a render pass back so that commands
+// the encoder only learns it needs when the pass ends, its barriers, can
+// still go into the command buffer ahead of the pass.
+//
+// While holding (SetHold), every method records its call: its arguments are
+// copied into Go memory, including what a pointer argument points to, so
+// nothing the caller passed needs to outlive the method. Flush then makes
+// the recorded calls in order, each through its Commands wrapper, and the
+// command buffer receives the same commands in the same order as if they
+// had been made at once. A vkCmd* function returns nothing and only appends
+// to its command buffer, so the delay is invisible to Vulkan.
+//
+// While not holding, every method calls the driver at once, as the Commands
+// wrapper does.
+//
+// Records and their argument words come in fixed heap chunks. A list grows
+// by a chunk when one is full and keeps the chunks for later passes.
+//
+// A CmdList is not safe for concurrent use: one belongs to one command
+// encoder, which records from one goroutine at a time.
+type CmdList struct {
+	cmds   *Commands
+	chunks []*cmdChunk // filled in order; chunks[cur] is being filled
+	cur    int
+	hold   bool
+
+	// replay, when set, receives each record instead of the driver (tests).
+	replay func(r *cmdRecord, data []uint64)
+}
+
+// cmdChunk is one fixed block of records and the argument words they copy.
+type cmdChunk struct {
+	recs [cmdChunkRecords]cmdRecord
+	data [cmdChunkWords]uint64
+	n    int
+	used int
+}
+
+const (
+	cmdChunkRecords = 512
+	cmdChunkWords   = 2048
+)
+
+// cmdOp names the vkCmd* function a record calls.
+type cmdOp uint8
+
+const (
+	opDraw cmdOp = iota + 1
+	opDrawIndexed
+	opBindPipeline
+	opBindDescriptorSet
+	opBindVertexBuffer
+	opBindIndexBuffer
+	opSetViewport
+	opSetScissor
+	opSetBlendConstants
+	opSetStencilReference
+	opBeginRenderPass
+	opEndRenderPass
+	opDrawIndirect
+	opDrawIndexedIndirect
+	opDrawIndirectCount
+	opDrawIndexedIndirectCount
+	opExecuteCommands
+	opWriteTimestamp
+)
+
+// cmdRecord is one recorded call: the command buffer, up to seven scalar
+// arguments, and where in the chunk's data words the call's pointees start.
+type cmdRecord struct {
+	op   cmdOp
+	data uint32 // index of the first data word of this record
+	cb   CommandBuffer
+	args [7]uint64
+}
+
+// NewCmdList returns an empty list that calls through cmds.
+func NewCmdList(cmds *Commands) *CmdList {
+	return &CmdList{cmds: cmds, chunks: []*cmdChunk{new(cmdChunk)}}
+}
+
+// Pending reports whether the list holds calls not yet made.
+func (l *CmdList) Pending() bool { return l.chunks[0].n > 0 }
+
+// Holding reports whether the list records calls instead of making them.
+func (l *CmdList) Holding() bool { return l.hold }
+
+// SetHold makes the list record the calls of its methods (hold true) or make
+// them at once (hold false). It does not flush: calls recorded while holding
+// stay until Flush.
+func (l *CmdList) SetHold(hold bool) { l.hold = hold }
+
+// Bind makes the list call through cmds, the commands of the device its
+// encoder now belongs to. The list must be empty.
+func (l *CmdList) Bind(cmds *Commands) {
+	if l.Pending() && l.cmds != cmds {
+		panic("vk: CmdList rebound with calls pending")
+	}
+	l.cmds = cmds
+}
+
+// Discard drops the recorded calls without making them, for a command buffer
+// that is being discarded.
+func (l *CmdList) Discard() {
+	for _, c := range l.chunks[:l.cur+1] {
+		c.n, c.used = 0, 0
+	}
+	l.cur = 0
+}
+
+// Flush makes the recorded calls, in order, and empties the list.
+func (l *CmdList) Flush() {
+	for _, c := range l.chunks[:l.cur+1] {
+		for i := range c.recs[:c.n] {
+			if l.replay != nil {
+				l.replay(&c.recs[i], c.data[:])
+			} else {
+				l.call(&c.recs[i], c.data[:])
+			}
+		}
+		c.n, c.used = 0, 0
+	}
+	l.cur = 0
+}
+
+// record returns the next record for op, with words zeroed data words for
+// its pointees. When the chunk is full it moves on to the next one.
+func (l *CmdList) record(op cmdOp, cb CommandBuffer, words int) (*cmdRecord, []uint64) {
+	c := l.chunks[l.cur]
+	if c.n == cmdChunkRecords || c.used+words > cmdChunkWords {
+		l.cur++
+		if l.cur == len(l.chunks) {
+			l.chunks = append(l.chunks, new(cmdChunk))
+		}
+		c = l.chunks[l.cur]
+	}
+	r := &c.recs[c.n]
+	c.n++
+	*r = cmdRecord{op: op, data: uint32(c.used), cb: cb}
+	data := c.data[c.used : c.used+words : c.used+words]
+	clear(data)
+	c.used += words
+	return r, data
+}
+
+// wordsOf is the number of data words a T takes.
+func wordsOf[T any]() int {
+	var v T
+	return int(unsafe.Sizeof(v)+7) / 8
+}
+
+// at returns the data word i as a *T.
+func at[T any](data []uint64, i uint32) *T {
+	return (*T)(unsafe.Pointer(&data[i]))
+}
+
+// call makes the recorded call r through its Commands wrapper; data is the
+// chunk's data words.
+func (l *CmdList) call(r *cmdRecord, data []uint64) {
+	c, cb, a := l.cmds, r.cb, &r.args
+	switch r.op {
+	case opDraw:
+		c.CmdDraw(cb, uint32(a[0]), uint32(a[1]), uint32(a[2]), uint32(a[3]))
+	case opDrawIndexed:
+		c.CmdDrawIndexed(cb, uint32(a[0]), uint32(a[1]), uint32(a[2]), int32(uint32(a[3])), uint32(a[4]))
+	case opBindPipeline:
+		c.CmdBindPipeline(cb, PipelineBindPoint(a[0]), Pipeline(a[1]))
+	case opBindDescriptorSet:
+		var offsets *uint32
+		if n := a[3]; n > 0 {
+			offsets = at[uint32](data, r.data+1)
+		}
+		c.CmdBindDescriptorSets(cb, PipelineBindPoint(a[0]), PipelineLayout(a[1]), uint32(a[2]), 1,
+			at[DescriptorSet](data, r.data), uint32(a[3]), offsets)
+	case opBindVertexBuffer:
+		c.CmdBindVertexBuffers(cb, uint32(a[0]), 1, at[Buffer](data, r.data), at[DeviceSize](data, r.data+1))
+	case opBindIndexBuffer:
+		c.CmdBindIndexBuffer(cb, Buffer(a[0]), DeviceSize(a[1]), IndexType(a[2]))
+	case opSetViewport:
+		c.CmdSetViewport(cb, 0, 1, at[Viewport](data, r.data))
+	case opSetScissor:
+		c.CmdSetScissor(cb, 0, 1, at[Rect2D](data, r.data))
+	case opSetBlendConstants:
+		c.CmdSetBlendConstants(cb, *at[[4]float32](data, r.data))
+	case opSetStencilReference:
+		c.CmdSetStencilReference(cb, StencilFaceFlags(a[0]), uint32(a[1]))
+	case opBeginRenderPass:
+		info := at[RenderPassBeginInfo](data, r.data)
+		if info.ClearValueCount > 0 {
+			info.PClearValues = at[ClearValue](data, r.data+uint32(wordsOf[RenderPassBeginInfo]()))
+		}
+		c.CmdBeginRenderPass(cb, info, SubpassContents(a[0]))
+		info.PClearValues = nil
+	case opEndRenderPass:
+		c.CmdEndRenderPass(cb)
+	case opDrawIndirect:
+		c.CmdDrawIndirect(cb, Buffer(a[0]), DeviceSize(a[1]), uint32(a[2]), uint32(a[3]))
+	case opDrawIndexedIndirect:
+		c.CmdDrawIndexedIndirect(cb, Buffer(a[0]), DeviceSize(a[1]), uint32(a[2]), uint32(a[3]))
+	case opDrawIndirectCount:
+		c.CmdDrawIndirectCount(cb, Buffer(a[0]), DeviceSize(a[1]), Buffer(a[2]), DeviceSize(a[3]), uint32(a[4]), uint32(a[5]))
+	case opDrawIndexedIndirectCount:
+		c.CmdDrawIndexedIndirectCount(cb, Buffer(a[0]), DeviceSize(a[1]), Buffer(a[2]), DeviceSize(a[3]), uint32(a[4]), uint32(a[5]))
+	case opExecuteCommands:
+		c.CmdExecuteCommands(cb, 1, at[CommandBuffer](data, r.data))
+	case opWriteTimestamp:
+		c.CmdWriteTimestamp(cb, PipelineStageFlagBits(a[0]), QueryPool(a[1]), uint32(a[2]))
+	default:
+		panic("vk: CmdList record with unknown op")
+	}
+}
+
+// Draw calls or records vkCmdDraw.
+func (l *CmdList) Draw(cb CommandBuffer, vertexCount, instanceCount, firstVertex, firstInstance uint32) {
+	if !l.hold {
+		l.cmds.CmdDraw(cb, vertexCount, instanceCount, firstVertex, firstInstance)
+		return
+	}
+	r, _ := l.record(opDraw, cb, 0)
+	r.args = [7]uint64{uint64(vertexCount), uint64(instanceCount), uint64(firstVertex), uint64(firstInstance)}
+}
+
+// DrawIndexed calls or records vkCmdDrawIndexed.
+func (l *CmdList) DrawIndexed(cb CommandBuffer, indexCount, instanceCount, firstIndex uint32, vertexOffset int32, firstInstance uint32) {
+	if !l.hold {
+		l.cmds.CmdDrawIndexed(cb, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance)
+		return
+	}
+	r, _ := l.record(opDrawIndexed, cb, 0)
+	r.args = [7]uint64{uint64(indexCount), uint64(instanceCount), uint64(firstIndex), uint64(uint32(vertexOffset)), uint64(firstInstance)}
+}
+
+// BindPipeline calls or records vkCmdBindPipeline.
+func (l *CmdList) BindPipeline(cb CommandBuffer, bindPoint PipelineBindPoint, pipeline Pipeline) {
+	if !l.hold {
+		l.cmds.CmdBindPipeline(cb, bindPoint, pipeline)
+		return
+	}
+	r, _ := l.record(opBindPipeline, cb, 0)
+	r.args = [7]uint64{uint64(uint32(bindPoint)), uint64(pipeline)}
+}
+
+// BindDescriptorSet calls or records vkCmdBindDescriptorSets for one set.
+func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoint, layout PipelineLayout, index uint32, set DescriptorSet, dynamicOffsets []uint32) {
+	if !l.hold {
+		var pOffsets *uint32
+		if len(dynamicOffsets) > 0 {
+			pOffsets = &dynamicOffsets[0]
+		}
+		l.cmds.CmdBindDescriptorSets(cb, bindPoint, layout, index, 1, &set, uint32(len(dynamicOffsets)), pOffsets)
+		return
+	}
+	r, data := l.record(opBindDescriptorSet, cb, 1+(len(dynamicOffsets)+1)/2)
+	data[0] = uint64(set)
+	if len(dynamicOffsets) > 0 {
+		copy(unsafe.Slice((*uint32)(unsafe.Pointer(&data[1])), len(dynamicOffsets)), dynamicOffsets)
+	}
+	r.args = [7]uint64{uint64(uint32(bindPoint)), uint64(layout), uint64(index), uint64(len(dynamicOffsets))}
+}
+
+// BindVertexBuffer calls or records vkCmdBindVertexBuffers for one binding.
+func (l *CmdList) BindVertexBuffer(cb CommandBuffer, binding uint32, buffer Buffer, offset DeviceSize) {
+	if !l.hold {
+		l.cmds.CmdBindVertexBuffers(cb, binding, 1, &buffer, &offset)
+		return
+	}
+	r, data := l.record(opBindVertexBuffer, cb, 2)
+	data[0], data[1] = uint64(buffer), uint64(offset)
+	r.args = [7]uint64{uint64(binding)}
+}
+
+// BindIndexBuffer calls or records vkCmdBindIndexBuffer.
+func (l *CmdList) BindIndexBuffer(cb CommandBuffer, buffer Buffer, offset DeviceSize, indexType IndexType) {
+	if !l.hold {
+		l.cmds.CmdBindIndexBuffer(cb, buffer, offset, indexType)
+		return
+	}
+	r, _ := l.record(opBindIndexBuffer, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(uint32(indexType))}
+}
+
+// SetViewport calls or records vkCmdSetViewport for viewport 0.
+func (l *CmdList) SetViewport(cb CommandBuffer, viewport Viewport) {
+	if !l.hold {
+		l.cmds.CmdSetViewport(cb, 0, 1, &viewport)
+		return
+	}
+	_, data := l.record(opSetViewport, cb, wordsOf[Viewport]())
+	*at[Viewport](data, 0) = viewport
+}
+
+// SetScissor calls or records vkCmdSetScissor for scissor 0.
+func (l *CmdList) SetScissor(cb CommandBuffer, scissor Rect2D) {
+	if !l.hold {
+		l.cmds.CmdSetScissor(cb, 0, 1, &scissor)
+		return
+	}
+	_, data := l.record(opSetScissor, cb, wordsOf[Rect2D]())
+	*at[Rect2D](data, 0) = scissor
+}
+
+// SetBlendConstants calls or records vkCmdSetBlendConstants.
+func (l *CmdList) SetBlendConstants(cb CommandBuffer, constants [4]float32) {
+	if !l.hold {
+		l.cmds.CmdSetBlendConstants(cb, constants)
+		return
+	}
+	_, data := l.record(opSetBlendConstants, cb, wordsOf[[4]float32]())
+	*at[[4]float32](data, 0) = constants
+}
+
+// SetStencilReference calls or records vkCmdSetStencilReference.
+func (l *CmdList) SetStencilReference(cb CommandBuffer, faceMask StencilFaceFlags, reference uint32) {
+	if !l.hold {
+		l.cmds.CmdSetStencilReference(cb, faceMask, reference)
+		return
+	}
+	r, _ := l.record(opSetStencilReference, cb, 0)
+	r.args = [7]uint64{uint64(uint32(faceMask)), uint64(reference)}
+}
+
+// BeginRenderPass calls or records vkCmdBeginRenderPass. Recording copies
+// info and its clear values; info.PNext must then be nil.
+func (l *CmdList) BeginRenderPass(cb CommandBuffer, info *RenderPassBeginInfo, contents SubpassContents) {
+	if !l.hold {
+		l.cmds.CmdBeginRenderPass(cb, info, contents)
+		return
+	}
+	if info.PNext != nil {
+		panic("vk: CmdList cannot record a render pass begin info with a pNext chain")
+	}
+	infoWords, clearWords := wordsOf[RenderPassBeginInfo](), wordsOf[ClearValue]()
+	n := int(info.ClearValueCount)
+	r, data := l.record(opBeginRenderPass, cb, infoWords+n*clearWords)
+	copied := at[RenderPassBeginInfo](data, 0)
+	*copied = *info
+	copied.PClearValues = nil // pointed at the copies when replayed
+	if n > 0 {
+		copy(unsafe.Slice(at[ClearValue](data, uint32(infoWords)), n), unsafe.Slice(info.PClearValues, n))
+	}
+	r.args = [7]uint64{uint64(uint32(contents))}
+}
+
+// EndRenderPass calls or records vkCmdEndRenderPass.
+func (l *CmdList) EndRenderPass(cb CommandBuffer) {
+	if !l.hold {
+		l.cmds.CmdEndRenderPass(cb)
+		return
+	}
+	l.record(opEndRenderPass, cb, 0)
+}
+
+// DrawIndirect calls or records vkCmdDrawIndirect.
+func (l *CmdList) DrawIndirect(cb CommandBuffer, buffer Buffer, offset DeviceSize, drawCount, stride uint32) {
+	if !l.hold {
+		l.cmds.CmdDrawIndirect(cb, buffer, offset, drawCount, stride)
+		return
+	}
+	r, _ := l.record(opDrawIndirect, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(drawCount), uint64(stride)}
+}
+
+// DrawIndexedIndirect calls or records vkCmdDrawIndexedIndirect.
+func (l *CmdList) DrawIndexedIndirect(cb CommandBuffer, buffer Buffer, offset DeviceSize, drawCount, stride uint32) {
+	if !l.hold {
+		l.cmds.CmdDrawIndexedIndirect(cb, buffer, offset, drawCount, stride)
+		return
+	}
+	r, _ := l.record(opDrawIndexedIndirect, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(drawCount), uint64(stride)}
+}
+
+// DrawIndirectCount calls or records vkCmdDrawIndirectCount.
+func (l *CmdList) DrawIndirectCount(cb CommandBuffer, buffer Buffer, offset DeviceSize,
+	countBuffer Buffer, countBufferOffset DeviceSize, maxDrawCount, stride uint32) {
+	if !l.hold {
+		l.cmds.CmdDrawIndirectCount(cb, buffer, offset, countBuffer, countBufferOffset, maxDrawCount, stride)
+		return
+	}
+	r, _ := l.record(opDrawIndirectCount, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(countBuffer), uint64(countBufferOffset), uint64(maxDrawCount), uint64(stride)}
+}
+
+// DrawIndexedIndirectCount calls or records vkCmdDrawIndexedIndirectCount.
+func (l *CmdList) DrawIndexedIndirectCount(cb CommandBuffer, buffer Buffer, offset DeviceSize,
+	countBuffer Buffer, countBufferOffset DeviceSize, maxDrawCount, stride uint32) {
+	if !l.hold {
+		l.cmds.CmdDrawIndexedIndirectCount(cb, buffer, offset, countBuffer, countBufferOffset, maxDrawCount, stride)
+		return
+	}
+	r, _ := l.record(opDrawIndexedIndirectCount, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(countBuffer), uint64(countBufferOffset), uint64(maxDrawCount), uint64(stride)}
+}
+
+// ExecuteCommands calls or records vkCmdExecuteCommands for one secondary
+// command buffer.
+func (l *CmdList) ExecuteCommands(cb CommandBuffer, secondary CommandBuffer) {
+	if !l.hold {
+		l.cmds.CmdExecuteCommands(cb, 1, &secondary)
+		return
+	}
+	_, data := l.record(opExecuteCommands, cb, 1)
+	data[0] = uint64(secondary)
+}
+
+// WriteTimestamp calls or records vkCmdWriteTimestamp.
+func (l *CmdList) WriteTimestamp(cb CommandBuffer, stage PipelineStageFlagBits, pool QueryPool, query uint32) {
+	if !l.hold {
+		l.cmds.CmdWriteTimestamp(cb, stage, pool, query)
+		return
+	}
+	r, _ := l.record(opWriteTimestamp, cb, 0)
+	r.args = [7]uint64{uint64(uint32(stage)), uint64(pool), uint64(query)}
+}

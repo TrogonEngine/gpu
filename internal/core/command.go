@@ -585,7 +585,12 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	//
 	// Reference: wgpu-core command/render.rs (encoder.close_if_open +
 	// encoder.open_pass before the pass is recorded)
-	if e.multiRecording && e.cbDirty {
+	//
+	// An encoder that can hold the pass back until it ends (RenderPassHolder)
+	// records those barriers ahead of it in the same recording instead.
+	holder, ok := (*halEncoder).(hal.RenderPassHolder)
+	hold := e.multiRecording && ok && holder.CanHoldRenderPass(halDesc)
+	if e.multiRecording && e.cbDirty && !hold {
 		if err := e.closeRecordingLocked(*halEncoder); err != nil {
 			e.setError(err)
 			return nil, err
@@ -602,6 +607,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	e.transitionRenderPassAttachments(raw, scope, guard)
 
 	// Begin HAL render pass
+	halDesc.Hold = hold
 	halPass := raw.BeginRenderPass(halDesc)
 	e.cbDirty = true
 
@@ -615,6 +621,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 		label:       desc.Label,
 		passContext: passCtx,
 		scope:       scope,
+		held:        hold,
 	}
 	e.mutable.activePass = pass
 
@@ -1553,6 +1560,10 @@ type RenderPassTimestampWrites struct {
 type CoreRenderPassEncoder struct {
 	// raw is the HAL render pass encoder.
 	raw hal.RenderPassEncoder
+
+	// held is true when the HAL encoder holds the pass back until
+	// EndRenderPass releases it after its barriers (hal.RenderPassHolder).
+	held bool
 
 	// encoder is the parent command encoder.
 	encoder *CoreCommandEncoder

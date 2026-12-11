@@ -71,6 +71,14 @@ type CommandEncoder struct {
 	// null check pattern (vulkan/command.rs:153).
 	active vk.CommandBuffer
 
+	// held is the render pass the encoder holds back until its barriers are
+	// known (hal.RenderPassHolder), as calls recorded into a vk.CmdList.
+	// Outside a held pass the list calls the driver at once and is empty.
+	// Every method that records into active directly flushes it first, and
+	// EndEncoding flushes it before vkEndCommandBuffer, so the buffer gets
+	// every command in order.
+	held *vk.CmdList
+
 	// free holds available VkCommandBuffers in Vulkan "initial" state.
 	// BeginEncoding pops from here; batch-allocates allocationGranularity
 	// handles via vkAllocateCommandBuffers when empty.
@@ -187,6 +195,7 @@ func (e *CommandEncoder) BeginEncoding(label string) error {
 // Reference: Rust wgpu-hal end_encoding (vulkan/command.rs:153-163).
 // Reference: Rust wgpu-core queue.rs:1284 — present barrier appended inline.
 func (e *CommandEncoder) EndEncoding() (hal.CommandBuffer, error) {
+	e.flushHeld()
 	if e.active == 0 {
 		return nil, fmt.Errorf("vulkan: command encoder is not recording")
 	}
@@ -389,6 +398,7 @@ func (e *CommandEncoder) injectReverseBarrier(sc *Swapchain, idx uint32) {
 // In standalone mode, recycles the pool and returns the encoder struct.
 // In pool-managed mode, retains resources for ResetAll+reuse.
 func (e *CommandEncoder) DiscardEncoding() {
+	e.discardHeld()
 	if e.active != 0 {
 		e.discarded = append(e.discarded, e.active)
 		e.active = 0
@@ -429,6 +439,7 @@ func (e *CommandEncoder) DiscardEncoding() {
 // This is much cheaper than individual vkResetCommandBuffer calls (NVIDIA, ARM).
 // Reference: Rust wgpu-hal reset_all (vulkan/command.rs:175-192).
 func (e *CommandEncoder) ResetAll(commandBuffers []hal.CommandBuffer) {
+	e.discardHeld()
 	// Recycle completed command buffers back to the free list.
 	for _, cb := range commandBuffers {
 		if vcb, ok := cb.(*CommandBuffer); ok && vcb.handle != 0 {
@@ -459,6 +470,7 @@ func (e *CommandEncoder) SetPoolManaged(managed bool) {
 // Destroying the pool implicitly frees all command buffers allocated from it.
 // Must be called when the encoder is permanently retired (e.g., device shutdown).
 func (e *CommandEncoder) Destroy() {
+	e.discardHeld()
 	if e.device != nil && e.pool != 0 {
 		vkDestroyCommandPool(e.device.cmds, e.device.handle, e.pool, nil)
 	}
@@ -469,8 +481,72 @@ func (e *CommandEncoder) Destroy() {
 	e.device = nil
 }
 
+// rec returns the encoder's command list, through which the render pass
+// commands go: at once, or recorded while the pass is held.
+func (e *CommandEncoder) rec() *vk.CmdList {
+	if e.held == nil {
+		e.held = vk.NewCmdList(e.device.cmds)
+	} else {
+		e.held.Bind(e.device.cmds)
+	}
+	return e.held
+}
+
+// flushHeld makes the calls of a held render pass. ReleaseRenderPass calls it
+// after the pass's barriers. Every method that records into e.active
+// directly calls it first, which finds the list empty unless the caller
+// recorded something between a held pass's begin and its release.
+func (e *CommandEncoder) flushHeld() {
+	if e == nil || e.held == nil {
+		return
+	}
+	if e.held.Holding() {
+		// Core records nothing into an encoder between a pass's begin and
+		// its ReleaseRenderPass, so this is a bug in the caller. The pass
+		// still reaches the buffer in order; only its barriers come late.
+		hal.Logger().Error("vulkan: a held render pass was flushed before ReleaseRenderPass; its barriers will follow it")
+		e.held.SetHold(false)
+	}
+	if e.held.Pending() {
+		e.held.Flush()
+	}
+}
+
+// discardHeld drops the recorded calls of a command buffer being discarded.
+func (e *CommandEncoder) discardHeld() {
+	if e != nil && e.held != nil {
+		e.held.SetHold(false)
+		e.held.Discard()
+	}
+}
+
+// CanHoldRenderPass implements hal.RenderPassHolder: a pass is held unless it
+// writes timestamps, which are recorded around the pass directly.
+func (e *CommandEncoder) CanHoldRenderPass(desc *hal.RenderPassDescriptor) bool {
+	return desc != nil && desc.TimestampWrites == nil
+}
+
+// ReleaseRenderPass implements hal.RenderPassHolder: the barriers go
+// straight into the command buffer, ahead of the held pass, which then
+// follows them.
+func (e *CommandEncoder) ReleaseRenderPass(buffers []hal.BufferBarrier, textures []hal.TextureBarrier) {
+	e.transitionBuffers(buffers)
+	e.transitionTextures(textures)
+	if e.held != nil {
+		e.held.SetHold(false)
+	}
+	e.flushHeld()
+}
+
 // TransitionBuffers transitions buffer states for synchronization.
 func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
+	e.flushHeld()
+	e.transitionBuffers(barriers)
+}
+
+// transitionBuffers records buffer barriers directly, ahead of anything the
+// command list still holds.
+func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 	if e.active == 0 || len(barriers) == 0 {
 		return
 	}
@@ -519,6 +595,13 @@ func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
 
 // TransitionTextures transitions texture states for synchronization.
 func (e *CommandEncoder) TransitionTextures(barriers []hal.TextureBarrier) {
+	e.flushHeld()
+	e.transitionTextures(barriers)
+}
+
+// transitionTextures records texture barriers directly, ahead of anything the
+// command list still holds.
+func (e *CommandEncoder) transitionTextures(barriers []hal.TextureBarrier) {
 	if e.active == 0 || len(barriers) == 0 {
 		return
 	}
@@ -584,6 +667,7 @@ func (e *CommandEncoder) TransitionTextures(barriers []hal.TextureBarrier) {
 
 // ClearBuffer clears a buffer region to zero.
 func (e *CommandEncoder) ClearBuffer(buffer hal.Buffer, offset, size uint64) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -599,6 +683,7 @@ func (e *CommandEncoder) ClearBuffer(buffer hal.Buffer, offset, size uint64) {
 
 // CopyBufferToBuffer copies data between buffers.
 func (e *CommandEncoder) CopyBufferToBuffer(src, dst hal.Buffer, regions []hal.BufferCopy) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -740,6 +825,7 @@ func convertBufferImageCopyRegions(regions []hal.BufferTextureCopy, format gputy
 
 // CopyBufferToTexture copies data from a buffer to a texture.
 func (e *CommandEncoder) CopyBufferToTexture(src hal.Buffer, dst hal.Texture, regions []hal.BufferTextureCopy) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -764,6 +850,7 @@ func (e *CommandEncoder) CopyBufferToTexture(src hal.Buffer, dst hal.Texture, re
 
 // CopyTextureToBuffer copies data from a texture to a buffer.
 func (e *CommandEncoder) CopyTextureToBuffer(src hal.Texture, dst hal.Buffer, regions []hal.BufferTextureCopy) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -838,6 +925,7 @@ func convertImageCopySubresource(base hal.ImageCopyTexture, format gputypes.Text
 
 // CopyTextureToTexture copies data between textures.
 func (e *CommandEncoder) CopyTextureToTexture(src, dst hal.Texture, regions []hal.TextureCopy) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -865,6 +953,7 @@ func (e *CommandEncoder) CopyTextureToTexture(src, dst hal.Texture, regions []ha
 // For timestamp queries, each result is a uint64 (8 bytes).
 // This uses vkCmdCopyQueryPoolResults under the hood.
 func (e *CommandEncoder) ResolveQuerySet(querySet hal.QuerySet, firstQuery, queryCount uint32, destination hal.Buffer, destinationOffset uint64) {
+	e.flushHeld()
 	qs, ok := querySet.(*QuerySet)
 	if !ok || qs.pool == 0 || e.active == 0 {
 		return
@@ -982,6 +1071,7 @@ func attachmentSampleCount(view *TextureView) vk.SampleCountFlagBits {
 //
 // Reference: Rust wgpu-hal begin_render_pass (vulkan/command.rs:803-933).
 func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.RenderPassEncoder {
+	e.flushHeld()
 	rpe := renderPassPool.Get().(*RenderPassEncoder)
 	rpe.encoder = e
 	rpe.desc = desc
@@ -1152,7 +1242,13 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 		rpe.endTimestamp = e.beginPassTimestamps(tw.QuerySet, tw.BeginningOfPassWriteIndex, tw.EndOfPassWriteIndex)
 	}
 
-	vkCmdBeginRenderPass(e.device.cmds, e.active, &renderPassBegin, vk.SubpassContentsInline)
+	// Everything from here to the end of the pass goes through the command
+	// list; a held pass stays there until ReleaseRenderPass.
+	rec := e.rec()
+	if desc.Hold && e.CanHoldRenderPass(desc) {
+		rec.SetHold(true)
+	}
+	rec.BeginRenderPass(e.active, &renderPassBegin, vk.SubpassContentsInline)
 	runtime.KeepAlive(clearValues)
 	rpe.begun = true
 
@@ -1171,20 +1267,19 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 		MinDepth: 0.0,
 		MaxDepth: 1.0,
 	}
-	vkCmdSetViewport(e.device.cmds, e.active, 0, 1, &viewport)
+	rec.SetViewport(e.active, viewport)
 
 	scissor := vk.Rect2D{
 		Offset: vk.Offset2D{X: 0, Y: 0},
 		Extent: vk.Extent2D{Width: max(renderWidth, 1), Height: max(renderHeight, 1)},
 	}
-	vkCmdSetScissor(e.device.cmds, e.active, 0, 1, &scissor)
+	rec.SetScissor(e.active, scissor)
 
 	// Set default blend constants and stencil reference.
 	// All pipelines declare these as dynamic state (matching Rust wgpu),
 	// so they must be initialized before any draw call (VK-PIPE-001).
-	vkCmdSetBlendConstants(e.device.cmds, e.active, &[4]float32{0, 0, 0, 0})
-	vkCmdSetStencilReference(e.device.cmds, e.active,
-		vk.StencilFaceFlags(vk.StencilFaceFrontAndBack), 0)
+	rec.SetBlendConstants(e.active, [4]float32{})
+	rec.SetStencilReference(e.active, vk.StencilFaceFlags(vk.StencilFaceFrontAndBack), 0)
 
 	return rpe
 }
@@ -1192,6 +1287,7 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 // BeginComputePass begins a compute pass.
 // Uses sync.Pool for ComputePassEncoder reuse (VK-PERF-005).
 func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.ComputePassEncoder {
+	e.flushHeld()
 	cpe := computePassPool.Get().(*ComputePassEncoder)
 	cpe.encoder = e
 	cpe.pipeline = nil
@@ -1281,9 +1377,12 @@ func (e *RenderPassEncoder) End() {
 	// Use vkCmdEndRenderPass (VkRenderPass handles layout transitions automatically
 	// via FinalLayout in AttachmentDescription)
 	if e.begun && e.encoder.active != 0 {
-		vkCmdEndRenderPass(e.encoder.device.cmds, e.encoder.active)
+		rec := e.encoder.rec()
+		rec.EndRenderPass(e.encoder.active)
 		// After the pass, so the write still measures all of it.
-		e.endTimestamp.write(e.encoder)
+		if t := e.endTimestamp; t.pool != 0 {
+			rec.WriteTimestamp(e.encoder.active, vk.PipelineStageBottomOfPipeBit, t.pool, t.index)
+		}
 	}
 
 	// Return to pool for reuse.
@@ -1304,7 +1403,7 @@ func (e *RenderPassEncoder) SetPipeline(pipeline hal.RenderPipeline) {
 		return
 	}
 	e.pipeline = p
-	vkCmdBindPipeline(e.encoder.device.cmds, e.encoder.active, vk.PipelineBindPointGraphics, p.handle)
+	e.encoder.rec().BindPipeline(e.encoder.active, vk.PipelineBindPointGraphics, p.handle)
 }
 
 // SetBindGroup sets a bind group.
@@ -1316,22 +1415,7 @@ func (e *RenderPassEncoder) SetBindGroup(index uint32, group hal.BindGroup, offs
 		return
 	}
 
-	var pOffsets *uint32
-	if len(offsets) > 0 {
-		pOffsets = &offsets[0]
-	}
-
-	vkCmdBindDescriptorSets(
-		e.encoder.device.cmds,
-		e.encoder.active,
-		vk.PipelineBindPointGraphics,
-		e.pipeline.layout,
-		index,
-		1,
-		&bg.handle,
-		uint32(len(offsets)),
-		pOffsets,
-	)
+	e.encoder.rec().BindDescriptorSet(e.encoder.active, vk.PipelineBindPointGraphics, e.pipeline.layout, index, bg.handle, offsets)
 }
 
 // SetVertexBuffer sets a vertex buffer.
@@ -1342,11 +1426,7 @@ func (e *RenderPassEncoder) SetVertexBuffer(slot uint32, buffer hal.Buffer, offs
 		return
 	}
 
-	// Stack-allocated single values avoid heap allocation (VK-PERF-007).
-	vkOffset := vk.DeviceSize(offset)
-	vkBuffer := buf.handle
-
-	vkCmdBindVertexBuffers(e.encoder.device.cmds, e.encoder.active, slot, 1, &vkBuffer, &vkOffset)
+	e.encoder.rec().BindVertexBuffer(e.encoder.active, slot, buf.handle, vk.DeviceSize(offset))
 }
 
 // SetIndexBuffer sets the index buffer.
@@ -1362,7 +1442,7 @@ func (e *RenderPassEncoder) SetIndexBuffer(buffer hal.Buffer, format gputypes.In
 		indexType = vk.IndexTypeUint32
 	}
 
-	vkCmdBindIndexBuffer(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(offset), indexType)
+	e.encoder.rec().BindIndexBuffer(e.encoder.active, buf.handle, vk.DeviceSize(offset), indexType)
 }
 
 // SetViewport sets the viewport.
@@ -1382,7 +1462,7 @@ func (e *RenderPassEncoder) SetViewport(vp gputypes.Viewport) {
 		MaxDepth: vp.MaxDepth,
 	}
 
-	vkCmdSetViewport(e.encoder.device.cmds, e.encoder.active, 0, 1, &viewport)
+	e.encoder.rec().SetViewport(e.encoder.active, viewport)
 }
 
 // SetScissorRect sets the scissor rectangle.
@@ -1396,7 +1476,7 @@ func (e *RenderPassEncoder) SetScissorRect(rect gputypes.ScissorRect) {
 		Extent: vk.Extent2D{Width: rect.Width, Height: rect.Height},
 	}
 
-	vkCmdSetScissor(e.encoder.device.cmds, e.encoder.active, 0, 1, &scissor)
+	e.encoder.rec().SetScissor(e.encoder.active, scissor)
 }
 
 // SetBlendConstant sets the blend constant.
@@ -1412,7 +1492,7 @@ func (e *RenderPassEncoder) SetBlendConstant(color *gputypes.Color) {
 		float32(color.A),
 	}
 
-	vkCmdSetBlendConstants(e.encoder.device.cmds, e.encoder.active, &blendConstants)
+	e.encoder.rec().SetBlendConstants(e.encoder.active, blendConstants)
 }
 
 // SetStencilReference sets the stencil reference value.
@@ -1422,7 +1502,7 @@ func (e *RenderPassEncoder) SetStencilReference(ref uint32) {
 	}
 
 	// Set for both front and back faces
-	vkCmdSetStencilReference(e.encoder.device.cmds, e.encoder.active, vk.StencilFaceFlags(vk.StencilFaceFrontAndBack), ref)
+	e.encoder.rec().SetStencilReference(e.encoder.active, vk.StencilFaceFlags(vk.StencilFaceFrontAndBack), ref)
 }
 
 // Draw draws primitives.
@@ -1430,7 +1510,7 @@ func (e *RenderPassEncoder) Draw(args gputypes.DrawArgs) {
 	if e.encoder.active == 0 {
 		return
 	}
-	vkCmdDraw(e.encoder.device.cmds, e.encoder.active, args.VertexCount, args.InstanceCount, args.FirstVertex, args.FirstInstance)
+	e.encoder.rec().Draw(e.encoder.active, args.VertexCount, args.InstanceCount, args.FirstVertex, args.FirstInstance)
 }
 
 // DrawIndexed draws indexed primitives.
@@ -1439,7 +1519,7 @@ func (e *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 		return
 	}
 
-	vkCmdDrawIndexed(e.encoder.device.cmds, e.encoder.active, args.IndexCount, args.InstanceCount, args.FirstIndex, args.BaseVertex, args.FirstInstance)
+	e.encoder.rec().DrawIndexed(e.encoder.active, args.IndexCount, args.InstanceCount, args.FirstIndex, args.BaseVertex, args.FirstInstance)
 }
 
 // DrawIndirect draws primitives with GPU-generated parameters.
@@ -1457,12 +1537,12 @@ func (e *RenderPassEncoder) DrawIndirect(buffer hal.Buffer, offset uint64, drawC
 		return
 	}
 	if batched {
-		vkCmdDrawIndirect(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
+		e.encoder.rec().DrawIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
 		return
 	}
 	for i := uint32(0); i < drawCount; i++ {
 		recordOffset, _ := indirect.RecordOffset(offset, uint64(drawIndirectStride), i)
-		vkCmdDrawIndirect(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(recordOffset), 1, drawIndirectStride)
+		e.encoder.rec().DrawIndirect(e.encoder.active, buf.handle, vk.DeviceSize(recordOffset), 1, drawIndirectStride)
 	}
 }
 
@@ -1490,7 +1570,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 	}
 
 	if batched {
-		vkCmdDrawIndexedIndirect(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
+		e.encoder.rec().DrawIndexedIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
 		return
 	}
 	for i := uint32(0); i < drawCount; i++ {
@@ -1498,7 +1578,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 		if !ok {
 			return
 		}
-		vkCmdDrawIndexedIndirect(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(recordOffset), call.count, call.stride)
+		e.encoder.rec().DrawIndexedIndirect(e.encoder.active, buf.handle, vk.DeviceSize(recordOffset), call.count, call.stride)
 	}
 }
 
@@ -1509,10 +1589,10 @@ func (e *RenderPassEncoder) DrawIndirectCount(
 	maxDrawCount uint32,
 ) {
 	var native vulkanIndirectCountNativeCmd
+	rec := e.encoder.rec()
 	if e.encoder.device.hasDrawIndirectCount {
-		cmds := e.encoder.device.cmds
 		native = func(cmdBuf vk.CommandBuffer, indirect vk.Buffer, off vk.DeviceSize, count vk.Buffer, countOff vk.DeviceSize, maxCount uint32) {
-			cmds.CmdDrawIndirectCount(cmdBuf, indirect, off, count, countOff, maxCount, drawIndirectStride)
+			rec.DrawIndirectCount(cmdBuf, indirect, off, count, countOff, maxCount, drawIndirectStride)
 		}
 	}
 	e.drawIndirectCount(buffer, offset, countBuffer, countOffset, maxDrawCount, drawIndirectStride, native)
@@ -1525,10 +1605,10 @@ func (e *RenderPassEncoder) DrawIndexedIndirectCount(
 	maxDrawCount uint32,
 ) {
 	var native vulkanIndirectCountNativeCmd
+	rec := e.encoder.rec()
 	if e.encoder.device.hasDrawIndexedIndirectCount {
-		cmds := e.encoder.device.cmds
 		native = func(cmdBuf vk.CommandBuffer, indirect vk.Buffer, off vk.DeviceSize, count vk.Buffer, countOff vk.DeviceSize, maxCount uint32) {
-			cmds.CmdDrawIndexedIndirectCount(cmdBuf, indirect, off, count, countOff, maxCount, drawIndexedIndirectStride)
+			rec.DrawIndexedIndirectCount(cmdBuf, indirect, off, count, countOff, maxCount, drawIndexedIndirectStride)
 		}
 	}
 	e.drawIndirectCount(buffer, offset, countBuffer, countOffset, maxDrawCount, drawIndexedIndirectStride, native)
@@ -1572,11 +1652,7 @@ func (e *RenderPassEncoder) ExecuteBundle(bundle hal.RenderBundle) {
 	}
 
 	// Execute the secondary command buffer
-	e.encoder.device.cmds.CmdExecuteCommands(
-		e.encoder.active,
-		1,
-		&vkBundle.commandBuffer,
-	)
+	e.encoder.rec().ExecuteCommands(e.encoder.active, vkBundle.commandBuffer)
 }
 
 // ComputePassEncoder implements hal.ComputePassEncoder for Vulkan.
@@ -1594,6 +1670,7 @@ type ComputePassEncoder struct {
 // writing, causing stale/zero reads.
 // Returns the encoder to the pool for reuse (VK-PERF-005).
 func (e *ComputePassEncoder) End() {
+	e.encoder.flushHeld()
 	// VK-001: Defense-in-depth — active == 0 check prevents SIGSEGV from
 	// null dispatch table dereference (gogpu#119).
 	if e.encoder == nil || e.encoder.active == 0 {
@@ -1628,6 +1705,7 @@ func (e *ComputePassEncoder) End() {
 
 // SetPipeline sets the compute pipeline.
 func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
+	e.encoder.flushHeld()
 	p, ok := pipeline.(*ComputePipeline)
 	if !ok || e.encoder.active == 0 {
 		return
@@ -1639,6 +1717,7 @@ func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
 
 // SetBindGroup sets a bind group.
 func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, offsets []uint32) {
+	e.encoder.flushHeld()
 	bg, ok := group.(*BindGroup)
 	if !ok || e.encoder.active == 0 || e.pipeline == nil {
 		return
@@ -1664,6 +1743,7 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 
 // Dispatch dispatches compute work.
 func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
+	e.encoder.flushHeld()
 	if e.encoder.active == 0 {
 		return
 	}
@@ -1674,6 +1754,7 @@ func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 
 // DispatchIndirect dispatches compute work with GPU-generated parameters.
 func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) {
+	e.encoder.flushHeld()
 	buf, ok := buffer.(*Buffer)
 	if !ok || e.encoder.active == 0 {
 		return
@@ -1986,60 +2067,12 @@ func vkCmdEndRendering(cmds *vk.Commands, cmdBuffer vk.CommandBuffer) {
 	cmds.CmdEndRendering(cmdBuffer)
 }
 
-func vkCmdBeginRenderPass(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, renderPassBegin *vk.RenderPassBeginInfo, contents vk.SubpassContents) {
-	cmds.CmdBeginRenderPass(cmdBuffer, renderPassBegin, contents)
-}
-
-func vkCmdEndRenderPass(cmds *vk.Commands, cmdBuffer vk.CommandBuffer) {
-	cmds.CmdEndRenderPass(cmdBuffer)
-}
-
 func vkCmdBindPipeline(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, bindPoint vk.PipelineBindPoint, pipeline vk.Pipeline) {
 	cmds.CmdBindPipeline(cmdBuffer, bindPoint, pipeline)
 }
 
 func vkCmdBindDescriptorSets(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, bindPoint vk.PipelineBindPoint, layout vk.PipelineLayout, firstSet uint32, setCount uint32, pSets *vk.DescriptorSet, dynamicOffsetCount uint32, pDynamicOffsets *uint32) {
 	cmds.CmdBindDescriptorSets(cmdBuffer, bindPoint, layout, firstSet, setCount, pSets, dynamicOffsetCount, pDynamicOffsets)
-}
-
-func vkCmdBindVertexBuffers(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, firstBinding, bindingCount uint32, pBuffers *vk.Buffer, pOffsets *vk.DeviceSize) {
-	cmds.CmdBindVertexBuffers(cmdBuffer, firstBinding, bindingCount, pBuffers, pOffsets)
-}
-
-func vkCmdBindIndexBuffer(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, buffer vk.Buffer, offset vk.DeviceSize, indexType vk.IndexType) {
-	cmds.CmdBindIndexBuffer(cmdBuffer, buffer, offset, indexType)
-}
-
-func vkCmdSetViewport(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, firstViewport, viewportCount uint32, pViewports *vk.Viewport) {
-	cmds.CmdSetViewport(cmdBuffer, firstViewport, viewportCount, pViewports)
-}
-
-func vkCmdSetScissor(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, firstScissor, scissorCount uint32, pScissors *vk.Rect2D) {
-	cmds.CmdSetScissor(cmdBuffer, firstScissor, scissorCount, pScissors)
-}
-
-func vkCmdSetBlendConstants(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, blendConstants *[4]float32) {
-	cmds.CmdSetBlendConstants(cmdBuffer, *blendConstants)
-}
-
-func vkCmdSetStencilReference(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, faceMask vk.StencilFaceFlags, reference uint32) {
-	cmds.CmdSetStencilReference(cmdBuffer, faceMask, reference)
-}
-
-func vkCmdDraw(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, vertexCount, instanceCount, firstVertex, firstInstance uint32) {
-	cmds.CmdDraw(cmdBuffer, vertexCount, instanceCount, firstVertex, firstInstance)
-}
-
-func vkCmdDrawIndexed(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, indexCount, instanceCount, firstIndex uint32, vertexOffset int32, firstInstance uint32) {
-	cmds.CmdDrawIndexed(cmdBuffer, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance)
-}
-
-func vkCmdDrawIndirect(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, buffer vk.Buffer, offset vk.DeviceSize, drawCount, stride uint32) {
-	cmds.CmdDrawIndirect(cmdBuffer, buffer, offset, drawCount, stride)
-}
-
-func vkCmdDrawIndexedIndirect(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, buffer vk.Buffer, offset vk.DeviceSize, drawCount, stride uint32) {
-	cmds.CmdDrawIndexedIndirect(cmdBuffer, buffer, offset, drawCount, stride)
 }
 
 func vkCmdDispatch(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, x, y, z uint32) {
