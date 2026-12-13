@@ -3,6 +3,7 @@
 package raster
 
 import (
+	"math"
 	"sync"
 )
 
@@ -916,6 +917,11 @@ func (p *Pipeline) DrawTrianglesWithMRTShader(triangles []Triangle, fragFunc MRT
 // reuse their storage.
 type QuadShaderFunc func(q *Quad, helpers uint8) (colors *[QuadLanes][][4]float32, discarded uint8)
 
+// QuadShaderFactory returns a QuadShaderFunc with state of its own, for one
+// band of DrawTrianglesWithQuadShaderBands: functions it returns may run
+// concurrently with each other. It is called on the drawing goroutine.
+type QuadShaderFactory func() QuadShaderFunc
+
 // DrawTrianglesWithQuadShader rasterizes triangles in 2x2 quads and runs
 // quadFunc once per quad that has a covered fragment, for shaders whose
 // derivatives or implicit-LOD samples need a fragment's neighbors.
@@ -929,29 +935,164 @@ type QuadShaderFunc func(q *Quad, helpers uint8) (colors *[QuadLanes][][4]float3
 // DrawTrianglesWithMRTShader, and mrtOut (if set) receives every location of
 // a fragment that has more than one.
 func (p *Pipeline) DrawTrianglesWithQuadShader(triangles []Triangle, quadFunc QuadShaderFunc, mrtOut MRTOutput, mayDiscard bool) {
+	s := p.quadDrawState()
+	p.drawQuadRows(&s, triangles, quadFunc, mrtOut, mayDiscard, math.MinInt, math.MaxInt)
+}
+
+// DrawTrianglesWithQuadShaderBands draws as DrawTrianglesWithQuadShader, on
+// up to maxBands goroutines. It splits the rows the triangles cover into
+// bands of whole quad rows, at most one per minBandPixels pixels of the
+// triangles' bounding boxes, and draws each band on its own goroutine with
+// a QuadShaderFunc of its own from newQuadFunc. Each band draws every
+// triangle in order, clipped to its rows, and a quad never straddles two
+// bands, so every pixel gets the same fragments, shaded from the same
+// quads, in the same order as one serial draw: the result is the same
+// whatever the number of bands. With one band, or too little work for two,
+// it draws serially on the calling goroutine.
+//
+// The bands share the pipeline's color output, mrtOut and depth and stencil
+// buffers, which must take concurrent writes to different pixels (the
+// software backend's color targets lock their texture), and the shader must
+// not write memory other fragments read (shader.Module.WritesSharedMemory):
+// its fragments would no longer run in order.
+func (p *Pipeline) DrawTrianglesWithQuadShaderBands(triangles []Triangle, newQuadFunc QuadShaderFactory, mrtOut MRTOutput, mayDiscard bool, maxBands, minBandPixels int) {
+	s := p.quadDrawState()
+	top, bottom, bands := p.quadBands(&s, triangles, maxBands, minBandPixels)
+	if bands <= 1 {
+		p.drawQuadRows(&s, triangles, newQuadFunc(), mrtOut, mayDiscard, math.MinInt, math.MaxInt)
+		return
+	}
+	// Band i covers quad rows [quadRows*i/bands, quadRows*(i+1)/bands) of
+	// [top, bottom); the first and last bands reach past them to the
+	// viewport's edges, so the estimate only balances the bands and never
+	// loses a row.
+	quadRows := (bottom - top + 1) / 2
+	var wg sync.WaitGroup
+	for i := range bands {
+		y0, y1 := math.MinInt, math.MaxInt
+		if i > 0 {
+			y0 = top + 2*(quadRows*i/bands)
+		}
+		if i < bands-1 {
+			y1 = top + 2*(quadRows*(i+1)/bands)
+		}
+		quadFunc := newQuadFunc()
+		wg.Go(func() {
+			p.drawQuadRows(&s, triangles, quadFunc, mrtOut, mayDiscard, y0, y1)
+		})
+	}
+	wg.Wait()
+}
+
+// quadDrawState is the pipeline state a quad draw reads, taken once under
+// the pipeline's lock.
+type quadDrawState struct {
+	viewport                  Viewport
+	depthTest, depthWrite     bool
+	depthCompare              CompareFunc
+	cullMode                  CullMode
+	frontFace                 FrontFace
+	blendState                BlendState
+	out                       ColorOutput
+	stencilBuffer             *StencilBuffer
+	stencilFront, stencilBack StencilState
+	multisample               MultisampleState
+	clamp                     depthClamp
+	scissor                   *Rect
+}
+
+func (p *Pipeline) quadDrawState() quadDrawState {
 	p.mu.Lock()
-	viewport := p.viewport
-	depthTest := p.depthTest
-	depthWrite := p.depthWrite
-	depthCompare := p.depthCompare
-	cullMode := p.cullMode
-	frontFace := p.frontFace
-	blendState := p.blendState
-	out := p.colorOutput
-	stencilBuffer := p.stencilBuffer
-	stencilFront, stencilBack := p.stencilState, p.stencilBack
-	multisample := p.multisample
-	clamp := p.depthClamp
-	var scissor *Rect
+	defer p.mu.Unlock()
+	s := quadDrawState{
+		viewport:      p.viewport,
+		depthTest:     p.depthTest,
+		depthWrite:    p.depthWrite,
+		depthCompare:  p.depthCompare,
+		cullMode:      p.cullMode,
+		frontFace:     p.frontFace,
+		blendState:    p.blendState,
+		out:           p.colorOutput,
+		stencilBuffer: p.stencilBuffer,
+		stencilFront:  p.stencilState,
+		stencilBack:   p.stencilBack,
+		multisample:   p.multisample,
+		clamp:         p.depthClamp,
+	}
 	if p.scissorRect != nil {
-		scissor = &Rect{
+		s.scissor = &Rect{
 			X:      p.scissorRect.X,
 			Y:      p.scissorRect.Y,
 			Width:  p.scissorRect.Width,
 			Height: p.scissorRect.Height,
 		}
 	}
-	p.mu.Unlock()
+	return s
+}
+
+// quadBands returns the rows [top, bottom) that the bounding boxes of the
+// triangles that are not culled cover in the viewport, scissor and target,
+// top even, and how many bands of quad rows to split them into: at most
+// maxBands, one per quad row and one per minBandPixels pixels of the boxes.
+func (p *Pipeline) quadBands(s *quadDrawState, triangles []Triangle, maxBands, minBandPixels int) (top, bottom, bands int) {
+	if maxBands <= 1 || len(triangles) == 0 {
+		return 0, 0, 1
+	}
+	clipX0, clipY0 := max(s.viewport.X, 0), max(s.viewport.Y, 0)
+	clipX1 := min(s.viewport.X+s.viewport.Width, p.width)
+	clipY1 := min(s.viewport.Y+s.viewport.Height, p.height)
+	if sc := s.scissor; sc != nil {
+		clipX0, clipY0 = max(clipX0, sc.X), max(clipY0, sc.Y)
+		clipX1, clipY1 = min(clipX1, sc.X+sc.Width), min(clipY1, sc.Y+sc.Height)
+	}
+	// One pixel of margin covers the samples of a multisampled pixel and
+	// the rounding of the snapped vertices.
+	top, bottom = math.MaxInt, math.MinInt
+	pixels := 0
+	for i := range triangles {
+		tri := &triangles[i]
+		if ShouldCull(*tri, s.cullMode, s.frontFace) {
+			continue
+		}
+		x0 := max(int(min(tri.V0.X, tri.V1.X, tri.V2.X))-1, clipX0)
+		x1 := min(int(max(tri.V0.X, tri.V1.X, tri.V2.X))+2, clipX1)
+		y0 := max(int(min(tri.V0.Y, tri.V1.Y, tri.V2.Y))-1, clipY0)
+		y1 := min(int(max(tri.V0.Y, tri.V1.Y, tri.V2.Y))+2, clipY1)
+		if x0 >= x1 || y0 >= y1 {
+			continue
+		}
+		pixels += (x1 - x0) * (y1 - y0)
+		top, bottom = min(top, y0), max(bottom, y1)
+	}
+	if pixels == 0 {
+		return 0, 0, 1
+	}
+	top &^= 1
+	bands = min(maxBands, (bottom-top+1)/2)
+	if minBandPixels > 0 {
+		bands = min(bands, pixels/minBandPixels)
+	}
+	return top, bottom, max(bands, 1)
+}
+
+// drawQuadRows draws triangles as DrawTrianglesWithQuadShader does, in the
+// rows [y0, y1) of the target alone; y0 and y1 are even or unbounded, so no
+// quad crosses them.
+func (p *Pipeline) drawQuadRows(s *quadDrawState, triangles []Triangle, quadFunc QuadShaderFunc, mrtOut MRTOutput, mayDiscard bool, y0, y1 int) {
+	viewport := s.viewport
+	if y0 > viewport.Y {
+		viewport.Height -= y0 - viewport.Y
+		viewport.Y = y0
+	}
+	if y1 < viewport.Y+viewport.Height {
+		viewport.Height = y1 - viewport.Y
+	}
+	if viewport.Height <= 0 {
+		return
+	}
+	depthTest, depthWrite, depthCompare := s.depthTest, s.depthWrite, s.depthCompare
+	blendState, out, stencilBuffer := s.blendState, s.out, s.stencilBuffer
+	clamp, scissor := s.clamp, s.scissor
 
 	// test runs the depth and stencil tests of frag and writes its depth;
 	// it reports whether the fragment passed.
@@ -1002,13 +1143,21 @@ func (p *Pipeline) DrawTrianglesWithQuadShader(triangles []Triangle, quadFunc Qu
 		}
 	}
 
-	rast := QuadRasterizer{Multisample: multisample}
+	// A band skips the triangles that lie above or below its rows before
+	// setting them up; the margin is wider than a multisampled pixel's.
+	// NaN coordinates compare false and go to Rasterize, as serially.
+	banded := y0 != math.MinInt || y1 != math.MaxInt
+	rowTop, rowBottom := float32(viewport.Y)-2, float32(viewport.Y+viewport.Height)+2
+	rast := QuadRasterizer{Multisample: s.multisample}
 	for i := range triangles {
 		tri := &triangles[i]
-		if ShouldCull(*tri, cullMode, frontFace) {
+		if banded && (max(tri.V0.Y, tri.V1.Y, tri.V2.Y) < rowTop || min(tri.V0.Y, tri.V1.Y, tri.V2.Y) > rowBottom) {
 			continue
 		}
-		stencilState = faceStencilState(tri, frontFace, &stencilFront, &stencilBack)
+		if ShouldCull(*tri, s.cullMode, s.frontFace) {
+			continue
+		}
+		stencilState = faceStencilState(tri, s.frontFace, &s.stencilFront, &s.stencilBack)
 		rast.Rasterize(tri, viewport, shadeQuad)
 	}
 }

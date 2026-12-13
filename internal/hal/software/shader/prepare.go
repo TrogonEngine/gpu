@@ -21,6 +21,9 @@ type modulePrep struct {
 	// quadEntries holds the entry points that reach a derivative or an
 	// implicit-LOD sample (see Module.NeedsQuads).
 	quadEntries map[string]bool
+	// writeEntries holds the entry points that may write memory other
+	// invocations can see (see Module.WritesSharedMemory).
+	writeEntries map[string]bool
 	// structs holds the member layout of every struct type, so a buffer
 	// access through a struct member costs one lookup instead of the type's
 	// ID and two member decorations.
@@ -107,6 +110,12 @@ func (m *Module) buildPrep() *modulePrep {
 			p.quadEntries[name] = true
 		}
 	}
+	p.writeEntries = make(map[string]bool)
+	for name, fn := range m.Functions {
+		if m.reachesSharedWrite(fn, make(map[*Function]bool)) {
+			p.writeEntries[name] = true
+		}
+	}
 	return p
 }
 
@@ -173,6 +182,18 @@ func (m *Module) typeID(ti *TypeInfo) uint32 {
 		}
 	}
 	return 0
+}
+
+// Fork returns a context with ctx's bindings and builtins and a resource
+// cache of its own, for invocations that run concurrently with those of ctx:
+// the bindings (Buffers, Textures, Samplers and WorkgroupSharedMemory) are
+// shared, the cache that makes a context unsafe for concurrent invocations
+// (resolved) is not, and Inputs is left nil.
+func (ctx *ExecutionContext) Fork() *ExecutionContext {
+	c := *ctx
+	c.Inputs = nil
+	c.resolved = nil
+	return &c
 }
 
 // resolvedResources caches, per module, the starting values of the resource
