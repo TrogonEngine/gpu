@@ -188,3 +188,35 @@ func TestDestroyQueue_DeferAfterTriage(t *testing.T) {
 		t.Fatal("both resources should be destroyed")
 	}
 }
+
+// TestDestroyQueue_TriageRecyclesRefList checks that Triage drops a completed
+// submission's refs and gives its list back cleared, so a recycled list pins
+// no resource, and that NewRefList hands out empty lists.
+func TestDestroyQueue_TriageRecyclesRefList(t *testing.T) {
+	var dropped atomic.Int32
+	refs := NewRefList()
+	if len(refs) != 0 || cap(refs) < refListCap {
+		t.Fatalf("NewRefList: len %d cap %d, want 0 and at least %d", len(refs), cap(refs), refListCap)
+	}
+	for range 3 {
+		ref := NewResourceRef("buffer", func() { dropped.Add(1) })
+		refs = append(refs, ref)
+	}
+	backing := refs[:cap(refs)]
+
+	q := NewDestroyQueue()
+	q.TrackSubmission(1, refs)
+	q.Triage(1)
+
+	if got := dropped.Load(); got != 3 {
+		t.Fatalf("dropped %d refs, want 3", got)
+	}
+	for i, ref := range backing {
+		if ref != nil {
+			t.Fatalf("recycled list keeps ref %d", i)
+		}
+	}
+	if again := NewRefList(); len(again) != 0 {
+		t.Fatalf("NewRefList after recycle: len %d, want 0", len(again))
+	}
+}

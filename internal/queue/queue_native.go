@@ -292,14 +292,25 @@ func (q *Queue) postSubmit(subIdx uint64, commandBuffers []*encoder.CommandBuffe
 
 	// Collect tracked refs from command buffers and associate with this submission.
 	// Phase 2: per-command-buffer resource tracking — refs are Drop'd when GPU completes.
+	// The usual submission has one command buffer: its ref list is handed
+	// over as is. Further lists are appended to the first and recycled.
 	var allRefs []*core.ResourceRef
 	for _, cb := range commandBuffers {
-		if cb != nil {
-			allRefs = append(allRefs, cb.TakeTrackedRefs()...)
+		if cb == nil {
+			continue
 		}
+		refs := cb.TakeTrackedRefs()
+		if allRefs == nil {
+			allRefs = refs
+			continue
+		}
+		allRefs = append(allRefs, refs...)
+		core.RecycleRefList(refs)
 	}
 	if len(allRefs) > 0 {
 		dq.TrackSubmission(subIdx, allRefs)
+	} else {
+		core.RecycleRefList(allRefs)
 	}
 
 	// Schedule HAL encoder recycling after GPU completion (BUG-DX12-004).
