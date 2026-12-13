@@ -49,6 +49,20 @@ type DestroyQueue struct {
 	mu      sync.Mutex
 	pending []DeferredDestroy
 	tracked []TrackedSubmission
+
+	// completed is the highest submission index a Triage has seen complete.
+	// A destruction deferred to a submission at or below it has nothing to
+	// wait for, so Defer runs it at once instead of queueing it until the
+	// next Submit or Poll.
+	completed uint64
+	// closed is set by FlushAll, at device teardown: from then on Defer only
+	// queues, since the HAL device may be gone.
+	closed bool
+	// running counts the destructions Defer is running at once; FlushAll
+	// waits for them before the device is destroyed.
+	running sync.WaitGroup
+	// ranAtOnce counts the destructions Defer ran at once (DeferredCount).
+	ranAtOnce int
 }
 
 // NewDestroyQueue creates a new DestroyQueue.
@@ -65,8 +79,20 @@ func NewDestroyQueue() *DestroyQueue {
 //   - index: the submission index that must complete before destruction
 //   - label: debug label for the resource (for logging)
 //   - fn: callback that performs the actual HAL destruction
+//
+// When the GPU is already known to have completed submission index, fn runs
+// at once, on the caller's goroutine and outside the queue's lock, as Rust
+// wgpu-core destroys a resource no submission in flight uses when it drops.
 func (q *DestroyQueue) Defer(index uint64, label string, fn func()) {
 	q.mu.Lock()
+	if !q.closed && index <= q.completed {
+		q.running.Add(1)
+		q.ranAtOnce++
+		q.mu.Unlock()
+		defer q.running.Done()
+		fn()
+		return
+	}
 	defer q.mu.Unlock()
 	q.pending = append(q.pending, DeferredDestroy{
 		submissionIndex: index,
@@ -111,6 +137,10 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 	var completedRefs []*ResourceRef
 
 	q.mu.Lock()
+
+	if completedIndex > q.completed {
+		q.completed = completedIndex
+	}
 
 	// Triage deferred destroys (Phase 1).
 	n := 0
@@ -169,6 +199,13 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 // view its texture), and those must run before the device is destroyed too.
 // Each resource is destroyed once, so the chain is finite.
 func (q *DestroyQueue) FlushAll() {
+	// From now on Defer queues, and the destructions it is running at once
+	// finish before the queue is flushed.
+	q.mu.Lock()
+	q.closed = true
+	q.mu.Unlock()
+	q.running.Wait()
+
 	for {
 		q.mu.Lock()
 
@@ -203,6 +240,15 @@ func (q *DestroyQueue) Len() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return len(q.pending)
+}
+
+// DeferredCount returns the number of destructions Defer was given that are
+// pending or that it ran at once, so a test can see that a release reached
+// the queue whether or not the device was idle. For testing only.
+func (q *DestroyQueue) DeferredCount() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.pending) + q.ranAtOnce
 }
 
 // TrackedLen returns the number of tracked submissions. For testing only.
