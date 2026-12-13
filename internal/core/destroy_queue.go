@@ -109,7 +109,9 @@ func (q *DestroyQueue) Defer(index uint64, label string, fn func()) {
 //
 // Parameters:
 //   - index: the submission index from HAL Queue.Submit()
-//   - refs: Clone'd ResourceRef pointers from command encoding
+//   - refs: Clone'd ResourceRef pointers from command encoding. The queue
+//     takes the slice over: once it drops the refs it may recycle the slice
+//     (RecycleRefList), so the caller must not use it again.
 func (q *DestroyQueue) TrackSubmission(index uint64, refs []*ResourceRef) {
 	if len(refs) == 0 {
 		return
@@ -132,9 +134,13 @@ func (q *DestroyQueue) TrackSubmission(index uint64, refs []*ResourceRef) {
 // This should be called after each Queue.Submit() with the result of
 // hal.Queue.PollCompleted().
 func (q *DestroyQueue) Triage(completedIndex uint64) {
-	// Collect completed items under the lock; execute callbacks outside.
-	var completedDestroys []func()
-	var completedRefs []*ResourceRef
+	// Collect completed items under the lock; execute callbacks outside. A
+	// submission usually completes a few destroys and one ref list, so both
+	// start in stack arrays.
+	var destroyBuf [8]func()
+	var refsBuf [4][]*ResourceRef
+	completedDestroys := destroyBuf[:0]
+	completedRefs := refsBuf[:0]
 
 	q.mu.Lock()
 
@@ -162,7 +168,7 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 	tn := 0
 	for i := range q.tracked {
 		if q.tracked[i].index <= completedIndex {
-			completedRefs = append(completedRefs, q.tracked[i].refs...)
+			completedRefs = append(completedRefs, q.tracked[i].refs)
 		} else {
 			q.tracked[tn] = q.tracked[i]
 			tn++
@@ -180,10 +186,13 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 		fn()
 	}
 
-	// Drop Phase 2 refs outside the lock.
+	// Drop Phase 2 refs outside the lock, then recycle their lists.
 	// onZero callbacks may call q.Defer() — safe because the lock is released.
-	for _, ref := range completedRefs {
-		ref.Drop()
+	for _, refs := range completedRefs {
+		for _, ref := range refs {
+			ref.Drop()
+		}
+		RecycleRefList(refs)
 	}
 }
 
@@ -231,6 +240,7 @@ func (q *DestroyQueue) FlushAll() {
 			for _, ref := range tracked[i].refs {
 				ref.Drop()
 			}
+			RecycleRefList(tracked[i].refs)
 		}
 	}
 }
@@ -256,4 +266,56 @@ func (q *DestroyQueue) TrackedLen() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return len(q.tracked)
+}
+
+// Ref lists carry a command buffer's tracked references from encoding
+// (CommandEncoder.TrackRef) through Submit to the DestroyQueue, which drops
+// them once the GPU completes the submission. An encoder records every frame,
+// so the lists are recycled rather than allocated per encoder: NewRefList
+// hands out a list a completed submission gave back through RecycleRefList.
+const (
+	// refListCap is the capacity of a new ref list, enough for a typical
+	// frame's references without growing.
+	refListCap = 64
+	// maxRefListCap bounds the capacity of a recycled list, so one unusually
+	// large frame does not keep its list alive for good.
+	maxRefListCap = 4096
+	// maxFreeRefLists bounds how many lists the free list keeps.
+	maxFreeRefLists = 64
+)
+
+var refLists struct {
+	mu   sync.Mutex
+	free [][]*ResourceRef
+}
+
+// NewRefList returns an empty list for an encoder's tracked references,
+// reusing a recycled one when there is one.
+func NewRefList() []*ResourceRef {
+	refLists.mu.Lock()
+	if n := len(refLists.free); n > 0 {
+		refs := refLists.free[n-1]
+		refLists.free[n-1] = nil
+		refLists.free = refLists.free[:n-1]
+		refLists.mu.Unlock()
+		return refs
+	}
+	refLists.mu.Unlock()
+	return make([]*ResourceRef, 0, refListCap)
+}
+
+// RecycleRefList gives a ref list back for reuse once its references have
+// been dropped or handed on and nothing reads the list again. Lists of
+// another size than NewRefList hands out are left to the garbage collector.
+func RecycleRefList(refs []*ResourceRef) {
+	if cap(refs) < refListCap || cap(refs) > maxRefListCap {
+		return
+	}
+	// Clear the whole backing array so a pooled list pins no resource.
+	clear(refs[:cap(refs)])
+	refLists.mu.Lock()
+	if len(refLists.free) < maxFreeRefLists {
+		refLists.free = append(refLists.free, refs[:0])
+	}
+	refLists.mu.Unlock()
 }
