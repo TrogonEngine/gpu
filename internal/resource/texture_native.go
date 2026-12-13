@@ -442,11 +442,18 @@ func (v *TextureView) Release() {
 // blit: both build core descriptors from views they hold, and core cannot host
 // the helper (it would have to import resource, which imports core).
 func CoreTextureViewFrom(v *TextureView) *core.TextureView {
-	cv := &core.TextureView{HAL: v.ResolveHAL(), Dimension: v.Dimension(), BaseMipLevel: v.BaseMipLevel(),
+	cv := &core.TextureView{}
+	FillCoreTextureView(cv, v)
+	return cv
+}
+
+// FillCoreTextureView is CoreTextureViewFrom writing into cv, so a caller
+// that converts views often can keep them in storage it reuses.
+func FillCoreTextureView(cv *core.TextureView, v *TextureView) {
+	*cv = core.TextureView{HAL: v.ResolveHAL(), Dimension: v.Dimension(), BaseMipLevel: v.BaseMipLevel(),
 		BaseArrayLayer: v.BaseArrayLayer(), ArrayLayerCount: v.ArrayLayerCount(),
 		MipLevelCount: v.MipLevelCount(), Format: v.ViewFormat(), Aspect: v.Aspect(), InternalUsage: v.InternalUsage()}
 	if v.Parent() != nil && v.Parent().CoreTexture() != nil {
 		cv.Parent = v.Parent().CoreTexture()
 	}
-	return cv
 }

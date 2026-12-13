@@ -82,3 +82,58 @@ func TestConvertRenderPassDescResolvesAttachments(t *testing.T) {
 		t.Errorf("a view the conversion did not create resolves to %v, want nil", tex)
 	}
 }
+
+// TestRenderPassConversionReuse checks a conversion an encoder reuses for a
+// later pass: the second pass's views resolve to its own textures, each
+// attachment has its own core view, and the view storage of the first pass
+// is reused.
+func TestRenderPassConversionReuse(t *testing.T) {
+	device, view := newTestCoreDevice(t)
+	newTexture := func(name string) (*resource.TextureView, hal.Texture) {
+		coreTex := core.NewTexture(
+			testHALTexture{}, device,
+			gputypes.TextureFormatRGBA8Unorm, gputypes.TextureDimension2D,
+			gputypes.TextureUsageRenderAttachment,
+			gputypes.Extent3D{Width: 1, Height: 1, DepthOrArrayLayers: 1},
+			1, 1, name,
+		)
+		t.Cleanup(coreTex.Destroy)
+		raw := namedHALTexture{name: name}
+		texture := resource.NewTexture(raw, view, gputypes.TextureFormatRGBA8Unorm, nil, coreTex)
+		return newTestTextureView(t, device, view, texture), raw
+	}
+
+	c := &renderPassConversion{views: new([3]core.TextureView)}
+	first, _ := newTexture("first")
+	firstDesc := c.convertDesc(&RenderPassDescriptor{
+		ColorAttachments: []RenderPassColorAttachment{{View: first, LoadOp: gputypes.LoadOpClear}},
+	})
+	firstView := firstDesc.ColorAttachments[0].View
+
+	color, colorRaw := newTexture("color")
+	depth, depthRaw := newTexture("depth")
+	desc := c.convertDesc(&RenderPassDescriptor{
+		Label:                  "second",
+		ColorAttachments:       []RenderPassColorAttachment{{View: color, LoadOp: gputypes.LoadOpLoad}},
+		DepthStencilAttachment: &RenderPassDepthStencilAttachment{View: depth},
+	})
+	if desc.Label != "second" || len(desc.ColorAttachments) != 1 {
+		t.Fatalf("second pass descriptor = %+v", desc)
+	}
+	if got := desc.ResolveAttachmentTexture(desc.ColorAttachments[0].View); got != colorRaw {
+		t.Errorf("color view resolves to %v, want %v", got, colorRaw)
+	}
+	if got := desc.ResolveAttachmentTexture(desc.DepthStencilAttachment.View); got != depthRaw {
+		t.Errorf("depth view resolves to %v, want %v", got, depthRaw)
+	}
+	if desc.ColorAttachments[0].View.Parent == nil || desc.DepthStencilAttachment.View.Parent == nil {
+		t.Error("reused views lost their parent textures")
+	}
+	if desc.ColorAttachments[0].View == desc.DepthStencilAttachment.View {
+		t.Error("two attachments share one core view")
+	}
+	// The first pass's view slot now holds the second pass's color view.
+	if firstView != desc.ColorAttachments[0].View {
+		t.Errorf("reused conversion did not reuse its view storage")
+	}
+}

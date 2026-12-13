@@ -33,6 +33,10 @@ type CommandEncoder struct {
 	// on Submit(). Phase 2: per-command-buffer resource tracking.
 	trackedRefs []*core.ResourceRef
 
+	// passConversion is the render pass descriptor conversion the encoder's
+	// passes reuse; see renderPassConversion. Nil until the first pass.
+	passConversion *renderPassConversion
+
 	// halEncoder is the HAL command encoder acquired from the Device's pool.
 	// On Finish(), ownership transfers to the CommandBuffer for post-GPU recycling.
 	// On DiscardEncoding(), the encoder is reset and returned to the pool immediately.
@@ -397,7 +401,10 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 	}
 	trackRenderPassTextureViews(e, desc)
 
-	coreDesc := convertRenderPassDesc(desc)
+	coreDesc := &core.RenderPassDescriptor{}
+	if desc != nil {
+		coreDesc = e.passConversionFor().convertDesc(desc)
+	}
 
 	corePass, err := e.core.BeginRenderPass(coreDesc)
 	if err != nil {
@@ -960,6 +967,7 @@ func (e *CommandEncoder) discard() {
 		ref.Drop()
 	}
 	e.trackedRefs = nil
+	e.passConversion = nil
 	releaseInternal(e.internal)
 	e.internal = nil
 }
@@ -1029,6 +1037,7 @@ func (e *CommandEncoder) Finish() (*CommandBuffer, error) {
 	}
 	e.trackedRefs = nil
 	e.internal = nil
+	e.passConversion = nil
 	e.halEncoder = nil     // ownership transferred
 	e.usedBuffers = nil    // ownership transferred
 	e.usedTextures = nil   // ownership transferred
@@ -1048,14 +1057,28 @@ func (e *CommandEncoder) Finish() (*CommandBuffer, error) {
 // core Texture across swapchain images).
 //
 // A pass has a few attachments, so the attachments and the view-to-texture
-// list live inline: the conversion is one allocation for a typical pass, and
-// a pass with more attachments grows the slices past the inline arrays.
+// list live inline, and the core views of the first attachments share one
+// array: a pass with more attachments grows the slices past the inline arrays
+// and allocates its further views. An encoder keeps one conversion for all
+// its passes (CommandEncoder.passConversion): core reads it from
+// BeginRenderPass until the pass ends, and one pass is active at a time.
 type renderPassConversion struct {
 	desc        core.RenderPassDescriptor
 	colors      [2]core.RenderPassColorAttachment
 	depth       core.RenderPassDepthStencilAttachment
+	writes      core.RenderPassTimestampWrites
 	textures    []attachmentHALTexture
 	texturesBuf [3]attachmentHALTexture
+
+	// views holds the core views of the first attachments of the encoder's
+	// second and later passes (a frame of one pass allocates its views as
+	// before); usedViews counts the ones this pass took.
+	views     *[3]core.TextureView
+	usedViews int
+
+	// resolveFn is c.resolve, bound once so a reused conversion does not
+	// allocate the method value for every pass.
+	resolveFn func(*core.TextureView) hal.Texture
 }
 
 // attachmentHALTexture is a core view created for a render pass and the HAL
@@ -1067,7 +1090,14 @@ type attachmentHALTexture struct {
 
 // convert creates the core view for v and remembers its parent HAL texture.
 func (c *renderPassConversion) convert(v *resource.TextureView) *core.TextureView {
-	cv := resource.CoreTextureViewFrom(v)
+	var cv *core.TextureView
+	if c.views != nil && c.usedViews < len(c.views) {
+		cv = &c.views[c.usedViews]
+		c.usedViews++
+		resource.FillCoreTextureView(cv, v)
+	} else {
+		cv = resource.CoreTextureViewFrom(v)
+	}
 	if v.Parent() != nil {
 		c.textures = append(c.textures, attachmentHALTexture{view: cv, texture: v.Parent().ResolveHAL()})
 	}
@@ -1093,12 +1123,34 @@ func convertRenderPassDesc(desc *RenderPassDescriptor) *core.RenderPassDescripto
 	if desc == nil {
 		return &core.RenderPassDescriptor{}
 	}
+	return new(renderPassConversion).convertDesc(desc)
+}
 
-	c := &renderPassConversion{}
-	c.textures = c.texturesBuf[:0]
+// passConversionFor returns the conversion for the encoder's next render
+// pass: the encoder's own when no pass is active, so passes reuse it, and a
+// new one otherwise (core then refuses the pass, and the active pass keeps
+// reading its conversion).
+func (e *CommandEncoder) passConversionFor() *renderPassConversion {
+	if e.core == nil || e.core.Status() != core.CommandEncoderStatusRecording {
+		return new(renderPassConversion)
+	}
+	c := e.passConversion
+	if c == nil {
+		c = new(renderPassConversion)
+		e.passConversion = c
+	} else if c.views == nil {
+		c.views = new([3]core.TextureView)
+	}
+	return c
+}
+
+// convertDesc fills the conversion from desc, dropping what an earlier pass
+// left in it, and returns the core descriptor.
+func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.RenderPassDescriptor {
+	c.reset()
 	coreDesc := &c.desc
 	coreDesc.Label = desc.Label
-	coreDesc.ResolveAttachmentTexture = c.resolve
+	coreDesc.ResolveAttachmentTexture = c.resolveFn
 
 	if len(desc.ColorAttachments) > 0 {
 		coreDesc.ColorAttachments = c.colors[:0]
@@ -1142,14 +1194,28 @@ func convertRenderPassDesc(desc *RenderPassDescriptor) *core.RenderPassDescripto
 		if writes.QuerySet != nil {
 			liveCore = writes.QuerySet.LiveCore()
 		}
-		coreDesc.TimestampWrites = &core.RenderPassTimestampWrites{
+		c.writes = core.RenderPassTimestampWrites{
 			QuerySet:                  liveCore,
 			BeginningOfPassWriteIndex: writes.BeginningOfPassWriteIndex,
 			EndOfPassWriteIndex:       writes.EndOfPassWriteIndex,
 		}
+		coreDesc.TimestampWrites = &c.writes
 	}
 
 	return coreDesc
+}
+
+// reset empties the conversion for the next pass.
+func (c *renderPassConversion) reset() {
+	resolveFn, views := c.resolveFn, c.views
+	if resolveFn == nil {
+		resolveFn = c.resolve
+	}
+	if views != nil {
+		*views = [3]core.TextureView{}
+	}
+	*c = renderPassConversion{resolveFn: resolveFn, views: views}
+	c.textures = c.texturesBuf[:0]
 }
 
 // coreTextureViewFrom lives in internal/resource as CoreTextureViewFrom: the
