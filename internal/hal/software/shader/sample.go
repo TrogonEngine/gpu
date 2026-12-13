@@ -241,10 +241,11 @@ func sampleLevel(tex *Texture2D, samp *Sampler, filter uint32, l int, c Vec4, of
 		return readTexel(&lc.img, x, y)
 	}
 	f := lc.footprint()
-	t00 := lc.texel(f.x0, f.y0)
-	t10 := lc.texel(f.x1, f.y0)
-	t01 := lc.texel(f.x0, f.y1)
-	t11 := lc.texel(f.x1, f.y1)
+	rd := newTexelReader(&lc.img)
+	t00 := lc.texel(&rd, f.x0, f.y0)
+	t10 := lc.texel(&rd, f.x1, f.y0)
+	t01 := lc.texel(&rd, f.x0, f.y1)
+	t11 := lc.texel(&rd, f.x1, f.y1)
 	var r Vec4
 	for i := range r {
 		r[i] = f.blend(t00[i], t10[i], t01[i], t11[i])
@@ -294,10 +295,10 @@ func (lc *levelCoord) footprint() footprint {
 // plane of this face, is taken as a direction, and the face that direction
 // selects gives the texel. At a corner of the cube, where three faces meet
 // and no fourth texel exists, this reads a corner texel of one of them.
-func (lc *levelCoord) texel(x, y int) Vec4 {
+func (lc *levelCoord) texel(rd *texelReader, x, y int) Vec4 {
 	w, h := int(lc.img.Width), int(lc.img.Height)
 	if !lc.seam || (x >= 0 && x < w && y >= 0 && y < h) {
-		return readTexel(&lc.img, x, y)
+		return rd.read(x, y)
 	}
 	a := &lc.cube.axes
 	var dir Vec4
@@ -428,8 +429,9 @@ func gatherView(tex *Texture2D, samp *Sampler, c Vec4, offset [3]int, comp uint3
 	f := lc.footprint()
 	texels := [4][2]int{{f.x0, f.y1}, {f.x1, f.y1}, {f.x1, f.y0}, {f.x0, f.y0}}
 	var r Vec4
+	rd := newTexelReader(&lc.img)
 	for i, xy := range texels {
-		t := lc.texel(xy[0], xy[1])
+		t := lc.texel(&rd, xy[0], xy[1])
 		if cmp != nil {
 			r[i] = cmp.test(tex.Format, t[0])
 		} else {
@@ -505,10 +507,11 @@ func compareLevel(tex *Texture2D, samp *Sampler, filter uint32, l int, c Vec4, o
 		return cmp.test(tex.Format, readTexel(&lc.img, x, y)[0])
 	}
 	f := lc.footprint()
-	t00 := cmp.test(tex.Format, lc.texel(f.x0, f.y0)[0])
-	t10 := cmp.test(tex.Format, lc.texel(f.x1, f.y0)[0])
-	t01 := cmp.test(tex.Format, lc.texel(f.x0, f.y1)[0])
-	t11 := cmp.test(tex.Format, lc.texel(f.x1, f.y1)[0])
+	rd := newTexelReader(&lc.img)
+	t00 := cmp.test(tex.Format, lc.texel(&rd, f.x0, f.y0)[0])
+	t10 := cmp.test(tex.Format, lc.texel(&rd, f.x1, f.y0)[0])
+	t01 := cmp.test(tex.Format, lc.texel(&rd, f.x0, f.y1)[0])
+	t11 := cmp.test(tex.Format, lc.texel(&rd, f.x1, f.y1)[0])
 	return f.blend(t00, t10, t01, t11)
 }
 

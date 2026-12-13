@@ -204,6 +204,9 @@ func (r *RenderPassEncoder) shadeVertices(
 	vertexCount, instanceCount, firstVertex, firstInstance uint32,
 ) (triangles []raster.Triangle, ok bool) {
 	ctx := r.buildExecutionContext()
+	// Each vertex consumes the previous invocation's maps before reuse.
+	inputs := make(map[uint32]shader.Value, len(vs.inputs)+2)
+	outputs := make(map[uint32]shader.Value, len(vs.outputs)+1)
 	for inst := range instanceCount {
 		instanceID := firstInstance + inst
 		vertices := make([]raster.ClipSpaceVertex, 0, vertexCount)
@@ -217,7 +220,7 @@ func (r *RenderPassEncoder) shadeVertices(
 			}
 			vertexID := r.drawVertexIndex(firstVertex, vert)
 
-			inputs := make(map[uint32]shader.Value, len(vs.inputs)+2)
+			clear(inputs)
 			if vs.hasVertexIndex {
 				inputs[vs.vertexIndexVar] = shader.ValUint(vertexID)
 			}
@@ -240,7 +243,7 @@ func (r *RenderPassEncoder) shadeVertices(
 			}
 
 			ctx.Inputs = inputs
-			outputs, err := vs.parsed.ExecuteWithContext(vs.entry, ctx)
+			err := vs.parsed.ExecuteInto(vs.entry, ctx, outputs)
 			if err != nil {
 				hal.Logger().Debug("software: vertex shader failed",
 					"vertex", vertexID, "instance", instanceID, "error", err)

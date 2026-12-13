@@ -1137,19 +1137,14 @@ func (fi *fragmentInterface) inputWidth(varID uint32) int {
 	return 4
 }
 
-// inputs builds the input values of one fragment invocation. Interpolated
-// attributes are the flat concatenation of the fragment's @location inputs in
-// location order, each fed by the vertex output of that location
-// (varyingLayout); they are handed back by component count and converted by
-// each input's type (shader.Module.InterfaceValue). The position builtin is
-// the pixel center in framebuffer coordinates, the depth and 1/w.
-func (fi *fragmentInterface) inputs(frag *raster.Fragment) map[uint32]shader.Value {
-	return fi.fillInputs(frag, make(map[uint32]shader.Value, len(fi.locationInputs)+1))
-}
-
-// fillInputs stores the input values of frag (see inputs) in inputs, which
-// it creates when nil, and returns it. The quad path reuses one map per
-// lane, so it allocates no map per fragment.
+// fillInputs stores the input values of one fragment invocation, frag, in
+// inputs, which it creates when nil, and returns it. Interpolated attributes
+// are the flat concatenation of the fragment @location inputs in location
+// order; they are handed back by component count and converted by each
+// input's type (shader.Module.InterfaceValue). The position builtin is the
+// pixel center in framebuffer coordinates, the depth and 1/w. Every
+// fragment path reuses its maps (one per draw, or one per quad lane), so it
+// allocates no map per fragment.
 func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32]shader.Value) map[uint32]shader.Value {
 	if inputs == nil {
 		inputs = make(map[uint32]shader.Value, len(fi.locationInputs)+1)
@@ -1281,10 +1276,15 @@ func (r *RenderPassEncoder) buildFragmentShaderFunc() (raster.FragmentShaderFunc
 	ctx := r.buildExecutionContext()
 	kind := colorKindOf(r.colorFormat(0))
 	a2c := r.alphaToCoverageSamples()
+	// One input and one output map for the whole draw: the raster runs the
+	// fragments one after another and reads each one's color before the next.
+	inputs := make(map[uint32]shader.Value, len(fi.locationInputs)+1)
+	outputs := make(map[uint32]shader.Value, len(fi.outputs))
 
 	return func(frag *raster.Fragment) ([4]float32, bool) {
-		ctx.Inputs = fi.inputs(frag)
-		outputs, err := fi.parsed.ExecuteWithContext(fi.entry, ctx)
+		clear(inputs)
+		ctx.Inputs = fi.fillInputs(frag, inputs)
+		err := fi.parsed.ExecuteInto(fi.entry, ctx, outputs)
 		if errors.Is(err, shader.ErrDiscarded) {
 			return [4]float32{}, true
 		}
@@ -1333,16 +1333,20 @@ func (r *RenderPassEncoder) buildMRTFragmentShaderFunc() (raster.MRTFragmentShad
 
 	ctx := r.buildExecutionContext()
 	kinds := r.colorKinds()
+	// One set of input and output maps and one color slice for the whole
+	// draw: the raster reads a fragment's colors before it runs the next.
+	inputs := make(map[uint32]shader.Value, len(fi.locationInputs)+1)
+	outputs := make(map[uint32]shader.Value, len(fi.outputs))
+	result := make([][4]float32, numOutputs)
 	a2c := r.alphaToCoverageSamples()
 
 	// shade runs the shader with ctx's inputs and returns the colors by
 	// location.
 	shade := func() ([][4]float32, bool) {
-		outputs, err := fi.parsed.ExecuteWithContext(fi.entry, ctx)
+		err := fi.parsed.ExecuteInto(fi.entry, ctx, outputs)
 		if errors.Is(err, shader.ErrDiscarded) {
 			return nil, true
 		}
-		result := make([][4]float32, numOutputs)
 		if err != nil {
 			// On error, return white for all targets.
 			for i := range result {
@@ -1350,6 +1354,9 @@ func (r *RenderPassEncoder) buildMRTFragmentShaderFunc() (raster.MRTFragmentShad
 			}
 			return result, false
 		}
+
+		// Collect outputs by location.
+		clear(result)
 		for _, lo := range fi.outputs {
 			if colorVal, ok := outputs[lo.varID]; ok {
 				result[lo.location] = fragmentColor(colorVal, kindAt(kinds, lo.location))
@@ -1378,7 +1385,8 @@ func (r *RenderPassEncoder) buildMRTFragmentShaderFunc() (raster.MRTFragmentShad
 	}
 
 	return func(frag *raster.Fragment) ([][4]float32, bool) {
-		ctx.Inputs = fi.inputs(frag)
+		clear(inputs)
+		ctx.Inputs = fi.fillInputs(frag, inputs)
 		colors, discard := shade()
 		if discard {
 			return nil, true
