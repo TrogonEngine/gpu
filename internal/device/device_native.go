@@ -252,7 +252,7 @@ func (d *Device) CreateBuffer(halDesc *hal.BufferDescriptor) (*resource.Buffer, 
 	// When the last reference drops (either from explicit Release or Phase 2
 	// Triage after GPU completion), onZero fires and HAL-destroys the buffer.
 	// This matches Rust wgpu's Arc<Buffer> Drop behavior.
-	coreBuffer.Ref = core.NewResourceRef("Buffer:"+halDesc.Label, func() {
+	coreBuffer.Ref = core.NewKindResourceRef(core.ResourceKindBuffer, halDesc.Label, func() {
 		coreBuffer.Destroy()
 	})
 
@@ -321,7 +321,7 @@ func (d *Device) CreateTexture(halDesc *hal.TextureDescriptor) (*resource.Textur
 	// encoders and queue writes clone it. The texture is destroyed when the
 	// last one drops, as Rust wgpu-core's Arc<Texture>.
 	td := coreTexture.TrackingData()
-	coreTexture.Ref = core.NewResourceRef("Texture:"+halDesc.Label, func() {
+	coreTexture.Ref = core.NewKindResourceRef(core.ResourceKindTexture, halDesc.Label, func() {
 		d.destroyTextureDeferred(halTexture, td)
 	})
 
@@ -579,7 +579,7 @@ func (d *Device) CreateTextureView(texture *resource.Texture, halDesc *hal.Textu
 		Parent:       texture,
 		Surface:      texture.Surface(),
 		SurfaceLease: texture.SurfaceLease(),
-		Ref: core.NewResourceRef("TextureView:"+halDesc.Label, func() {
+		Ref: core.NewKindResourceRef(core.ResourceKindTextureView, halDesc.Label, func() {
 			d.destroyTextureViewDeferred(halView)
 			if textureRef != nil {
 				textureRef.Drop()
@@ -844,7 +844,7 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		Layout:                 desc.Layout,
 		LateBufferBindingInfos: lateInfos,
 		DynamicBindings:        buildDynamicBindings(desc.Layout.Entries(), desc.Entries),
-		Ref:                    core.NewResourceRef("BindGroup:"+desc.Label, bgOnZero),
+		Ref:                    core.NewKindResourceRef(core.ResourceKindBindGroup, desc.Label, bgOnZero),
 		BoundBuffers:           boundBuffers,
 		BoundTextures:          boundTextures,
 		Usages:                 buildBindGroupUsages(desc.Layout.Entries(), desc.Entries),
@@ -1199,7 +1199,7 @@ func buildDynamicBindings(layoutEntries []gputypes.BindGroupLayoutEntry, entries
 // newSamplerRef returns the reference count of a HAL sampler: when its last
 // owner drops it, the sampler is destroyed after the submissions in flight.
 func newSamplerRef(d core.DeviceView, halDevice hal.Device, halSampler hal.Sampler, label string) *core.ResourceRef {
-	return core.NewResourceRef("Sampler:"+label, func() {
+	return core.NewKindResourceRef(core.ResourceKindSampler, label, func() {
 		dq := d.DestroyQueue()
 		if dq == nil {
 			halDevice.DestroySampler(halSampler)
@@ -1215,7 +1215,7 @@ func newSamplerRef(d core.DeviceView, halDevice hal.Device, halSampler hal.Sampl
 // when its last owner drops it, the layout is destroyed after the submissions
 // in flight (P2-CORE-022).
 func newPipelineLayoutRef(d core.DeviceView, halDevice hal.Device, halLayout hal.PipelineLayout, label string) *core.ResourceRef {
-	return core.NewResourceRef("PipelineLayout:"+label, func() {
+	return core.NewKindResourceRef(core.ResourceKindPipelineLayout, label, func() {
 		dq := d.DestroyQueue()
 		if dq == nil {
 			halDevice.DestroyPipelineLayout(halLayout)
@@ -1352,7 +1352,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 		PassContext:           passContext,
 		WritesDepth:           writesDepth,
 		WritesStencil:         writesStencil,
-		Ref:                   core.NewResourceRef("RenderPipeline:"+halDesc.Label, rpOnZero),
+		Ref:                   core.NewKindResourceRef(core.ResourceKindRenderPipeline, halDesc.Label, rpOnZero),
 	}), nil
 }
 
@@ -1577,7 +1577,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 		BindGroupCount:        bgCount,
 		BindGroupLayouts:      bgLayouts,
 		LateSizedBufferGroups: lateGroups,
-		Ref:                   core.NewResourceRef("ComputePipeline:"+halDesc.Label, cpOnZero),
+		Ref:                   core.NewKindResourceRef(core.ResourceKindComputePipeline, halDesc.Label, cpOnZero),
 	}), nil
 }
 
@@ -1796,7 +1796,7 @@ func (d *Device) CreateQuerySet(halDesc *hal.QuerySetDescriptor) (*resource.Quer
 // owner drops it, the set is destroyed after the submissions in flight
 // (P1-CORE-021, Rust wgpu-core's QuerySet is held by an Arc).
 func newQuerySetRef(d *Device, coreQS *core.QuerySet, label string) *core.ResourceRef {
-	return core.NewResourceRef("QuerySet:"+label, func() {
+	return core.NewKindResourceRef(core.ResourceKindQuerySet, label, func() {
 		dq := d.destroyQueue()
 		if dq == nil {
 			coreQS.Destroy()

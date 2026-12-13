@@ -21,8 +21,48 @@ import (
 // Thread-safe for concurrent use.
 type ResourceRef struct {
 	refCount atomic.Int32
-	onZero   func() // HAL destroy callback, called when last ref is dropped
-	label    string // debug label for logging
+	kind     ResourceKind // joined to label by Label; fits beside refCount
+	onZero   func()       // HAL destroy callback, called when last ref is dropped
+	label    string       // debug label for logging
+}
+
+// ResourceKind names the kind of resource a ResourceRef counts, for its
+// Label.
+type ResourceKind uint8
+
+// The resource kinds of NewKindResourceRef.
+const (
+	resourceKindNone ResourceKind = iota
+	ResourceKindBuffer
+	ResourceKindTexture
+	ResourceKindTextureView
+	ResourceKindBindGroup
+	ResourceKindSampler
+	ResourceKindPipelineLayout
+	ResourceKindRenderPipeline
+	ResourceKindComputePipeline
+	ResourceKindQuerySet
+)
+
+var resourceKindNames = [...]string{
+	resourceKindNone:            "",
+	ResourceKindBuffer:          "Buffer",
+	ResourceKindTexture:         "Texture",
+	ResourceKindTextureView:     "TextureView",
+	ResourceKindBindGroup:       "BindGroup",
+	ResourceKindSampler:         "Sampler",
+	ResourceKindPipelineLayout:  "PipelineLayout",
+	ResourceKindRenderPipeline:  "RenderPipeline",
+	ResourceKindComputePipeline: "ComputePipeline",
+	ResourceKindQuerySet:        "QuerySet",
+}
+
+// String returns the kind's name ("Buffer"), or "" for none.
+func (k ResourceKind) String() string {
+	if int(k) < len(resourceKindNames) {
+		return resourceKindNames[k]
+	}
+	return ""
 }
 
 // NewResourceRef creates a ResourceRef with an initial reference count of 1.
@@ -64,7 +104,22 @@ func (r *ResourceRef) RefCount() int32 {
 	return r.refCount.Load()
 }
 
-// Label returns the debug label.
+// NewKindResourceRef is NewResourceRef for a resource of the given kind:
+// Label returns "Kind:label" ("Buffer:vertices"). The two are kept apart and
+// joined only when Label is called, so creating a labeled resource does not
+// build the joined string.
+func NewKindResourceRef(kind ResourceKind, label string, onZero func()) *ResourceRef {
+	ref := NewResourceRef(label, onZero)
+	ref.kind = kind
+	return ref
+}
+
+// Label returns the debug label, prefixed with "Kind:" for a reference made
+// by NewKindResourceRef. That prefix is joined here, so Label allocates for
+// such a reference with a label: call it on error and logging paths.
 func (r *ResourceRef) Label() string {
-	return r.label
+	if r.kind == resourceKindNone {
+		return r.label
+	}
+	return r.kind.String() + ":" + r.label
 }
