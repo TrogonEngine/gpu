@@ -189,6 +189,53 @@ func TestDestroyQueue_DeferAfterTriage(t *testing.T) {
 	}
 }
 
+// TestDestroyQueue_DeferAfterCompletion checks that a destruction deferred
+// to a submission the GPU has already completed runs at once, including one
+// deferred from inside such a destruction, while one deferred to a later
+// submission waits for its Triage.
+func TestDestroyQueue_DeferAfterCompletion(t *testing.T) {
+	q := NewDestroyQueue()
+	q.Triage(5)
+
+	var ran, nested, later atomic.Bool
+	q.Defer(5, "done", func() {
+		ran.Store(true)
+		q.Defer(3, "nested", func() { nested.Store(true) })
+	})
+	if !ran.Load() || !nested.Load() {
+		t.Fatalf("destructions for completed submissions did not run at once: ran=%v nested=%v", ran.Load(), nested.Load())
+	}
+	q.Defer(6, "in flight", func() { later.Store(true) })
+	if later.Load() {
+		t.Fatal("destruction for an uncompleted submission ran at once")
+	}
+	if q.Len() != 1 || q.DeferredCount() != 3 {
+		t.Fatalf("Len %d DeferredCount %d, want 1 and 3", q.Len(), q.DeferredCount())
+	}
+	q.Triage(6)
+	if !later.Load() || q.Len() != 0 {
+		t.Fatalf("Triage(6) left the destruction: ran=%v pending=%d", later.Load(), q.Len())
+	}
+}
+
+// TestDestroyQueue_DeferAfterFlushAllQueues checks that once FlushAll has
+// run (device teardown), Defer never runs a destruction at once: the HAL
+// device may already be gone.
+func TestDestroyQueue_DeferAfterFlushAllQueues(t *testing.T) {
+	q := NewDestroyQueue()
+	q.Triage(5)
+	q.FlushAll()
+
+	var ran atomic.Bool
+	q.Defer(1, "late", func() { ran.Store(true) })
+	if ran.Load() {
+		t.Fatal("destruction ran at once after FlushAll")
+	}
+	if q.Len() != 1 {
+		t.Fatalf("Len %d, want 1", q.Len())
+	}
+}
+
 // TestDestroyQueue_TriageRecyclesRefList checks that Triage drops a completed
 // submission's refs and gives its list back cleared, so a recycled list pins
 // no resource, and that NewRefList hands out empty lists.

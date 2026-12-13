@@ -68,7 +68,7 @@ func TestBindGroup_ReleaseUsesRefDrop(t *testing.T) {
 	}
 
 	// Record DestroyQueue state before Release.
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Release drops the application reference: refcount 2 → 1.
 	bg.Release()
@@ -79,7 +79,7 @@ func TestBindGroup_ReleaseUsesRefDrop(t *testing.T) {
 	// The HAL resource should NOT be destroyed yet — the Clone still holds a ref.
 	// With the old Phase 1 code, Release() would call dq.Defer() directly,
 	// ignoring the Clone. With ADR-056, onZero doesn't fire until refcount = 0.
-	pendingAfterRelease := dq.Len()
+	pendingAfterRelease := dq.DeferredCount()
 	if pendingAfterRelease != pendingBefore {
 		t.Errorf("dq.Defer should NOT be called while refs remain: pending before=%d, after=%d",
 			pendingBefore, pendingAfterRelease)
@@ -92,7 +92,7 @@ func TestBindGroup_ReleaseUsesRefDrop(t *testing.T) {
 	}
 
 	// NOW the onZero callback should have fired, scheduling deferred destruction.
-	pendingAfterDrop := dq.Len()
+	pendingAfterDrop := dq.DeferredCount()
 	if pendingAfterDrop <= pendingBefore {
 		t.Errorf("onZero should schedule dq.Defer: pending before=%d, after final drop=%d",
 			pendingBefore, pendingAfterDrop)
@@ -130,7 +130,7 @@ func TestBindGroup_ReleaseWithoutClone_DestroysImmediately(t *testing.T) {
 	}
 
 	ref := wgpu.BindGroupTestRef(bg)
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Release with no Clone → refcount 1→0 → onZero fires → dq.Defer.
 	bg.Release()
@@ -139,7 +139,7 @@ func TestBindGroup_ReleaseWithoutClone_DestroysImmediately(t *testing.T) {
 		t.Fatalf("after Release without Clone: want refcount=0, got %d", got)
 	}
 
-	pendingAfter := dq.Len()
+	pendingAfter := dq.DeferredCount()
 	if pendingAfter <= pendingBefore {
 		t.Errorf("onZero should schedule dq.Defer immediately: pending before=%d, after=%d",
 			pendingBefore, pendingAfter)
@@ -183,14 +183,14 @@ func TestRenderPipeline_ReleaseUsesRefDrop(t *testing.T) {
 	// Simulate SetPipeline → Clone.
 	ref.Clone()
 
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Release: refcount 2 → 1 (Clone still holds).
 	pipeline.Release()
 	if got := ref.RefCount(); got != 1 {
 		t.Fatalf("after Release with in-flight clone: want 1, got %d", got)
 	}
-	if dq.Len() != pendingBefore {
+	if dq.DeferredCount() != pendingBefore {
 		t.Error("dq.Defer should NOT be called while refs remain")
 	}
 
@@ -199,7 +199,7 @@ func TestRenderPipeline_ReleaseUsesRefDrop(t *testing.T) {
 	if got := ref.RefCount(); got != 0 {
 		t.Fatalf("after final Drop: want 0, got %d", got)
 	}
-	if dq.Len() <= pendingBefore {
+	if dq.DeferredCount() <= pendingBefore {
 		t.Error("onZero should schedule dq.Defer after final Drop")
 	}
 }
@@ -242,14 +242,14 @@ func TestComputePipeline_ReleaseUsesRefDrop(t *testing.T) {
 	// Simulate SetPipeline → Clone.
 	ref.Clone()
 
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Release: refcount 2 → 1 (Clone still holds).
 	pipeline.Release()
 	if got := ref.RefCount(); got != 1 {
 		t.Fatalf("after Release with in-flight clone: want 1, got %d", got)
 	}
-	if dq.Len() != pendingBefore {
+	if dq.DeferredCount() != pendingBefore {
 		t.Error("dq.Defer should NOT be called while refs remain")
 	}
 
@@ -258,7 +258,7 @@ func TestComputePipeline_ReleaseUsesRefDrop(t *testing.T) {
 	if got := ref.RefCount(); got != 0 {
 		t.Fatalf("after final Drop: want 0, got %d", got)
 	}
-	if dq.Len() <= pendingBefore {
+	if dq.DeferredCount() <= pendingBefore {
 		t.Error("onZero should schedule dq.Defer after final Drop")
 	}
 }
@@ -327,7 +327,7 @@ func TestBindGroup_WithBuffer_ReleaseUsesRefDrop(t *testing.T) {
 		t.Fatalf("after SetBindGroup Clone: want 2, got %d", got)
 	}
 
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// User calls Release() while GPU is still processing.
 	bg.Release()
@@ -336,7 +336,7 @@ func TestBindGroup_WithBuffer_ReleaseUsesRefDrop(t *testing.T) {
 	if got := ref.RefCount(); got != 1 {
 		t.Fatalf("after Release with in-flight: want 1, got %d", got)
 	}
-	if dq.Len() != pendingBefore {
+	if dq.DeferredCount() != pendingBefore {
 		t.Error("HAL destruction should NOT be scheduled while refs remain")
 	}
 
@@ -347,7 +347,7 @@ func TestBindGroup_WithBuffer_ReleaseUsesRefDrop(t *testing.T) {
 	}
 
 	// NOW onZero fires → dq.Defer schedules HAL destruction.
-	if dq.Len() <= pendingBefore {
+	if dq.DeferredCount() <= pendingBefore {
 		t.Error("onZero should schedule HAL destruction after GPU completion")
 	}
 }
@@ -423,7 +423,7 @@ func TestMixedResourceLifecycle_TrackedSubmission(t *testing.T) {
 		t.Fatalf("rp ref after Release: want 1, got %d", got)
 	}
 
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Simulate GPU completion: Triage drops the tracked refs.
 	dq.Triage(42)
@@ -436,7 +436,7 @@ func TestMixedResourceLifecycle_TrackedSubmission(t *testing.T) {
 		t.Fatalf("rp ref after Triage: want 0, got %d", got)
 	}
 
-	pendingAfter := dq.Len()
+	pendingAfter := dq.DeferredCount()
 	if pendingAfter <= pendingBefore {
 		t.Errorf("onZero callbacks should schedule deferred destruction: pending before=%d, after=%d",
 			pendingBefore, pendingAfter)

@@ -84,7 +84,7 @@ func TestBuffer_ExplicitRelease_CancelsCleanup(t *testing.T) {
 	}
 
 	// Record pending count after Release.
-	pendingAfterRelease := dq.Len()
+	pendingAfterRelease := dq.DeferredCount()
 
 	// Force GC — cleanup should NOT fire because it was canceled.
 	runtime.GC()
@@ -92,7 +92,7 @@ func TestBuffer_ExplicitRelease_CancelsCleanup(t *testing.T) {
 	runtime.Gosched()
 	time.Sleep(50 * time.Millisecond)
 
-	pendingAfterGC := dq.Len()
+	pendingAfterGC := dq.DeferredCount()
 	if pendingAfterGC != pendingAfterRelease {
 		t.Errorf("GC cleanup fired after explicit Release: pending before GC=%d, after GC=%d",
 			pendingAfterRelease, pendingAfterGC)
@@ -141,7 +141,7 @@ func TestBindGroup_CleanupOnGC(t *testing.T) {
 	}
 	defer layout.Release()
 
-	pendingBefore := dq.Len()
+	pendingBefore := dq.DeferredCount()
 
 	// Create a bind group without calling Release(), then drop the reference.
 	func() {
@@ -160,14 +160,14 @@ func TestBindGroup_CleanupOnGC(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if dq.Len() > pendingBefore {
+		if dq.DeferredCount() > pendingBefore {
 			break
 		}
 		runtime.Gosched()
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	pendingAfter := dq.Len()
+	pendingAfter := dq.DeferredCount()
 	if pendingAfter <= pendingBefore {
 		t.Errorf("DestroyQueue pending count did not increase after GC: before=%d, after=%d",
 			pendingBefore, pendingAfter)
@@ -207,14 +207,14 @@ func TestBindGroup_ExplicitRelease_CancelsCleanup(t *testing.T) {
 		t.Fatal("bind group should be marked as released after Release()")
 	}
 
-	pendingAfterRelease := dq.Len()
+	pendingAfterRelease := dq.DeferredCount()
 
 	runtime.GC()
 	runtime.GC()
 	runtime.Gosched()
 	time.Sleep(50 * time.Millisecond)
 
-	pendingAfterGC := dq.Len()
+	pendingAfterGC := dq.DeferredCount()
 	if pendingAfterGC != pendingAfterRelease {
 		t.Errorf("GC cleanup fired after explicit Release: pending before GC=%d, after GC=%d",
 			pendingAfterRelease, pendingAfterGC)
