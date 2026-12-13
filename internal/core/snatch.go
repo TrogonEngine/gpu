@@ -13,6 +13,7 @@ package core
 
 import (
 	"sync"
+	"sync/atomic"
 )
 
 // Snatchable wraps a value that can be "snatched" for destruction.
@@ -21,38 +22,35 @@ import (
 // and can be taken via Snatch() exactly once. After being snatched,
 // Get() returns nil.
 //
-// Thread-safe for concurrent use.
+// The value is stored inline and the snatched state is an atomic flag, so
+// NewSnatchable allocates once and Get takes no lock: the guard its caller
+// holds already excludes Snatch (Rust wgpu-core's Snatchable is likewise an
+// UnsafeCell read under the device's SnatchGuard). IsSnatched and the
+// exactly-once Snatch are safe for concurrent use.
 type Snatchable[T any] struct {
-	mu       sync.RWMutex
-	value    *T
-	snatched bool
+	snatched atomic.Bool
+	value    T
 }
 
 // NewSnatchable creates a new Snatchable wrapper for the given value.
-// The value is stored by pointer for efficient access.
 func NewSnatchable[T any](value T) *Snatchable[T] {
-	return &Snatchable[T]{
-		value:    &value,
-		snatched: false,
-	}
+	return &Snatchable[T]{value: value}
 }
 
 // Get returns a pointer to the wrapped value if it hasn't been snatched.
 // Returns nil if the value has already been snatched.
 //
-// The caller must hold a SnatchGuard obtained from a SnatchLock.
-// This ensures that the value won't be snatched during access.
+// The caller must hold a SnatchGuard obtained from a SnatchLock, and use the
+// pointer only while it holds it: the guard is what keeps Snatch, which
+// clears the value, from running meanwhile.
 //
 // Note: The guard parameter is used for API clarity and to enforce
 // the pattern of acquiring a lock before accessing snatchable resources.
 func (s *Snatchable[T]) Get(_ SnatchGuard) *T {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if s.snatched {
+	if s.snatched.Load() {
 		return nil
 	}
-	return s.value
+	return &s.value
 }
 
 // Snatch takes ownership of the wrapped value for destruction.
@@ -71,27 +69,24 @@ func (s *Snatchable[T]) Snatch(_ ExclusiveSnatchGuard) *T {
 
 // take is Snatch for a value whose readers are all excluded by a lock of the
 // caller's other than the device's snatch lock (see
-// CoreCommandEncoder.TakeHALEncoder). The value's own fields stay guarded by
-// s.mu either way.
+// CoreCommandEncoder.TakeHALEncoder).
+//
+// The flag's compare-and-swap admits exactly one taker. It returns a copy
+// and clears the stored value, so a destroyed resource that is still
+// referenced does not keep its HAL object reachable.
 func (s *Snatchable[T]) take() *T {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.snatched {
+	if !s.snatched.CompareAndSwap(false, true) {
 		return nil
 	}
-
-	s.snatched = true
-	result := s.value
-	s.value = nil
-	return result
+	value := s.value
+	var zero T
+	s.value = zero
+	return &value
 }
 
 // IsSnatched returns true if the value has been snatched.
 func (s *Snatchable[T]) IsSnatched() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.snatched
+	return s.snatched.Load()
 }
 
 // SnatchLock provides device-global coordination for snatchable resources.

@@ -341,3 +341,47 @@ func BenchmarkRenderBundleFinish(b *testing.B) {
 		bundle.Release()
 	}
 }
+
+// BenchmarkRenderPassDrawsParallel records, from GOMAXPROCS goroutines on one
+// device, frames of one render pass that sets its state once and draws 64
+// times. Every draw reads the HAL objects of the bound resources under the
+// device's snatch guard, so per-resource locks taken on that path show up as
+// contention here.
+func BenchmarkRenderPassDrawsParallel(b *testing.B) {
+	s := newRenderBenchScene(b)
+	desc := s.passDescriptor()
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			enc, err := s.device.CreateCommandEncoder(nil)
+			if err != nil {
+				b.Errorf("CreateCommandEncoder: %v", err)
+				return
+			}
+			pass, err := enc.BeginRenderPass(desc)
+			if err != nil {
+				b.Errorf("BeginRenderPass: %v", err)
+				return
+			}
+			pass.SetPipeline(s.pipeline)
+			pass.SetBindGroup(0, s.groups[0], nil)
+			pass.SetBindGroup(1, s.groups[1], nil)
+			pass.SetVertexBuffer(0, s.vertex, 0)
+			pass.SetIndexBuffer(s.index, gputypes.IndexFormatUint16, 0)
+			for d := 0; d < 64; d++ {
+				pass.DrawIndexed(gputypes.DrawIndexedArgs{IndexCount: 6, InstanceCount: 1, FirstIndex: uint32(d) * 6})
+			}
+			if err := pass.End(); err != nil {
+				b.Errorf("End: %v", err)
+				return
+			}
+			cmd, err := enc.Finish()
+			if err != nil {
+				b.Errorf("Finish: %v", err)
+				return
+			}
+			cmd.Release()
+		}
+	})
+}
