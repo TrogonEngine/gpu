@@ -93,6 +93,73 @@ func BenchmarkComputeParticles(b *testing.B) {
 	}
 }
 
+// mathLoopWGSL runs a loop of transcendental math per invocation and
+// writes one float: a dispatch whose time is the interpreter's, not memory.
+const mathLoopWGSL = `
+@group(0) @binding(0) var<storage, read_write> data: array<f32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    var x = f32(gid.x) * 0.001;
+    for (var k = 0u; k < 64u; k = k + 1u) {
+        x = sin(x) * 1.5 + cos(x * 0.5) + sqrt(abs(x) + 1.0);
+    }
+    data[gid.x] = x;
+}
+`
+
+// BenchmarkComputeMathLoop runs one dispatch of 16 workgroups of 64
+// invocations of mathLoopWGSL.
+func BenchmarkComputeMathLoop(b *testing.B) {
+	backend := NewBackend()
+	instance, _ := backend.CreateInstance(&hal.InstanceDescriptor{})
+	defer instance.Destroy()
+	adapters := instance.EnumerateAdapters(nil)
+	openDev, _ := adapters[0].Adapter.Open(0, gputypes.DefaultLimits())
+	defer openDev.Device.Destroy()
+	dev := openDev.Device.(*Device)
+
+	sm, err := dev.CreateShaderModule(&hal.ShaderModuleDescriptor{Label: "math", Source: hal.ShaderSource{WGSL: mathLoopWGSL}})
+	if err != nil {
+		b.Fatalf("CreateShaderModule: %v", err)
+	}
+	pipeline, err := dev.CreateComputePipeline(&hal.ComputePipelineDescriptor{
+		Label:   "math",
+		Compute: hal.ComputeState{Module: sm, EntryPoint: "main"},
+	})
+	if err != nil {
+		b.Fatalf("CreateComputePipeline: %v", err)
+	}
+	const invocations = 1024
+	size := uint64(invocations * 4)
+	buf, err := dev.CreateBuffer(&hal.BufferDescriptor{Label: "math", Size: size, Usage: gputypes.BufferUsageStorage})
+	if err != nil {
+		b.Fatalf("CreateBuffer: %v", err)
+	}
+	bg, err := dev.CreateBindGroup(&hal.BindGroupDescriptor{
+		Label:   "math",
+		Entries: []gputypes.BindGroupEntry{{Binding: 0, Resource: gputypes.BufferBinding{Buffer: buf.NativeHandle(), Size: size}}},
+	})
+	if err != nil {
+		b.Fatalf("CreateBindGroup: %v", err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		enc, err := dev.CreateCommandEncoder(&hal.CommandEncoderDescriptor{Label: "math"})
+		if err != nil {
+			b.Fatalf("CreateCommandEncoder: %v", err)
+		}
+		pass := enc.BeginComputePass(&hal.ComputePassDescriptor{Label: "math"})
+		pass.SetPipeline(pipeline)
+		pass.SetBindGroup(0, bg, nil)
+		pass.Dispatch(invocations/64, 1, 1)
+		pass.End()
+		submit(b, enc)
+	}
+}
+
 // TestComputeBufferPointerLifetime checks that a storage buffer pointer taken
 // early in an invocation stays valid while the invocation takes more access
 // chains than the per-invocation arena holds (they fall back to the heap),
