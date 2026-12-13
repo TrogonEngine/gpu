@@ -70,6 +70,14 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.SetPipeline: pipeline is nil"))
 		return
 	}
+	// Setting the pipeline that is already set changes no state or binding,
+	// so nothing is recorded: the backend keeps the pipeline bound (an
+	// indirect dispatch's validation pass restores it), and its reference is
+	// already tracked. The render pass skips it the same way, as Rust
+	// wgpu-core does (ComputePass::set_pipeline, StateChange::set_and_check_redundant).
+	if pl == p.currentPipeline {
+		return
+	}
 	p.pipelineSet = true
 	p.currentPipeline = pl
 	// A zero-value pipeline has no implementation: the reads below are
