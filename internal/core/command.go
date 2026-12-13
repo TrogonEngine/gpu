@@ -234,6 +234,14 @@ type CoreCommandEncoder struct {
 	// passes never split the recording either, so barriers for resources first
 	// bound inside a render pass are left to the submit-time barrier.
 	multiRecording bool
+
+	// renderScope is the usage scope every render pass of this encoder
+	// records into, emptied at the start and at the end of each pass. A
+	// pass is active only while the encoder is locked, so one scope serves
+	// them all and a pass does not allocate its scope and grow its state
+	// vectors to the device's largest tracker index anew. Created by the
+	// first render pass.
+	renderScope *passUsageScope
 }
 
 // CreateCommandEncoder creates a new command encoder on this device.
@@ -551,7 +559,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	// The pass is one usage scope: validate its attachments against each
 	// other before anything is recorded. Usages by earlier commands of this
 	// encoder belong to other usage scopes and never conflict with the pass.
-	attachments, scopeErr := buildRenderPassAttachmentScope(desc)
+	scope, scopeErr := e.beginRenderPassScopeLocked(desc)
 	if scopeErr != nil {
 		e.setError(scopeErr)
 		return nil, scopeErr
@@ -591,7 +599,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	// Transition attachments from their state after earlier commands of this
 	// encoder (e.g. CopyDst after an upload) into their pass state. Must be
 	// recorded before the HAL pass begins.
-	e.transitionRenderPassAttachments(raw, attachments, guard)
+	e.transitionRenderPassAttachments(raw, scope, guard)
 
 	// Begin HAL render pass
 	halPass := raw.BeginRenderPass(halDesc)
@@ -606,7 +614,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 		device:      e.device,
 		label:       desc.Label,
 		passContext: passCtx,
-		scope:       newRenderPassUsageScope(attachments),
+		scope:       scope,
 	}
 	e.mutable.activePass = pass
 
@@ -635,7 +643,14 @@ func (e *CoreCommandEncoder) EndRenderPass(pass *CoreRenderPassEncoder) error {
 	// Apply the pass's usage scope (attachments, vertex/index buffers, bind
 	// group resources) to the command buffer trackers and record the
 	// resulting barriers ahead of the pass.
-	if err := e.transitionRenderPassScopeLocked(pass); err != nil {
+	err := e.transitionRenderPassScopeLocked(pass)
+	// The scope is the encoder's, reused by its next render pass: detach it
+	// from this one, which has ended, and drop the references it holds.
+	if pass.scope != nil {
+		pass.scope.release()
+		pass.scope = nil
+	}
+	if err != nil {
 		e.setError(err)
 		return err
 	}
@@ -1259,26 +1274,42 @@ type renderPassAttachmentView struct {
 // Reference: wgpu-core command/render.rs RenderPassInfo::start
 // (scope.textures.merge_single for each attachment)
 func buildRenderPassAttachmentScope(desc *RenderPassDescriptor) (*renderPassAttachmentScope, error) {
-	pass := &renderPassAttachmentScope{
-		scope:       track.NewTextureUsageScope(),
-		resolveView: desc.ResolveAttachmentTexture,
+	pass := &renderPassAttachmentScope{scope: track.NewTextureUsageScope()}
+	if err := pass.build(desc); err != nil {
+		return nil, err
 	}
-	pass.views = pass.viewsBuf[:0]
+	return pass, nil
+}
+
+// build merges the attachments of desc into the scope, which must be empty
+// (new, or emptied by release).
+func (p *renderPassAttachmentScope) build(desc *RenderPassDescriptor) error {
+	p.resolveView = desc.ResolveAttachmentTexture
+	p.views = p.viewsBuf[:0]
 	for i := range desc.ColorAttachments {
 		ca := &desc.ColorAttachments[i]
-		if err := pass.add(ca.View, track.TextureUsesColorTarget); err != nil {
-			return nil, fmt.Errorf("color attachment %d: %w", i, err)
+		if err := p.add(ca.View, track.TextureUsesColorTarget); err != nil {
+			return fmt.Errorf("color attachment %d: %w", i, err)
 		}
-		if err := pass.add(ca.ResolveTarget, track.TextureUsesColorTarget); err != nil {
-			return nil, fmt.Errorf("resolve target %d: %w", i, err)
+		if err := p.add(ca.ResolveTarget, track.TextureUsesColorTarget); err != nil {
+			return fmt.Errorf("resolve target %d: %w", i, err)
 		}
 	}
 	if ds := desc.DepthStencilAttachment; ds != nil {
-		if err := pass.add(ds.View, depthStencilUsage(ds)); err != nil {
-			return nil, fmt.Errorf("depth/stencil attachment: %w", err)
+		if err := p.add(ds.View, depthStencilUsage(ds)); err != nil {
+			return fmt.Errorf("depth/stencil attachment: %w", err)
 		}
 	}
-	return pass, nil
+	return nil
+}
+
+// release empties the scope for the next pass and drops the views and the
+// resolver it holds. Its texture usage scope is emptied by the pass usage
+// scope that shares it.
+func (p *renderPassAttachmentScope) release() {
+	clear(p.views)
+	p.views = p.viewsBuf[:0]
+	p.resolveView = nil
 }
 
 // add merges one attachment view into the pass scope. Views without a parent
@@ -1338,26 +1369,31 @@ func (p *renderPassAttachmentScope) resolveViewTexture(view *TextureView, guard 
 //
 // Reference: wgpu-core command/render.rs (pass scope merged into the command
 // buffer tracker, barriers recorded ahead of the pass)
+//
+// The transition and barrier lists are the scope's own, which End reuses
+// once the HAL has consumed these barriers.
 func (e *CoreCommandEncoder) transitionRenderPassAttachments(
 	halEncoder hal.CommandEncoder,
-	pass *renderPassAttachmentScope,
+	scope *passUsageScope,
 	guard SnatchGuard,
 ) {
 	if e.mutable == nil || e.mutable.textureTracker == nil {
 		return
 	}
-	transitions := e.mutable.textureTracker.SetFromScope(pass.scope)
-	if len(transitions) == 0 {
+	pass := scope.attachments
+	scope.textureTransitions = e.mutable.textureTracker.AppendFromScope(scope.textureTransitions[:0], pass.scope)
+	if len(scope.textureTransitions) == 0 {
 		return
 	}
-	barriers := make([]hal.TextureBarrier, 0, len(transitions))
-	for _, transition := range transitions {
+	barriers := scope.textureBarriers[:0]
+	for _, transition := range scope.textureTransitions {
 		halTexture := pass.resolveTexture(transition.Index, guard)
 		if halTexture == nil {
 			continue
 		}
 		barriers = append(barriers, transition.IntoHAL(halTexture))
 	}
+	scope.textureBarriers = barriers
 	if len(barriers) > 0 {
 		halEncoder.TransitionTextures(barriers)
 	}

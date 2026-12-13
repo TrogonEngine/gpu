@@ -85,6 +85,38 @@ func newRenderPassUsageScope(attachments *renderPassAttachmentScope) *passUsageS
 	}
 }
 
+// beginRenderPassScopeLocked returns the encoder's render pass usage scope,
+// emptied and holding the attachments of desc, creating it for the first
+// pass. Returns an error if two attachments conflict. Caller must hold e.mu
+// and the encoder must have no active pass.
+func (e *CoreCommandEncoder) beginRenderPassScopeLocked(desc *RenderPassDescriptor) (*passUsageScope, error) {
+	scope := e.renderScope
+	if scope == nil {
+		scope = newRenderPassUsageScope(&renderPassAttachmentScope{scope: track.NewTextureUsageScope()})
+		e.renderScope = scope
+	}
+	// A pass that failed to begin leaves its attachments behind.
+	scope.release()
+	if err := scope.attachments.build(desc); err != nil {
+		return nil, err
+	}
+	return scope, nil
+}
+
+// release empties a render pass scope for the encoder's next pass and drops
+// the references to resources it holds, so an encoder kept after its passes
+// does not pin them.
+func (s *passUsageScope) release() {
+	s.clear()
+	clear(s.bufferRefs[:cap(s.bufferRefs)])
+	clear(s.textureRefs[:cap(s.textureRefs)])
+	clear(s.bufferBarriers[:cap(s.bufferBarriers)])
+	clear(s.textureBarriers[:cap(s.textureBarriers)])
+	if s.attachments != nil {
+		s.attachments.release()
+	}
+}
+
 // clear empties the scope for reuse by the next dispatch.
 func (s *passUsageScope) clear() {
 	s.buffers.Clear()
