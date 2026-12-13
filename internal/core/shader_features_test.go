@@ -4,6 +4,7 @@ package core
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/gputypes"
@@ -13,7 +14,7 @@ import (
 
 func TestValidateShaderModuleFeatures_EmptySource(t *testing.T) {
 	t.Parallel()
-	err := validateShaderModuleFeatures(&hal.ShaderModuleDescriptor{}, gputypes.Features(0))
+	err := validateShaderModuleFeatures(&hal.ShaderModuleDescriptor{}, gputypes.Features(0), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -25,7 +26,7 @@ func TestValidateShaderModuleFeatures_SPIRVPath(t *testing.T) {
 	desc := &hal.ShaderModuleDescriptor{
 		Source: hal.ShaderSource{SPIRV: spirv},
 	}
-	err := validateShaderModuleFeatures(desc, gputypes.Features(0))
+	err := validateShaderModuleFeatures(desc, gputypes.Features(0), nil)
 	if !IsFeatureError(err) {
 		t.Fatalf("expected feature error, got %T: %v", err, err)
 	}
@@ -235,4 +236,61 @@ func TestValidateShaderModuleDescriptor_WGSLErrors(t *testing.T) {
 func validateWGSLShaderFeatures(source string, features gputypes.Features) error {
 	_, err := lowerWGSLShaderModule("", source, features)
 	return err
+}
+
+// TestWGSLModuleCache checks that a cached WGSL source is lowered once per
+// feature set, that the modules created from it share the IR, that errors
+// are not kept (each keeps its own label), and that the cache is bounded.
+func TestWGSLModuleCache(t *testing.T) {
+	t.Parallel()
+	const source = `@compute @workgroup_size(1) fn main() {}`
+	var cache WGSLModuleCache
+	lower := func(src string, features gputypes.Features) (*hal.ShaderModuleDescriptor, error) {
+		desc := &hal.ShaderModuleDescriptor{Label: "m", Source: hal.ShaderSource{WGSL: src}}
+		return desc, ValidateShaderModuleDescriptorCached(desc, features, &cache)
+	}
+
+	first, err := lower(source, 0)
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	second, err := lower(source, 0)
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if first.IR == nil || first.IR != second.IR {
+		t.Fatalf("second module of the same source has IR %p, want the cached %p", second.IR, first.IR)
+	}
+	var f16 gputypes.Features
+	f16.Insert(gputypes.FeatureShaderF16)
+	other, err := lower(source, f16)
+	if err != nil {
+		t.Fatalf("other features: %v", err)
+	}
+	if other.IR == first.IR {
+		t.Fatal("a different feature set reused the cached IR")
+	}
+
+	const bad = `fn main( {`
+	for _, label := range []string{"a", "b"} {
+		desc := &hal.ShaderModuleDescriptor{Label: label, Source: hal.ShaderSource{WGSL: bad}}
+		err := ValidateShaderModuleDescriptorCached(desc, 0, &cache)
+		var cerr *CreateShaderModuleError
+		if !errors.As(err, &cerr) || cerr.Label != label {
+			t.Fatalf("label %q: got %v, want a CreateShaderModuleError with that label", label, err)
+		}
+	}
+
+	for i := 0; i < 2*wgslModuleCacheSize; i++ {
+		src := source + strings.Repeat(" ", i+1)
+		if _, err := lower(src, 0); err != nil {
+			t.Fatalf("source %d: %v", i, err)
+		}
+	}
+	if n := cache.lru.Len(); n != wgslModuleCacheSize || len(cache.entries) != n {
+		t.Fatalf("cache holds %d entries (%d in the map), want %d", n, len(cache.entries), wgslModuleCacheSize)
+	}
+	if again, err := lower(source, 0); err != nil || again.IR == first.IR {
+		t.Fatalf("evicted source: err %v, IR reused %v", err, again.IR == first.IR)
+	}
 }

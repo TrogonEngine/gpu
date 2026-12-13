@@ -79,6 +79,11 @@ type Device struct {
 	//
 	// nil when no HAL device (e.g., core-only path).
 	cmdEncoderPool *encoder.Pool
+
+	// wgslModules keeps the lowered IR of the WGSL sources this device
+	// accepted, so CreateShaderModule with a source seen before skips
+	// parsing and validation.
+	wgslModules core.WGSLModuleCache
 }
 
 // New builds a device over an already-constructed core device and queue, with
@@ -640,7 +645,7 @@ func (d *Device) CreateShaderModule(halDesc *hal.ShaderModuleDescriptor) (*resou
 		return nil, core.ErrReleased
 	}
 
-	if err := core.ValidateShaderModuleDescriptor(halDesc, d.core.Features); err != nil {
+	if err := core.ValidateShaderModuleDescriptorCached(halDesc, d.core.Features, &d.wgslModules); err != nil {
 		return nil, err
 	}
 
