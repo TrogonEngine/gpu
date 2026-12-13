@@ -57,16 +57,17 @@ require_checkout() {
 vulkan_only_tags="wgpu_nogles,wgpu_nosoftware"
 
 goffi_module=github.com/go-webgpu/goffi
-# The canonical goffi release is the one go.mod requires; a hard-coded copy here
-# went stale with every goffi bump.
-goffi_version=$(cd "$root" && GOWORK=off go list -m -f '{{.Version}}' "$goffi_module")
-if [[ -z "$goffi_version" ]]; then
-	echo "cannot read the goffi version from go.mod" >&2
+# Compare the import version and the effective source against the checked-in
+# module. A workspace must not redirect the preview to a different checkout.
+goffi_format='{{.Version}}{{with .Replace}} => {{.Path}}@{{.Version}}{{end}}'
+goffi_version=$(cd "$root" && GOWORK=off go list -m -f "$goffi_format" "$goffi_module")
+if [[ "$goffi_version" != v*" => github.com/trogonengine/goffi@v"?* ]]; then
+	echo "expected a versioned TrogonEngine goffi pin, got $goffi_version" >&2
 	exit 1
 fi
 (
 	cd "$root"
-	GOWORK=off go mod download "$goffi_module@$goffi_version"
+	GOWORK=off go mod download "$goffi_module"
 )
 
 webgpu_dir=
@@ -107,14 +108,9 @@ if [[ -n "$webgpu_dir" ]]; then
 	workspace="$tmpdir/go.work"
 fi
 
-actual_goffi_version=$(GOWORK="$workspace" go list -m -f '{{.Version}}' "$goffi_module")
+actual_goffi_version=$(cd "$root" && GOWORK="$workspace" go list -m -f "$goffi_format" "$goffi_module")
 if [[ "$actual_goffi_version" != "$goffi_version" ]]; then
 	echo "selected goffi version is $actual_goffi_version, want $goffi_version" >&2
-	exit 1
-fi
-goffi_replacement=$(GOWORK="$workspace" go list -m -f '{{with .Replace}}{{.Path}} {{.Version}} {{.Dir}}{{end}}' "$goffi_module")
-if [[ -n "$goffi_replacement" ]]; then
-	echo "goffi must come from its canonical module release, not replacement $goffi_replacement" >&2
 	exit 1
 fi
 if [[ -n "$webgpu_dir" ]]; then
