@@ -13,6 +13,6 @@ require (
 
 // Use the TrogonEngine forks at these versions so workspace checkouts still take precedence.
 replace (
-	github.com/go-webgpu/goffi v0.6.8 => github.com/trogonengine/goffi v0.6.9-0-20261213003626-41d17de267ef
-	github.com/gogpu/naga v0.22.8 => github.com/trogonengine/naga v0.22.9-0-20261213003058-c7d3a4fd8451
+	github.com/go-webgpu/goffi v0.6.8 => github.com/trogonengine/goffi v0.6.9-0.20261213003626-41d17de267ef
+	github.com/gogpu/naga v0.22.8 => github.com/trogonengine/naga v0.22.9-0.20261213003058-c7d3a4fd8451
 )
