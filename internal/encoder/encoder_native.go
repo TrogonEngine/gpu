@@ -120,7 +120,7 @@ func NewCommandEncoder(init CommandEncoderInit) *CommandEncoder {
 		released:   false,
 	}
 	if init.Pooled {
-		e.trackedRefs = make([]*core.ResourceRef, 0, 64)
+		e.trackedRefs = core.NewRefList()
 	}
 	return e
 }
@@ -959,6 +959,7 @@ func (e *CommandEncoder) discard() {
 	for _, ref := range e.trackedRefs {
 		ref.Drop()
 	}
+	core.RecycleRefList(e.trackedRefs)
 	e.trackedRefs = nil
 	releaseInternal(e.internal)
 	e.internal = nil
@@ -1245,6 +1246,7 @@ func (cb *CommandBuffer) Release() {
 	for _, ref := range cb.trackedRefs {
 		ref.Drop()
 	}
+	core.RecycleRefList(cb.trackedRefs)
 	cb.trackedRefs = nil
 	cb.dropUsedSets()
 	cb.ReleaseInternal()
