@@ -174,12 +174,28 @@ func uvec3ToValue(v [3]uint32) Value {
 // groupCountX/Y/Z specify the number of workgroups to dispatch.
 // The entry point's LocalSize execution mode determines the workgroup dimensions.
 //
-// The workgroups run one after another, each with its own zero-initialized
-// workgroup memory, which all its invocations share. The invocations of a
-// workgroup run on one goroutine, round-robin from barrier to barrier: each
-// runs until it reaches a workgroup barrier (OpControlBarrier with Workgroup
-// execution scope) or returns, and the invocations at the barrier go on
-// past it only once all of them have run (see workgroupRun).
+// Each workgroup has its own zero-initialized workgroup memory, which all
+// its invocations share. The invocations of a workgroup run on one
+// goroutine, round-robin from barrier to barrier: each runs until it
+// reaches a workgroup barrier (OpControlBarrier with Workgroup execution
+// scope) or returns, and the invocations at the barrier go on past it only
+// once all of them have run (see workgroupRun).
+//
+// A dispatch of enough invocations runs its workgroups on up to GOMAXPROCS
+// goroutines (computeWorkers), each taking every n-th workgroup in order;
+// a smaller one runs them one after another. Workgroups share nothing a
+// WGSL program can synchronize but storage memory through atomics, which
+// run under atomicMu, so a shader without a data race (WGSL "Memory
+// Model") gets the same storage contents either way. In one with a race,
+// two workgroups writing one location without atomics, the location may
+// end up holding bytes of either write (the interpreter stores a word a
+// byte at a time), and the race detector reports it; Go memory stays
+// intact, as only buffer and texture bytes are written. Atomics return
+// values in the order the workgroups reach them, which can differ from run
+// to run, as on a GPU.
+//
+// On an error the dispatch reports the failing workgroup that comes first
+// in dispatch order; with several goroutines, later workgroups may have run.
 func (m *Module) DispatchCompute(entryPoint string, ctx *ExecutionContext,
 	groupCountX, groupCountY, groupCountZ uint32) error {
 	ep, fn, err := m.computeEntryPoint(entryPoint)
@@ -195,25 +211,30 @@ func (m *Module) DispatchCompute(entryPoint string, ctx *ExecutionContext,
 	if ctx.resolved == nil {
 		ctx.resolved = &resolvedResources{}
 	}
-	if uint64(wgSize[0])*uint64(wgSize[1])*uint64(wgSize[2]) == 0 ||
-		uint64(groupCountX)*uint64(groupCountY)*uint64(groupCountZ) == 0 {
+	invocations := uint64(wgSize[0]) * uint64(wgSize[1]) * uint64(wgSize[2])
+	groups := uint64(groupCountX) * uint64(groupCountY) * uint64(groupCountZ)
+	if invocations == 0 || groups == 0 {
 		return nil
 	}
 
-	wg := m.newWorkgroupRun(ep, fn, ctx, wgSize)
-	for wgZ := uint32(0); wgZ < groupCountZ; wgZ++ {
-		for wgY := uint32(0); wgY < groupCountY; wgY++ {
-			for wgX := uint32(0); wgX < groupCountX; wgX++ {
-				if err := wg.run([3]uint32{wgX, wgY, wgZ}); err != nil {
-					return err
+	workers := m.dispatchWorkers(groups, invocations)
+	if workers <= 1 {
+		wg := m.newWorkgroupRun(ep, fn, ctx, wgSize)
+		for wgZ := uint32(0); wgZ < groupCountZ; wgZ++ {
+			for wgY := uint32(0); wgY < groupCountY; wgY++ {
+				for wgX := uint32(0); wgX < groupCountX; wgX++ {
+					if err := wg.run([3]uint32{wgX, wgY, wgZ}); err != nil {
+						return err
+					}
 				}
 			}
 		}
+		return nil
 	}
-	return nil
+	return m.dispatchParallel(ep, fn, ctx, wgSize, [3]uint32{groupCountX, groupCountY, groupCountZ}, workers)
 }
 
-// workgroupRun runs the workgroups of one dispatch, one at a time. What it
+// workgroupRun runs workgroups of one dispatch, one at a time. What it
 // holds is reused by every workgroup: the workgroup memory (cleared before
 // each), the invocations' contexts and the list of running invocations.
 type workgroupRun struct {
@@ -371,9 +392,8 @@ func (m *Module) allocateWorkgroupMemory() map[uint32][]byte {
 // Atomic Operations
 // =============================================================================
 
-// atomicMu protects atomic operations on shared memory.
-// In a single-threaded interpreter this is not strictly necessary,
-// but it ensures correctness if we ever add multi-threaded workgroups.
+// atomicMu makes atomic operations on shared memory atomic: the workgroups
+// of a dispatch run on several goroutines (DispatchCompute).
 var atomicMu sync.Mutex
 
 // executeAtomicOp performs an atomic read-modify-write on a storage buffer or
