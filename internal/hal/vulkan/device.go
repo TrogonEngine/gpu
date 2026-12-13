@@ -83,6 +83,7 @@ type Device struct {
 	// so every pipeline clamps depth to the viewport's range and clips unless
 	// unclippedDepth.
 	depthClipControl bool
+	depthBiasExact   bool // VK_EXT_depth_bias_control enabled with exact depth units
 
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain

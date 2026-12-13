@@ -18,6 +18,30 @@ import (
 
 const defaultEntryPoint = "main"
 
+func (d *Device) setDepthBias(raster *vk.PipelineRasterizationStateCreateInfo, depth *hal.DepthStencilState, pinner *runtime.Pinner) {
+	if depth.DepthBias == 0 && depth.DepthBiasSlopeScale == 0 {
+		return
+	}
+	raster.DepthBiasEnable = vk.Bool32(vk.True)
+	raster.DepthBiasConstantFactor = float32(depth.DepthBias)
+	raster.DepthBiasSlopeFactor = depth.DepthBiasSlopeScale
+	raster.DepthBiasClamp = depth.DepthBiasClamp
+
+	// Vulkan "Depth Bias Computation" permits a fixed-point unit up to
+	// 2 * 2^-n. Request exactly 2^-n for WebGPU where supported. Keep the
+	// format representation so floating-point depth retains its exponent.
+	if d.depthBiasExact && depth.DepthBias != 0 {
+		bias := &vk.DepthBiasRepresentationInfoEXT{
+			SType:                   vk.StructureTypeDepthBiasRepresentationInfoExt,
+			PNext:                   raster.PNext, // retain the depth clip state
+			DepthBiasRepresentation: vk.DepthBiasRepresentationLeastRepresentableValueFormatExt,
+			DepthBiasExact:          vk.Bool32(vk.True),
+		}
+		pinner.Pin(bias)
+		raster.PNext = (*uintptr)(unsafe.Pointer(bias))
+	}
+}
+
 // CreateRenderPipeline creates a render pipeline.
 func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.RenderPipeline, error) {
 	if desc == nil {
@@ -231,13 +255,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 			StencilTestEnable:     vk.Bool32(vk.False),
 		}
 
-		// Enable depth bias if any values are non-zero
-		if desc.DepthStencil.DepthBias != 0 || desc.DepthStencil.DepthBiasSlopeScale != 0 {
-			rasterizationState.DepthBiasEnable = vk.Bool32(vk.True)
-			rasterizationState.DepthBiasConstantFactor = float32(desc.DepthStencil.DepthBias)
-			rasterizationState.DepthBiasSlopeFactor = desc.DepthStencil.DepthBiasSlopeScale
-			rasterizationState.DepthBiasClamp = desc.DepthStencil.DepthBiasClamp
-		}
+		d.setDepthBias(&rasterizationState, desc.DepthStencil, &pinner)
 
 		// Stencil operations. The test is enabled by the faces alone and the
 		// masks are taken literally: a zero read mask still runs the test,

@@ -42,7 +42,8 @@ const (
 	// extDepthClipEnable separates depth clipping from depth clamping
 	// (depthClipEnable), so a pipeline can clamp the depth it writes to the
 	// viewport's range and still clip (depthClipControl).
-	extDepthClipEnable = "VK_EXT_depth_clip_enable"
+	extDepthClipEnable  = "VK_EXT_depth_clip_enable"
+	extDepthBiasControl = "VK_EXT_depth_bias_control"
 
 	// extZeroInitWorkgroupMemory lets a shader zero workgroup memory with a
 	// null initializer (naga's Native mode). Vulkan 1.3 promoted it.
@@ -118,6 +119,7 @@ type extendedFeatureSupport struct {
 	integerDot  *vk.PhysicalDeviceShaderIntegerDotProductFeatures
 	demote      *vk.PhysicalDeviceShaderDemoteToHelperInvocationFeatures
 	depthClip   *vk.PhysicalDeviceDepthClipEnableFeaturesEXT
+	depthBias   *vk.PhysicalDeviceDepthBiasControlFeaturesEXT
 	// drawIndirectCount is VkPhysicalDeviceVulkan12Features::drawIndirectCount,
 	// read on Vulkan 1.2 and later. The vkCmdDraw*IndirectCount commands are
 	// core in 1.2 but may only be called when this optional feature is
@@ -474,6 +476,13 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 		next = &depthClip.PNext
 		s.depthClip = &depthClip
 	}
+	var depthBias vk.PhysicalDeviceDepthBiasControlFeaturesEXT
+	if s.extensions[extDepthBiasControl] {
+		depthBias.SType = vk.StructureTypePhysicalDeviceDepthBiasControlFeaturesExt
+		*next = (*uintptr)(unsafe.Pointer(&depthBias))
+		next = &depthBias.PNext
+		s.depthBias = &depthBias
+	}
 	var zeroInitWG vk.PhysicalDeviceZeroInitializeWorkgroupMemoryFeatures
 	if s.apiVersion >= vkMakeVersion(1, 3, 0) || s.extensions[extZeroInitWorkgroupMemory] {
 		zeroInitWG.SType = vk.StructureTypePhysicalDeviceZeroInitializeWorkgroupMemoryFeatures
@@ -654,6 +663,7 @@ type deviceFeatureChain struct {
 	integerDot  vk.PhysicalDeviceShaderIntegerDotProductFeatures
 	demote      vk.PhysicalDeviceShaderDemoteToHelperInvocationFeatures
 	depthClip   vk.PhysicalDeviceDepthClipEnableFeaturesEXT
+	depthBias   vk.PhysicalDeviceDepthBiasControlFeaturesEXT
 	// Ray query (deviceFeatureChain.enableRayQuery).
 	accelerationStructure vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
@@ -812,6 +822,12 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 		extensions = append(extensions, extDepthClipEnable+"\x00")
 		c.depthClip.DepthClipEnable = vk.Bool32(vk.True)
 		link(vk.StructureTypePhysicalDeviceDepthClipEnableFeaturesExt, &c.depthClip.SType, &c.depthClip.PNext, unsafe.Pointer(&c.depthClip))
+	}
+	if s.depthBias != nil && s.depthBias.DepthBiasControl != 0 && s.depthBias.DepthBiasExact != 0 {
+		extensions = append(extensions, extDepthBiasControl+"\x00")
+		c.depthBias.DepthBiasControl = vk.Bool32(vk.True)
+		c.depthBias.DepthBiasExact = vk.Bool32(vk.True)
+		link(vk.StructureTypePhysicalDeviceDepthBiasControlFeaturesExt, &c.depthBias.SType, &c.depthBias.PNext, unsafe.Pointer(&c.depthBias))
 	}
 	return pNext, extensions
 }
