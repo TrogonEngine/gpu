@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/gogpu/gputypes"
@@ -1165,87 +1166,122 @@ func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32
 	return inputs
 }
 
-// buildQuadShaderFunc creates a raster.QuadShaderFunc that runs the SPIR-V
-// fragment shader for a 2x2 quad at a time (shader.Module.ExecuteQuad) and
-// returns every lane's colors by @location, as buildMRTFragmentShaderFunc
-// does per fragment. It is built only for a shader that needs quads: one
-// whose entry point reaches a derivative or an implicit-LOD sample
-// (shader.Module.NeedsQuads), and that reads a per-fragment input. Every
-// other shader keeps the cheaper per-fragment path, whose results are the
-// same for it. The second result reports whether the shader may discard.
-func (r *RenderPassEncoder) buildQuadShaderFunc() (raster.QuadShaderFunc, bool) {
+// quadDrawBands returns the most goroutines a quad draw runs on, and
+// quadBandMinPixels is the fewest pixels of triangle bounding boxes worth a
+// goroutine of their own: below about that many a band costs more to start
+// than it saves (raster.Pipeline.DrawTrianglesWithQuadShaderBands). Tests
+// change both.
+var (
+	quadDrawBands     = func() int { return runtime.GOMAXPROCS(0) }
+	quadBandMinPixels = 1024
+)
+
+// buildQuadShaderFunc creates a raster.QuadShaderFactory whose functions run
+// the SPIR-V fragment shader for a 2x2 quad at a time
+// (shader.Module.ExecuteQuad) and return every lane's colors by @location,
+// as buildMRTFragmentShaderFunc does per fragment. It is built only for a
+// shader that needs quads: one whose entry point reaches a derivative or an
+// implicit-LOD sample (shader.Module.NeedsQuads), and that reads a
+// per-fragment input. Every other shader keeps the cheaper per-fragment
+// path, whose results are the same for it. The second result reports whether
+// the shader may discard, the third whether its fragments may run
+// concurrently: the shader writes no storage buffer or texture and runs no
+// atomic, so fragments in different rows can run in any order.
+func (r *RenderPassEncoder) buildQuadShaderFunc() (raster.QuadShaderFactory, bool, bool) {
 	fi, ok := r.fragmentInterfaceOf()
 	if !ok || !fi.hasInputs || len(fi.outputs) == 0 || !fi.parsed.NeedsQuads(fi.entry) {
-		return nil, false
+		return nil, false, false
 	}
 	numOutputs := 0
 	for _, lo := range fi.outputs {
 		numOutputs = max(numOutputs, lo.location+1)
 	}
 
-	ctx := r.buildExecutionContext()
+	base := r.buildExecutionContext()
 	kinds := r.colorKinds()
 	a2c := r.alphaToCoverageSamples()
-
-	// One set of input and output maps and color slices for the whole draw:
-	// the raster reads a quad's colors before it runs the next quad.
-	var sq shader.Quad
-	var colors [raster.QuadLanes][][4]float32
-	storage := make([][4]float32, raster.QuadLanes*numOutputs)
-	for lane := range colors {
-		colors[lane] = storage[lane*numOutputs : (lane+1)*numOutputs : (lane+1)*numOutputs]
+	newQuadFunc := func() raster.QuadShaderFunc {
+		qs := &quadShader{fi: &fi, ctx: base.Fork(), kinds: kinds, a2c: a2c}
+		storage := make([][4]float32, raster.QuadLanes*numOutputs)
+		for lane := range qs.colors {
+			qs.colors[lane] = storage[lane*numOutputs : (lane+1)*numOutputs : (lane+1)*numOutputs]
+		}
+		return qs.shade
 	}
+	return newQuadFunc, r.pipeline.fragmentMayDiscard || a2c != 0, !fi.parsed.WritesSharedMemory(fi.entry)
+}
 
-	return func(q *raster.Quad, helpers uint8) (*[raster.QuadLanes][][4]float32, uint8) {
-		for lane := range q.Frags {
-			sq.Inputs[lane] = fi.fillInputs(&q.Frags[lane], sq.Inputs[lane])
-		}
-		sq.Helpers = helpers
-		if err := fi.parsed.ExecuteQuad(fi.entry, ctx, &sq); err != nil {
-			// As the per-fragment paths do on an error: white for every target.
-			for _, c := range colors {
-				for i := range c {
-					c[i] = [4]float32{1, 1, 1, 1}
-				}
-			}
-			return &colors, 0
-		}
-		for lane, c := range colors {
-			clear(c)
-			for _, lo := range fi.outputs {
-				if v, ok := sq.Outputs[lane][lo.varID]; ok {
-					c[lo.location] = fragmentColor(v, kindAt(kinds, lo.location))
-				}
-			}
-		}
-		discarded := sq.Discarded
-		if a2c != 0 {
-			// Alpha to coverage: a lane keeps the samples its location 0
-			// alpha selects, and one left with none writes nothing.
-			for lane := range colors {
-				frag := &q.Frags[lane]
-				frag.Coverage &= alphaCoverage(colors[lane][0][3], a2c)
-				if frag.Coverage == 0 {
-					discarded |= 1 << lane
-				}
+// quadShader runs a fragment shader for the quads of one band of a draw
+// (buildQuadShaderFunc). It has a context of its own, forked from the
+// draw's, whose resource cache its first quad fills, and one set of input
+// and output maps and color slices for all its quads: the raster reads a
+// quad's colors before it runs the next quad.
+type quadShader struct {
+	fi     *fragmentInterface
+	ctx    *shader.ExecutionContext
+	kinds  []colorKind
+	a2c    int
+	sq     shader.Quad
+	colors [raster.QuadLanes][][4]float32
+}
+
+// shade is the raster.QuadShaderFunc of qs.
+func (qs *quadShader) shade(q *raster.Quad, helpers uint8) (*[raster.QuadLanes][][4]float32, uint8) {
+	fi, sq, colors := qs.fi, &qs.sq, &qs.colors
+	for lane := range q.Frags {
+		sq.Inputs[lane] = fi.fillInputs(&q.Frags[lane], sq.Inputs[lane])
+	}
+	sq.Helpers = helpers
+	if err := fi.parsed.ExecuteQuad(fi.entry, qs.ctx, sq); err != nil {
+		// As the per-fragment paths do on an error: white for every target.
+		for _, c := range colors {
+			for i := range c {
+				c[i] = [4]float32{1, 1, 1, 1}
 			}
 		}
-		return &colors, discarded
-	}, r.pipeline.fragmentMayDiscard || a2c != 0
+		return colors, 0
+	}
+	for lane, c := range colors {
+		clear(c)
+		for _, lo := range fi.outputs {
+			if v, ok := sq.Outputs[lane][lo.varID]; ok {
+				c[lo.location] = fragmentColor(v, kindAt(qs.kinds, lo.location))
+			}
+		}
+	}
+	discarded := sq.Discarded
+	if qs.a2c != 0 {
+		// Alpha to coverage: a lane keeps the samples its location 0
+		// alpha selects, and one left with none writes nothing.
+		for lane := range colors {
+			frag := &q.Frags[lane]
+			frag.Coverage &= alphaCoverage(colors[lane][0][3], qs.a2c)
+			if frag.Coverage == 0 {
+				discarded |= 1 << lane
+			}
+		}
+	}
+	return colors, discarded
 }
 
 // drawQuads draws triangles through buildQuadShaderFunc and reports true,
-// or reports false when the fragment shader does not need quads.
+// or reports false when the fragment shader does not need quads. A large
+// draw whose shader writes no shared memory runs in bands of rows on
+// several goroutines, with the same result as one.
 func (r *RenderPassEncoder) drawQuads(pipe *raster.Pipeline, triangles []raster.Triangle, targets []*colorTarget) bool {
-	quadFunc, mayDiscard := r.buildQuadShaderFunc()
-	if quadFunc == nil {
+	newQuadFunc, mayDiscard, concurrent := r.buildQuadShaderFunc()
+	if newQuadFunc == nil {
 		return false
 	}
 	var mrtOut raster.MRTOutput
 	if r.hasMRT() {
 		mrtOut = writeMRTLocations(targets)
 	}
-	pipe.DrawTrianglesWithQuadShader(triangles, quadFunc, mrtOut, mayDiscard)
+	bands := 1
+	if concurrent {
+		bands = quadDrawBands()
+	}
+	pipe.DrawTrianglesWithQuadShaderBands(triangles, newQuadFunc, mrtOut, mayDiscard, bands, quadBandMinPixels)
 	return true
 }
 

@@ -30,6 +30,17 @@ type Quad struct {
 	Discarded uint8
 }
 
+// WritesSharedMemory reports whether entry point entryPoint, or a function it
+// calls, may write memory that other invocations can see: an OpStore or
+// OpCopyMemory into a variable that is not Function, Private, Output or
+// Input, an image write (OpImageWrite) or an atomic instruction. The
+// invocations of an entry point without such writes can run in any order,
+// and concurrently, with the same results. A store whose pointer's storage
+// class the module does not say counts as a write.
+func (m *Module) WritesSharedMemory(entryPoint string) bool {
+	return m.prepared().writeEntries[entryPoint]
+}
+
 // NeedsQuads reports whether the fragment entry point entryPoint, or a
 // function it calls, has a derivative or an implicit-LOD sample: such an
 // entry point must run through ExecuteQuad to get the values a GPU gives. An
@@ -319,6 +330,76 @@ func (interp *interpreter) sampleImplicitLod(inst Instruction, grad *[2]Vec4) Va
 		return interp.sampleCompare(img, coord, toFloat32(interp.values[inst.Operands[2]]), ops)
 	}
 	return interp.sampleTexture(img, coord, ops)
+}
+
+// reachesSharedWrite reports whether fn, or a function it calls, has an
+// instruction WritesSharedMemory counts. seen holds the functions already
+// searched.
+func (m *Module) reachesSharedWrite(fn *Function, seen map[*Function]bool) bool {
+	if seen[fn] {
+		return false
+	}
+	seen[fn] = true
+	for i := range fn.Instructions {
+		inst := &fn.Instructions[i]
+		switch op := inst.Opcode; {
+		case op == OpImageWrite || isAtomicOp(op):
+			return true
+		case op == OpStore || op == opCopyMemory || op == opCopyMemorySized:
+			if len(inst.Operands) == 0 || m.sharedPointer(inst.Operands[0]) {
+				return true
+			}
+		case op == OpFunctionCall && len(inst.Operands) >= 1:
+			if callee, ok := m.FunctionsByID[inst.Operands[0]]; ok && m.reachesSharedWrite(callee, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sharedPointer reports whether a store through pointer id may reach memory
+// other invocations see: the pointer's storage class is not one each
+// invocation has its own copy of, or is unknown.
+func (m *Module) sharedPointer(id uint32) bool {
+	typeID := m.ResultTypes[id]
+	if vi, ok := m.Variables[id]; ok {
+		typeID = vi.TypeID
+	}
+	ti := m.Types[typeID]
+	if ti == nil || ti.Kind != TypePointer {
+		return true
+	}
+	switch ti.Storage {
+	case StorageClassFunction, StorageClassPrivate, StorageClassOutput, StorageClassInput:
+		return false
+	}
+	return true
+}
+
+// SPIR-V opcodes of memory writes the interpreter does not execute, which
+// WritesSharedMemory still counts.
+const (
+	opCopyMemory           = 63
+	opCopyMemorySized      = 64
+	opAtomicFlagTestAndSet = 318
+	opAtomicFlagClear      = 319
+	opAtomicFMinEXT        = 5614
+	opAtomicFMaxEXT        = 5615
+	opAtomicFAddEXT        = 6035
+)
+
+// isAtomicOp reports whether op is an atomic instruction.
+func isAtomicOp(op uint16) bool {
+	if op >= OpAtomicLoad && op <= OpAtomicXor { // OpAtomicCompareExchangeWeak included
+		return true
+	}
+	switch op {
+	case opAtomicFlagTestAndSet, opAtomicFlagClear,
+		opAtomicFMinEXT, opAtomicFMaxEXT, opAtomicFAddEXT:
+		return true
+	}
+	return false
 }
 
 // isQuadOp reports whether opcode op needs the other lanes of a quad.
