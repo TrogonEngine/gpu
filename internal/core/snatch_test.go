@@ -596,3 +596,24 @@ func BenchmarkSnatchable_Get_Parallel(b *testing.B) {
 		}
 	})
 }
+
+// TestSnatchable_SnatchClearsValue checks that Snatch hands out the value and
+// clears the stored one, so a destroyed resource that is still referenced
+// does not keep its HAL object reachable, and that the returned value stays
+// intact after the clear.
+func TestSnatchable_SnatchClearsValue(t *testing.T) {
+	res := &testSnatchResource{name: "held", value: 7}
+	s := NewSnatchable(res)
+	lock := NewSnatchLock()
+
+	guard := lock.Write()
+	got := s.Snatch(guard)
+	guard.Release()
+
+	if got == nil || *got != res {
+		t.Fatalf("Snatch() = %v, want a pointer to %p", got, res)
+	}
+	if s.value != nil {
+		t.Errorf("stored value after Snatch = %p, want nil", s.value)
+	}
+}
