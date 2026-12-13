@@ -96,7 +96,13 @@ func (s *bundleState) setPipeline(pl *pipeline.RenderPipeline) error {
 		return fmt.Errorf("SetPipeline: pipeline: %w", ErrBundleDevice)
 	}
 	passContext := pl.PassContext()
-	if err := s.target.context.CheckCompatible(&passContext, refLabel(pl.Ref())); err != nil {
+	if err := s.target.context.CheckCompatible(&passContext, ""); err != nil {
+		// The pipeline's label is built only for the error: ResourceRef.Label
+		// joins its kind and label on each call.
+		var compat *core.RenderPassCompatibilityError
+		if errors.As(err, &compat) {
+			compat.PipelineLabel = refLabel(pl.Ref())
+		}
 		return fmt.Errorf("SetPipeline: %w", err)
 	}
 	if (pl.WritesDepth() && s.target.depthReadOnly) || (pl.WritesStencil() && s.target.stencilReadOnly) {

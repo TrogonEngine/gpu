@@ -158,7 +158,7 @@ func (r *bundleTestRig) pipelineInit(init *pipeline.RenderPipelineInit) *pipelin
 		init.HAL = &testHALRenderResource{}
 	}
 	if init.Ref == nil {
-		init.Ref = core.NewResourceRef("RenderPipeline:test", nil)
+		init.Ref = core.NewKindResourceRef(core.ResourceKindRenderPipeline, "test", nil)
 	}
 	return pipeline.NewRenderPipeline(init)
 }
@@ -301,6 +301,9 @@ func TestRenderBundleFinishValidation(t *testing.T) {
 			if errors.As(tt.want, &compat) {
 				if !errors.As(err, &compat) {
 					t.Fatalf("Finish() error = %v, want a RenderPassCompatibilityError", err)
+				}
+				if compat.PipelineLabel != "RenderPipeline:test" {
+					t.Fatalf("PipelineLabel = %q, want %q", compat.PipelineLabel, "RenderPipeline:test")
 				}
 				return
 			}

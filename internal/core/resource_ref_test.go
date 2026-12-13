@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"unsafe"
 )
 
 func TestResourceRef_NewHasRefCount1(t *testing.T) {
@@ -118,5 +119,25 @@ func TestResourceRef_ConcurrentCloneDrop(t *testing.T) {
 	}
 	if got := ref.RefCount(); got != 0 {
 		t.Errorf("want refCount=0, got %d", got)
+	}
+}
+
+func TestResourceRef_KindLabel(t *testing.T) {
+	for _, tc := range []struct {
+		ref  *ResourceRef
+		want string
+	}{
+		{NewKindResourceRef(ResourceKindBuffer, "vertices", nil), "Buffer:vertices"},
+		{NewKindResourceRef(ResourceKindRenderPipeline, "", nil), "RenderPipeline:"},
+		{NewResourceRef("plain", nil), "plain"},
+	} {
+		if got := tc.ref.Label(); got != tc.want {
+			t.Errorf("Label() = %q, want %q", got, tc.want)
+		}
+	}
+	// refCount and kind share the first 8 bytes: the kind costs no space.
+	var onZero func()
+	if size, want := unsafe.Sizeof(ResourceRef{}), 8+unsafe.Sizeof(onZero)+unsafe.Sizeof(""); size != want {
+		t.Errorf("ResourceRef is %d bytes, want %d: the kind must fit beside refCount", size, want)
 	}
 }

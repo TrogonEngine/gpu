@@ -18,10 +18,10 @@ import (
 // itself — runtime.AddCleanup requires the callback argument to be independent
 // of the cleaned-up object to avoid preventing garbage collection.
 type bufferCleanupRef struct {
-	label     string
-	released  *atomic.Bool
-	ref       *core.ResourceRef // for Ref.Drop() in GC path
-	destroyFn func()            // fallback if no ResourceRef
+	label    string
+	released *atomic.Bool
+	ref      *core.ResourceRef // for Ref.Drop() in GC path
+	core     *core.Buffer      // destroyed directly if there is no ResourceRef
 }
 
 // Buffer represents a GPU buffer.
@@ -313,7 +313,7 @@ func (b *Buffer) halBuffer() hal.Buffer {
 // schedules deferred destruction via DestroyQueue — the same path as Release().
 //
 // The cleanup ref struct captures only the label, the released flag, the core
-// ResourceRef and the destroy function — NOT the Buffer pointer itself. This is a Go 1.24
+// ResourceRef and the core buffer — NOT the Buffer pointer itself. This is a Go 1.24
 // runtime.AddCleanup requirement: the callback argument must not reference the
 // object being cleaned up.
 //
@@ -336,14 +336,12 @@ func (b *Buffer) armCleanup() {
 		if ref.ref != nil {
 			ref.ref.Drop()
 		} else {
-			ref.destroyFn()
+			ref.core.Destroy()
 		}
 	}, bufferCleanupRef{
 		label:    coreBuf.Label(),
 		released: b.released,
 		ref:      coreBuf.Ref,
-		destroyFn: func() {
-			coreBuf.Destroy()
-		},
+		core:     coreBuf,
 	})
 }
