@@ -68,3 +68,50 @@ func TestCreateShaderModuleLowersOnce(t *testing.T) {
 		})
 	}
 }
+
+// TestCreateShaderModuleReusesLoweredWGSL checks that a WGSL source created
+// again on the same device is not parsed and validated again (the device
+// keeps the lowered module), and that both modules work: a compute pipeline
+// built from each runs on the software backend.
+func TestCreateShaderModuleReusesLoweredWGSL(t *testing.T) {
+	const source = `override k: u32 = 3u;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(1) fn main() { out[0] = k; }`
+
+	inst, err := wgpu.CreateInstance(&wgpu.InstanceDescriptor{Backends: gputypes.BackendsSoftware})
+	if err != nil {
+		t.Fatalf("CreateInstance: %v", err)
+	}
+	defer inst.Release()
+	adapter, err := inst.RequestAdapter(nil)
+	if err != nil {
+		t.Fatalf("RequestAdapter: %v", err)
+	}
+	defer adapter.Release()
+	device, err := adapter.RequestDevice(nil)
+	if err != nil {
+		t.Fatalf("RequestDevice: %v", err)
+	}
+	defer device.Release()
+
+	before := shaderir.Lowerings()
+	for i := 0; i < 3; i++ {
+		module, err := device.CreateShaderModule(&wgpu.ShaderModuleDescriptor{WGSL: source})
+		if err != nil {
+			t.Fatalf("CreateShaderModule %d: %v", i, err)
+		}
+		pipeline, err := device.CreateComputePipeline(&wgpu.ComputePipelineDescriptor{
+			Module:     module,
+			EntryPoint: "main",
+			Constants:  map[string]float64{"k": float64(i)},
+		})
+		if err != nil {
+			t.Fatalf("CreateComputePipeline %d: %v", i, err)
+		}
+		pipeline.Release()
+		module.Release()
+	}
+	if lowerings := shaderir.Lowerings() - before; lowerings != 1 {
+		t.Errorf("one source created three times was lowered %d times, want 1", lowerings)
+	}
+}

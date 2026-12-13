@@ -335,6 +335,14 @@ func ValidateSamplerDescriptor(desc *hal.SamplerDescriptor, features gputypes.Fe
 // features; on success desc.IR and desc.Info hold the result for the HAL and
 // for pipeline introspection (Rust wgpu-core create_shader_module).
 func ValidateShaderModuleDescriptor(desc *hal.ShaderModuleDescriptor, features gputypes.Features) error {
+	return ValidateShaderModuleDescriptorCached(desc, features, nil)
+}
+
+// ValidateShaderModuleDescriptorCached is ValidateShaderModuleDescriptor
+// with the device's cache of lowered WGSL modules: a source in cache is not
+// parsed and validated again, and a source lowered here is added to it. A
+// nil cache caches nothing.
+func ValidateShaderModuleDescriptorCached(desc *hal.ShaderModuleDescriptor, features gputypes.Features, cache *WGSLModuleCache) error {
 	label := desc.Label
 	hasWGSL := desc.Source.WGSL != ""
 	hasSPIRV := len(desc.Source.SPIRV) > 0
@@ -355,7 +363,7 @@ func ValidateShaderModuleDescriptor(desc *hal.ShaderModuleDescriptor, features g
 		}
 	}
 
-	return validateShaderModuleFeatures(desc, features)
+	return validateShaderModuleFeatures(desc, features, cache)
 }
 
 // ValidatePipelineLayoutDescriptor validates a pipeline layout descriptor against device limits

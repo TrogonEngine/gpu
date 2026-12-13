@@ -3,8 +3,10 @@
 package core
 
 import (
+	"container/list"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/gogpu/gputypes"
 	"github.com/gogpu/naga/valid"
@@ -13,11 +15,16 @@ import (
 	"github.com/gogpu/wgpu/internal/shaderir"
 )
 
-func validateShaderModuleFeatures(desc *hal.ShaderModuleDescriptor, features gputypes.Features) error {
+func validateShaderModuleFeatures(desc *hal.ShaderModuleDescriptor, features gputypes.Features, cache *WGSLModuleCache) error {
 	if desc.Source.WGSL != "" {
-		module, err := lowerWGSLShaderModule(desc.Label, desc.Source.WGSL, features)
-		if err != nil {
-			return err
+		module, ok := cache.get(desc.Source.WGSL, features)
+		if !ok {
+			var err error
+			module, err = lowerWGSLShaderModule(desc.Label, desc.Source.WGSL, features)
+			if err != nil {
+				return err
+			}
+			cache.put(desc.Source.WGSL, features, module)
 		}
 		desc.IR, desc.Info = module.IR, module.Info
 		return nil
@@ -26,6 +33,81 @@ func validateShaderModuleFeatures(desc *hal.ShaderModuleDescriptor, features gpu
 		return validateSPIRVShaderFeatures(desc.Source.SPIRV, features)
 	}
 	return nil
+}
+
+// wgslModuleCacheSize bounds the modules a WGSLModuleCache keeps. An
+// application creates a handful of distinct WGSL sources and recreates them
+// (a renderer rebuilding its pipelines, a UI toolkit per window), so a small
+// bound keeps the hits while the IR of a one-off shader does not stay alive
+// for the device's lifetime.
+const wgslModuleCacheSize = 64
+
+// WGSLModuleCache keeps the lowered (parsed and validated) modules of the
+// WGSL sources a device accepted, so a source created again skips the WGSL
+// frontend and the validator: the result depends only on the source and on
+// the naga capabilities of the device's features, which form the key. It
+// holds the last wgslModuleCacheSize sources used; only successes are kept,
+// so an error keeps the label of the descriptor that caused it.
+//
+// The cached IR and ModuleInfo are shared by every shader module created
+// from the source. That is safe because nothing modifies them after
+// validation: naga's backends and ProcessOverrides never modify their input
+// (naga ADR-010 §6, shaderir.Specialize), and the HAL backends and
+// resource.ShaderModule only read them.
+//
+// The zero value is an empty cache ready for use; a nil cache caches
+// nothing. It is safe for concurrent use.
+type WGSLModuleCache struct {
+	mu      sync.Mutex
+	entries map[wgslModuleKey]*list.Element
+	lru     list.List // of *wgslModuleEntry, most recently used first
+}
+
+type wgslModuleKey struct {
+	source   string
+	features gputypes.Features
+}
+
+type wgslModuleEntry struct {
+	key    wgslModuleKey
+	module shaderir.Module
+}
+
+func (c *WGSLModuleCache) get(source string, features gputypes.Features) (shaderir.Module, bool) {
+	if c == nil {
+		return shaderir.Module{}, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	elem, ok := c.entries[wgslModuleKey{source, features}]
+	if !ok {
+		return shaderir.Module{}, false
+	}
+	c.lru.MoveToFront(elem)
+	return elem.Value.(*wgslModuleEntry).module, true
+}
+
+func (c *WGSLModuleCache) put(source string, features gputypes.Features, module shaderir.Module) {
+	if c == nil {
+		return
+	}
+	key := wgslModuleKey{source, features}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[wgslModuleKey]*list.Element)
+	}
+	if elem, ok := c.entries[key]; ok {
+		// Two goroutines lowered the same source; keep the first module.
+		c.lru.MoveToFront(elem)
+		return
+	}
+	c.entries[key] = c.lru.PushFront(&wgslModuleEntry{key: key, module: module})
+	if c.lru.Len() > wgslModuleCacheSize {
+		oldest := c.lru.Back()
+		c.lru.Remove(oldest)
+		delete(c.entries, oldest.Value.(*wgslModuleEntry).key)
+	}
 }
 
 // lowerWGSLShaderModule parses source and validates it once, with the naga
