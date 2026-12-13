@@ -153,7 +153,7 @@ func benchmarkComputeDispatch(b *testing.B, oldBuffers int) {
 // newNoopComputeDevice builds a noop device the way newDeviceFromHAL does,
 // but its core adapter carries the noop adapter's downlevel capabilities, so
 // compute pipelines can be created (newDeviceFromHAL leaves them empty).
-func newNoopComputeDevice(b *testing.B) *Device {
+func newNoopComputeDevice(b testing.TB) *Device {
 	b.Helper()
 	instance, err := noop.NewBackend().CreateInstance(&hal.InstanceDescriptor{})
 	if err != nil {
