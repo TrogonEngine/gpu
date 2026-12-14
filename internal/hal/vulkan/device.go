@@ -611,6 +611,36 @@ func (d *Device) DestroyBuffer(buffer hal.Buffer) {
 	vkBuffer.device = nil
 }
 
+// imageCreateFlags returns the VkImageCreateFlags of a texture with the
+// given array layer and sample counts.
+//
+// A 2D texture that can have cube views is created cube compatible. Vulkan
+// allows that flag only on a single-sampled image with square layers and at
+// least 6 of them (VUID-VkImageCreateInfo-flags-08865, -flags-08866 and
+// -samples-02257), and WebGPU createView rejects a cube view of any other
+// texture. Rust wgpu-hal also requires square single-sampled layers
+// (TextureDescriptor::is_cube_compatible).
+//
+// A 3D render target gets 2D views of its depth slices for render passes
+// (GPURenderPassColorAttachment.depthSlice), as in Rust wgpu-hal
+// (vulkan/device.rs create_texture). A texture with view formats gets a
+// mutable format.
+func imageCreateFlags(desc *hal.TextureDescriptor, arrayLayers, samples uint32, supports2DViewsOf3D bool) vk.ImageCreateFlags {
+	var flags vk.ImageCreateFlags
+	if desc.Dimension == gputypes.TextureDimension2D && arrayLayers >= 6 &&
+		samples == 1 && desc.Size.Width == desc.Size.Height {
+		flags |= vk.ImageCreateFlags(vk.ImageCreateCubeCompatibleBit)
+	}
+	if desc.Dimension == gputypes.TextureDimension3D && supports2DViewsOf3D &&
+		desc.Usage&gputypes.TextureUsageRenderAttachment != 0 {
+		flags |= vk.ImageCreateFlags(vk.ImageCreate2dArrayCompatibleBit)
+	}
+	if len(desc.ViewFormats) > 0 {
+		flags |= vk.ImageCreateFlags(vk.ImageCreateMutableFormatBit)
+	}
+	return flags
+}
+
 // CreateTexture creates a GPU texture.
 func (d *Device) CreateTexture(desc *hal.TextureDescriptor) (hal.Texture, error) {
 	if desc == nil {
@@ -659,23 +689,7 @@ func (d *Device) CreateTexture(desc *hal.TextureDescriptor) (hal.Texture, error)
 		}
 	}
 
-	// Determine image creation flags
-	var imageFlags vk.ImageCreateFlags
-	// Enable cube compatibility for 2D textures with 6+ layers (potential cubemaps)
-	if desc.Dimension == gputypes.TextureDimension2D && arrayLayers >= 6 {
-		imageFlags |= vk.ImageCreateFlags(vk.ImageCreateCubeCompatibleBit)
-	}
-	// A 3D render target gets 2D views of its depth slices for render passes
-	// (GPURenderPassColorAttachment.depthSlice), as in Rust wgpu-hal
-	// (vulkan/device.rs create_texture).
-	if desc.Dimension == gputypes.TextureDimension3D && d.supports2DViewsOf3D &&
-		desc.Usage&gputypes.TextureUsageRenderAttachment != 0 {
-		imageFlags |= vk.ImageCreateFlags(vk.ImageCreate2dArrayCompatibleBit)
-	}
-	// Enable mutable format if view formats are specified
-	if len(desc.ViewFormats) > 0 {
-		imageFlags |= vk.ImageCreateFlags(vk.ImageCreateMutableFormatBit)
-	}
+	imageFlags := imageCreateFlags(desc, arrayLayers, samples, d.supports2DViewsOf3D)
 
 	// Create VkImage (without memory)
 	createInfo := vk.ImageCreateInfo{
