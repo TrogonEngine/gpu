@@ -487,6 +487,9 @@ var renderPassDescriptorDrift = DriftSpec{
 		"TimestampWrites.QuerySet", "TimestampWrites.BeginningOfPassWriteIndex",
 		"TimestampWrites.EndOfPassWriteIndex",
 	),
+	IgnoredOnMirrorOnly: map[string]string{
+		"Hold": "core sets it per pass for a hal.RenderPassHolder encoder; no user input",
+	},
 }
 
 // ComputePassDescriptor — PURE (descriptor.go:596-614). Same timestamp-write

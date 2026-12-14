@@ -336,3 +336,19 @@ type Extent3D struct {
 	Height             uint32
 	DepthOrArrayLayers uint32
 }
+
+// RenderPassHolder is implemented by a command encoder that can keep a render
+// pass's commands back until the pass has ended. The barriers a pass needs for
+// the resources its bind groups use are only known then. With the pass held,
+// they are recorded ahead of it in the same command buffer; an encoder
+// without this needs a command buffer of its own for every pass, and one
+// more for the barriers.
+type RenderPassHolder interface {
+	// CanHoldRenderPass reports whether BeginRenderPass would hold the pass
+	// desc describes, were desc.Hold set.
+	CanHoldRenderPass(desc *RenderPassDescriptor) bool
+
+	// ReleaseRenderPass records the barriers, then the held pass, which has
+	// ended. Its slices are not retained.
+	ReleaseRenderPass(buffers []BufferBarrier, textures []TextureBarrier)
+}

@@ -553,6 +553,10 @@ type RenderPassDescriptor struct {
 
 	// TimestampWrites are timestamp queries (optional).
 	TimestampWrites *RenderPassTimestampWrites
+
+	// Hold asks a RenderPassHolder to keep the pass back until
+	// ReleaseRenderPass. Core sets it only after CanHoldRenderPass said yes.
+	Hold bool
 }
 
 // RenderPassColorAttachment describes a color attachment.

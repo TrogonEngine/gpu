@@ -1,0 +1,124 @@
+//go:build !(js && wasm)
+
+package vk
+
+import (
+	"testing"
+	"unsafe"
+)
+
+// Each held command becomes the C call its Commands wrapper makes: the
+// right function, and the arguments in prototype order, pointer arguments
+// pointing at the record's copies.
+func TestCmdListBatchCalls(t *testing.T) {
+	var fns [18]byte // distinct addresses standing in for the driver's functions
+	f := func(i int) unsafe.Pointer { return unsafe.Pointer(&fns[i]) }
+	cmds := &Commands{
+		cmdDraw: f(0), cmdDrawIndexed: f(1), cmdBindPipeline: f(2), cmdBindDescriptorSets: f(3),
+		cmdBindVertexBuffers: f(4), cmdBindIndexBuffer: f(5), cmdSetViewport: f(6), cmdSetScissor: f(7),
+		cmdSetBlendConstants: f(8), cmdSetStencilReference: f(9), cmdBeginRenderPass: f(10),
+		cmdEndRenderPass: f(11), cmdDrawIndirect: f(12), cmdDrawIndexedIndirect: f(13),
+		cmdDrawIndirectCount: f(14), cmdDrawIndexedIndirectCount: f(15), cmdExecuteCommands: f(16),
+		cmdWriteTimestamp: f(17),
+	}
+	l := NewCmdList(cmds)
+	l.SetHold(true)
+	const cb = CommandBuffer(0xCB)
+	clears := []ClearValue{{1}, {2}}
+	l.BeginRenderPass(cb, &RenderPassBeginInfo{RenderPass: 5, ClearValueCount: 2, PClearValues: &clears[0]}, 1)
+	l.BindPipeline(cb, 0, 0x77)
+	l.BindDescriptorSet(cb, 0, 0x88, 2, 0x99, []uint32{256, 512})
+	l.BindVertexBuffer(cb, 3, 0xB0, 64)
+	l.BindIndexBuffer(cb, 0xB1, 16, 1)
+	l.SetViewport(cb, Viewport{Width: 640})
+	l.SetScissor(cb, Rect2D{Extent: Extent2D{Width: 8}})
+	l.SetBlendConstants(cb, [4]float32{0.5})
+	l.SetStencilReference(cb, 3, 9)
+	l.Draw(cb, 3, 1, 0, 0)
+	l.DrawIndexed(cb, 6, 2, 1, -4, 7)
+	l.DrawIndirect(cb, 0xB2, 8, 1, 16)
+	l.DrawIndexedIndirect(cb, 0xB3, 8, 2, 20)
+	l.DrawIndirectCount(cb, 0xB4, 0, 0xB5, 4, 10, 16)
+	l.DrawIndexedIndirectCount(cb, 0xB6, 0, 0xB7, 4, 10, 20)
+	l.ExecuteCommands(cb, 0xC2)
+	l.WriteTimestamp(cb, 1, 0xD0, 3)
+	l.EndRenderPass(cb)
+
+	c := l.chunks[0]
+	type want struct {
+		fn   int
+		args []uintptr // nil entries: pointer arguments, checked below
+	}
+	const P = ^uintptr(0) // a pointer argument
+	wants := []want{
+		{10, []uintptr{0xCB, P, 1}},
+		{2, []uintptr{0xCB, 0, 0x77}},
+		{3, []uintptr{0xCB, 0, 0x88, 2, 1, P, 2, P}},
+		{4, []uintptr{0xCB, 3, 1, P, P}},
+		{5, []uintptr{0xCB, 0xB1, 16, 1}},
+		{6, []uintptr{0xCB, 0, 1, P}},
+		{7, []uintptr{0xCB, 0, 1, P}},
+		{8, []uintptr{0xCB, P}},
+		{9, []uintptr{0xCB, 3, 9}},
+		{0, []uintptr{0xCB, 3, 1, 0, 0}},
+		{1, []uintptr{0xCB, 6, 2, 1, 0xFFFF_FFFC, 7}},
+		{12, []uintptr{0xCB, 0xB2, 8, 1, 16}},
+		{13, []uintptr{0xCB, 0xB3, 8, 2, 20}},
+		{14, []uintptr{0xCB, 0xB4, 0, 0xB5, 4, 10, 16}},
+		{15, []uintptr{0xCB, 0xB6, 0, 0xB7, 4, 10, 20}},
+		{16, []uintptr{0xCB, 1, P}},
+		{17, []uintptr{0xCB, 1, 0xD0, 3}},
+		{11, []uintptr{0xCB}},
+	}
+	if c.n != len(wants) {
+		t.Fatalf("list holds %d records, want %d", c.n, len(wants))
+	}
+	lo, hi := uintptr(unsafe.Pointer(&c.data[0])), uintptr(unsafe.Pointer(&c.data[len(c.data)-1]))
+	for i, w := range wants {
+		call, ok := l.batchCall(&c.recs[i], c.data[:])
+		if !ok || call.Fn != f(w.fn) {
+			t.Errorf("record %d calls %p, want function %d", i, call.Fn, w.fn)
+			continue
+		}
+		for j, a := range call.Args {
+			var wa uintptr
+			if j < len(w.args) {
+				wa = w.args[j]
+			}
+			switch {
+			case wa == P && (a < lo || a > hi):
+				t.Errorf("record %d argument %d = %#x, want a pointer into the list's data", i, j, a)
+			case wa != P && a != wa:
+				t.Errorf("record %d argument %d = %#x, want %#x", i, j, a, wa)
+			}
+		}
+	}
+
+	// The copied begin info points at the copied clear values.
+	begin, _ := l.batchCall(&c.recs[0], c.data[:])
+	info := *(**RenderPassBeginInfo)(unsafe.Pointer(&begin.Args[1]))
+	if info.RenderPass != 5 || unsafe.Slice(info.PClearValues, 2)[1][0] != 2 {
+		t.Errorf("begin info = %+v, clear values not the copies", *info)
+	}
+	// The dynamic offsets argument points at the copied offsets.
+	bind, _ := l.batchCall(&c.recs[2], c.data[:])
+	if off := unsafe.Slice(*(**uint32)(unsafe.Pointer(&bind.Args[7])), 2); off[0] != 256 || off[1] != 512 {
+		t.Errorf("dynamic offsets = %v, want [256 512]", off)
+	}
+	l.Discard()
+}
+
+// A command whose function the device did not load is left out of the
+// batch, as its wrapper does nothing.
+func TestCmdListBatchSkipsMissingFunctions(t *testing.T) {
+	l := NewCmdList(&Commands{})
+	l.SetHold(true)
+	l.Draw(1, 3, 1, 0, 0)
+	if _, ok := l.batchCall(&l.chunks[0].recs[0], l.chunks[0].data[:]); ok {
+		t.Error("record with no loaded function is in the batch")
+	}
+	l.Flush() // must not call through a nil function
+	if l.Pending() {
+		t.Error("list still pending after Flush")
+	}
+}
