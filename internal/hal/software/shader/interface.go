@@ -19,7 +19,26 @@ import "math"
 // variable without a 32-bit scalar or vector type takes up to four float
 // lanes.
 func (m *Module) InterfaceValue(varID uint32, lanes []float32) Value {
-	s := m.varShape(varID)
+	return m.InterfaceTypeOf(varID).Value(lanes)
+}
+
+// InterfaceType is the type of an interface variable as InterfaceValue
+// converts its lanes, resolved once (Module.InterfaceTypeOf) so that a caller
+// converting the same variable for every vertex or fragment does not look
+// the variable and its type up again each time.
+type InterfaceType struct {
+	s shape // 0 when the variable has no 32-bit scalar or vector type
+}
+
+// InterfaceTypeOf returns the interface type of variable varID.
+func (m *Module) InterfaceTypeOf(varID uint32) InterfaceType {
+	return InterfaceType{s: m.varShape(varID)}
+}
+
+// Value returns the value of a variable of type t from its lanes, as
+// Module.InterfaceValue does.
+func (t InterfaceType) Value(lanes []float32) Value {
+	s := t.s
 	if s == 0 {
 		s = shapeOf(kindFloat, max(min(len(lanes), 4), 1))
 	}

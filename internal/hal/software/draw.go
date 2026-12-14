@@ -539,7 +539,7 @@ func (r *RenderPassEncoder) interpolationMasks() varyingMasks {
 	}
 	offset := 0
 	for _, li := range fi.locationInputs {
-		width := fi.inputWidth(li.varID)
+		width := li.width
 		if offset < 64 {
 			lanes := uint64(1<<width-1) << offset
 			switch {
@@ -1087,6 +1087,11 @@ type fragmentInterface struct {
 type fragmentLocationVar struct {
 	varID    uint32
 	location int
+	// width and typ are resolved once per draw for @location inputs: the
+	// number of attribute lanes the input takes (inputWidth) and the type
+	// its lanes convert by. Outputs leave them zero.
+	width int
+	typ   shader.InterfaceType
 }
 
 // fragmentInterfaceOf returns the classified interface of the pipeline's
@@ -1111,7 +1116,12 @@ func (r *RenderPassEncoder) fragmentInterfaceOf() (fragmentInterface, bool) {
 		case shader.StorageClassInput:
 			fi.hasInputs = true
 			if loc >= 0 {
-				fi.locationInputs = append(fi.locationInputs, fragmentLocationVar{varID: varID, location: loc})
+				fi.locationInputs = append(fi.locationInputs, fragmentLocationVar{
+					varID:    varID,
+					location: loc,
+					width:    fi.inputWidth(varID),
+					typ:      parsed.InterfaceTypeOf(varID),
+				})
 			} else if parsed.GetBuiltIn(varID) == shader.BuiltInFragCoord {
 				fi.fragCoordVar = varID
 			}
@@ -1142,8 +1152,9 @@ func (fi *fragmentInterface) inputWidth(varID uint32) int {
 // inputs, which it creates when nil, and returns it. Interpolated attributes
 // are the flat concatenation of the fragment @location inputs in location
 // order; they are handed back by component count and converted by each
-// input's type (shader.Module.InterfaceValue). The position builtin is the
-// pixel center in framebuffer coordinates, the depth and 1/w. Every
+// input's type (shader.InterfaceType), both resolved once per draw by
+// fragmentInterfaceOf. The position builtin is the pixel center in
+// framebuffer coordinates, the depth and 1/w. Every
 // fragment path reuses its maps (one per draw, or one per quad lane), so it
 // allocates no map per fragment.
 func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32]shader.Value) map[uint32]shader.Value {
@@ -1156,8 +1167,8 @@ func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32
 		if offset >= len(attrs) {
 			break
 		}
-		end := min(offset+fi.inputWidth(li.varID), len(attrs))
-		inputs[li.varID] = fi.parsed.InterfaceValue(li.varID, attrs[offset:end])
+		end := min(offset+li.width, len(attrs))
+		inputs[li.varID] = li.typ.Value(attrs[offset:end])
 		offset = end
 	}
 	if fi.fragCoordVar != 0 {
