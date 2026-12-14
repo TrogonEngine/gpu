@@ -31,8 +31,8 @@ Each item lists its status, the files it touches, its priority and how to check 
 `go test ./internal/hal/allbackends/` under the validation layer on all three Vulkan drivers.
 
 Baseline on `main` (3bf390f): the suite fails `TestTextureViewDimensionRules` (both GPUs) and
-`TestBlendConstantAndWriteMask` (lavapipe); the layer reports `VUID-VkImageCreateInfo-flags-08865` and one
-`VUID-VkComputePipelineCreateInfo-layout-07990`; no `SYNC-HAZARD`.
+`TestBlendConstantAndWriteMask` (lavapipe); the layer reports `VUID-VkImageCreateInfo-flags-08865` and
+`VUID-VkComputePipelineCreateInfo-layout-07990` (once per device); no `SYNC-HAZARD`.
 
 ### P0: correctness and validation errors
 
@@ -40,7 +40,7 @@ Baseline on `main` (3bf390f): the suite fails `TestTextureViewDimensionRules` (b
 |----|------|--------|-------|--------|
 | F1 | Vulkan creates every 2D texture with 6+ layers `CUBE_COMPATIBLE`, also when its layers are not square or it is multisampled (`VUID-VkImageCreateInfo-flags-08865`). This is also why `TestTextureViewDimensionRules` fails: all its subtests pass, but the layer messages fail the parent. | Planned | `internal/hal/vulkan/device.go` | Unit test of the flags; suite: no 08865, `TestTextureViewDimensionRules` passes |
 | F2 | `Device.Release` before its buffers, textures and pipelines calls `vkDestroyDevice` with their Vulkan objects alive (`VUID-vkDestroyDevice-device-05137`, gogpu/wgpu#473). Their later `Release` does nothing, so the objects are never destroyed. | Planned | `internal/hal/vulkan/children.go` (new), `device.go`, `pipeline.go`, `query.go`, `bundle.go` | New suite test that releases the device first: no validation message, on all three drivers |
-| F3 | `TestBlendConstantAndWriteMask` fails on lavapipe. | Cause not yet known | `internal/hal/vulkan` (blend constants or write mask) | The test on lavapipe |
+| F3 | `TestBlendConstantAndWriteMask` fails on lavapipe. Cause: llvmpipe (Mesa 26.2.8) blends an `R8G8B8A8_UNORM` target with the blend constant rotated to (A, R, G, B); `B8G8R8A8_UNORM`, `RGBA16Float` and `RGBA32Float` targets get it as given, and the fork passes the same four floats to `vkCmdSetBlendConstants` for every format. A driver bug, not ours. | Planned: run the test on RGBA8 and BGRA8, skip the RGBA8 case on llvmpipe only | `internal/hal/allbackends/color_format_readback_test.go`, `pipeline_overrides_test.go` | The test on all three drivers |
 | F4 | `VUID-VkComputePipelineCreateInfo-layout-07990` | Not a bug: `TestReadbackCorpusVVLNegative` triggers it on purpose to prove the capture works | none | none |
 | F5 | NVIDIA: `RequestAdapter` fails on the 19th instance (gogpu/wgpu#501) | Does not reproduce on fork `main`: 32 create/release cycles on the RTX 3070 Ti, open files stay at 7 | none | Keep the repro from the issue as a check after driver updates |
 
