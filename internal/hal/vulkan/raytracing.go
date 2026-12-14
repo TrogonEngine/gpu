@@ -304,6 +304,11 @@ func (d *Device) DestroyAccelerationStructure(as hal.AccelerationStructure) {
 	if !ok || vkAS == nil {
 		return
 	}
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if d.handle == 0 {
+		return // the device is gone; an AS is not one of its recorded children
+	}
 
 	if vkAS.queryPool != 0 {
 		d.cmds.DestroyQueryPool(d.handle, vkAS.queryPool, nil)

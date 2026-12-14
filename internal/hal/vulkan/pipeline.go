@@ -435,9 +435,10 @@ func (d *Device) DestroyRenderPipeline(pipeline hal.RenderPipeline) {
 	if !ok || vkPipeline == nil {
 		return
 	}
-	d.untrack(vkPipeline)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkPipeline) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkPipeline.handle != 0 {
@@ -548,9 +549,10 @@ func (d *Device) DestroyComputePipeline(pipeline hal.ComputePipeline) {
 	if !ok || vkPipeline == nil {
 		return
 	}
-	d.untrack(vkPipeline)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkPipeline) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkPipeline.handle != 0 {
