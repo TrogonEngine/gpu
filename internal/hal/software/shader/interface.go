@@ -82,7 +82,7 @@ func (m *Module) varShape(varID uint32) shape {
 	if !ok {
 		return 0
 	}
-	ptr := m.Types[vi.TypeID]
+	ptr := m.typeInfo(vi.TypeID)
 	if ptr == nil || ptr.Kind != TypePointer {
 		return 0
 	}

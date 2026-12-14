@@ -1058,17 +1058,22 @@ func valueByteSize(val Value) uint32 {
 
 // zeroValueForVar creates a zero value matching the pointee type of a pointer type.
 func zeroValueForVar(m *Module, ptrTypeID uint32) Value {
-	ptrType, ok := m.Types[ptrTypeID]
-	if !ok || ptrType.Kind != TypePointer {
+	ptrType := m.typeInfo(ptrTypeID)
+	if ptrType == nil || ptrType.Kind != TypePointer {
 		return ValUint(0)
 	}
-	return zeroValue(m.Types, ptrType.ElemType)
+	return m.zeroValue(ptrType.ElemType)
 }
 
-// zeroValue returns the zero/default value for a given type.
+// zeroValue returns the zero/default value for a given type of types.
 func zeroValue(types map[uint32]*TypeInfo, typeID uint32) Value {
-	ti, ok := types[typeID]
-	if !ok {
+	return (&Module{Types: types}).zeroValue(typeID)
+}
+
+// zeroValue returns the zero/default value for type typeID.
+func (m *Module) zeroValue(typeID uint32) Value {
+	ti := m.typeInfo(typeID)
+	if ti == nil {
 		return ValUint(0)
 	}
 	switch ti.Kind {
@@ -1082,7 +1087,7 @@ func zeroValue(types map[uint32]*TypeInfo, typeID uint32) Value {
 	case TypeVector:
 		// A 32-bit vector zero has its type's tag; an f16 or f64 vector
 		// (no shape) is a float vector of its lane count.
-		if s := typesShape(types, typeID); s != 0 {
+		if s := m.typeShape(typeID); s != 0 {
 			return Value{Tag: s.tag()}
 		}
 		if ti.Components >= 2 && ti.Components <= 4 {
@@ -1092,7 +1097,7 @@ func zeroValue(types map[uint32]*TypeInfo, typeID uint32) Value {
 		if ti.Components > 0 {
 			cols := make([]Value, ti.Components)
 			for i := range cols {
-				cols[i] = zeroValue(types, ti.ElemType)
+				cols[i] = m.zeroValue(ti.ElemType)
 			}
 			return ValArray(cols)
 		}
@@ -1100,7 +1105,7 @@ func zeroValue(types map[uint32]*TypeInfo, typeID uint32) Value {
 		if ti.Length > 0 {
 			arr := make([]Value, ti.Length)
 			for i := range arr {
-				arr[i] = zeroValue(types, ti.ElemType)
+				arr[i] = m.zeroValue(ti.ElemType)
 			}
 			return ValArray(arr)
 		}
@@ -1109,7 +1114,7 @@ func zeroValue(types map[uint32]*TypeInfo, typeID uint32) Value {
 		// was a scalar 0 before, so stores to its members went nowhere.
 		members := make([]Value, len(ti.MemberIDs))
 		for i, memberTypeID := range ti.MemberIDs {
-			members[i] = zeroValue(types, memberTypeID)
+			members[i] = m.zeroValue(memberTypeID)
 		}
 		return ValArray(members)
 	case TypeBool:

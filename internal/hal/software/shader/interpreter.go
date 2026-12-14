@@ -546,9 +546,9 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 		return ValBool(bits != 0)
 
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
-			return zeroValue(m.Types, ti.ElemType)
+			return m.zeroValue(ti.ElemType)
 		}
 		elemSize := typeByteSize(m, elemType)
 		if k := scalarKind(elemType); k != kindNone && ti.Components >= 2 && ti.Components <= 4 {
@@ -594,7 +594,7 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 
 	case TypeMatrix:
 		// Matrix is stored as an array of column vectors, matStride apart.
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		if colType == nil || ti.Components == 0 {
 			return ValArray(nil)
 		}
@@ -606,7 +606,7 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 		return ValArray(cols)
 
 	case TypeArray:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil || ti.Length == 0 {
 			return ValArray(nil)
 		}
@@ -654,7 +654,7 @@ func (interp *interpreter) writeValueToBufferTyped(data []byte, offset uint32, v
 	}
 	switch ti.Kind {
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
 			writeValueToBuffer(data, offset, val)
 			return
@@ -682,14 +682,14 @@ func (interp *interpreter) writeCompositeToBuffer(data []byte, offset uint32, el
 	m := interp.module
 	switch ti.Kind {
 	case TypeMatrix:
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		stride := matrixColumnStride(m, ti, matStride)
 		for i := uint32(0); i < ti.Components && int(i) < len(elems); i++ {
 			interp.writeValueToBufferTyped(data, offset+i*stride, elems[i], colType, 0)
 		}
 
 	case TypeArray:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		stride := arrayStride(m, ti)
 		for i, elem := range elems {
 			if ti.Length != 0 && uint32(i) >= ti.Length {
@@ -717,7 +717,7 @@ func arrayStride(m *Module, ti *TypeInfo) uint32 {
 	if ti.ArrayStride != 0 {
 		return ti.ArrayStride
 	}
-	elemType := m.Types[ti.ElemType]
+	elemType := m.typeInfo(ti.ElemType)
 	if elemType == nil {
 		return 0
 	}
@@ -732,7 +732,7 @@ func matrixColumnStride(m *Module, ti *TypeInfo, matStride uint32) uint32 {
 	if matStride != 0 {
 		return matStride
 	}
-	colType := m.Types[ti.ElemType]
+	colType := m.typeInfo(ti.ElemType)
 	if colType == nil {
 		return 0
 	}
@@ -749,14 +749,14 @@ func typeByteSize(m *Module, ti *TypeInfo) uint32 {
 	case TypeBool:
 		return 4 // SPIR-V bools are 32-bit in buffers.
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
 			return 4 * ti.Components
 		}
 		return typeByteSize(m, elemType) * ti.Components
 	case TypeMatrix:
 		// Matrix = columns * columnByteSize. Each column is a vector.
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		if colType == nil {
 			return 0
 		}
@@ -770,7 +770,7 @@ func typeByteSize(m *Module, ti *TypeInfo) uint32 {
 
 		var maxEnd uint32
 		for i, memberTypeID := range ti.MemberIDs {
-			memberType := m.Types[memberTypeID]
+			memberType := m.typeInfo(memberTypeID)
 			if memberType == nil {
 				continue
 			}
@@ -1384,7 +1384,7 @@ func (interp *interpreter) run() error {
 		case OpUndef:
 			// An undefined value may be anything; it is the zero of its type,
 			// so it has the type's shape.
-			interp.values[inst.ResultID] = zeroValue(interp.module.Types, inst.TypeID)
+			interp.values[inst.ResultID] = interp.module.zeroValue(inst.TypeID)
 
 		case OpExtInst:
 			// OpExtInst: type resultID setID instructionNumber operands...
@@ -1792,7 +1792,7 @@ func (interp *interpreter) arrayLength(ptr Value, member uint32) uint32 {
 	if st == nil || st.Kind != TypeStruct || int(member) >= len(st.MemberIDs) {
 		return 0
 	}
-	arr := m.Types[st.MemberIDs[member]]
+	arr := m.typeInfo(st.MemberIDs[member])
 	if arr == nil || arr.Kind != TypeArray {
 		return 0
 	}
@@ -1840,17 +1840,17 @@ func (interp *interpreter) bufferAccessChain(bp *BufferPointer, indexes []uint32
 
 		case TypeArray:
 			offset += idx * arrayStride(m, currentType)
-			currentType = m.Types[currentType.ElemType]
+			currentType = m.typeInfo(currentType.ElemType)
 
 		case TypeMatrix:
 			// Indexing into a matrix selects a column vector.
 			offset += idx * matrixColumnStride(m, currentType, matStride)
 			matStride = 0
-			currentType = m.Types[currentType.ElemType]
+			currentType = m.typeInfo(currentType.ElemType)
 
 		case TypeVector:
 			// Indexing into a vector component.
-			elemType := m.Types[currentType.ElemType]
+			elemType := m.typeInfo(currentType.ElemType)
 			if elemType != nil {
 				elemSize := typeByteSize(m, elemType)
 				offset += idx * elemSize
@@ -1904,8 +1904,8 @@ func (interp *interpreter) compositeConstruct(s shape, typeID uint32, constituen
 		}
 		return wordsValue(s, [4]uint32(p.w[:4]))
 	}
-	ti, ok := interp.module.Types[typeID]
-	if !ok {
+	ti := interp.module.typeInfo(typeID)
+	if ti == nil {
 		return ValVec4(0, 0, 0, 0)
 	}
 
@@ -2352,7 +2352,7 @@ func (interp *interpreter) typeInfo(typeID uint32) *TypeInfo {
 	if interp.module == nil {
 		return nil
 	}
-	return interp.module.Types[typeID]
+	return interp.module.typeInfo(typeID)
 }
 
 // applyWrapMode wraps a texture coordinate according to the specified mode.
