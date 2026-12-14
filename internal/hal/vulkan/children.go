@@ -35,17 +35,21 @@ func (c *deviceChildren) add(obj any) {
 	c.mu.Unlock()
 }
 
-// remove forgets obj, which is being destroyed.
-func (c *deviceChildren) remove(obj any) {
+// remove forgets obj and reports whether it was recorded. Of the callers
+// that remove the same object, one gets true: the one that destroys it.
+func (c *deviceChildren) remove(obj any) bool {
 	c.mu.Lock()
+	_, ok := c.live[obj]
 	delete(c.live, obj)
 	c.mu.Unlock()
+	return ok
 }
 
-// take returns the recorded objects in the order they must be destroyed and
-// forgets them: pipelines before the layouts and modules they were built
-// from, views before their textures, and memory-backed objects last.
-func (c *deviceChildren) take() []any {
+// list returns the recorded objects in the order they must be destroyed:
+// pipelines before the layouts and modules they were built from, views
+// before their textures, and memory-backed objects last. It does not forget
+// them; destroying each removes it.
+func (c *deviceChildren) list() []any {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var byRank [childRanks][]any
@@ -55,7 +59,6 @@ func (c *deviceChildren) take() []any {
 		byRank[r] = append(byRank[r], obj)
 		n++
 	}
-	clear(c.live)
 	out := make([]any, 0, n)
 	for _, objs := range byRank {
 		out = append(out, objs...)
@@ -65,7 +68,7 @@ func (c *deviceChildren) take() []any {
 
 const childRanks = 8
 
-// childRank is the destruction rank of a recorded object (deviceChildren.take).
+// childRank is the destruction rank of a recorded object (deviceChildren.list).
 func childRank(obj any) int {
 	switch obj.(type) {
 	case *RenderPipeline, *ComputePipeline:
@@ -90,13 +93,18 @@ func childRank(obj any) int {
 // track records obj as a live child of d.
 func (d *Device) track(obj any) { d.children.add(obj) }
 
-// untrack forgets obj, which d is destroying.
-func (d *Device) untrack(obj any) { d.children.remove(obj) }
+// untrack forgets obj and reports whether the caller is the one to destroy
+// it: false when obj was destroyed already, by an earlier Destroy or by
+// destroyChildren on another goroutine.
+func (d *Device) untrack(obj any) bool { return d.children.remove(obj) }
 
 // destroyChildren destroys every child the application did not destroy
-// before the device. The GPU is idle. It returns how many there were.
+// before the device. The GPU is idle. It destroys each through its Destroy
+// method, so that a child the application destroys on another goroutine at
+// the same time is destroyed once (untrack). It returns how many children
+// there were.
 func (d *Device) destroyChildren() int {
-	objs := d.children.take()
+	objs := d.children.list()
 	for _, obj := range objs {
 		switch o := obj.(type) {
 		case *RenderPipeline:

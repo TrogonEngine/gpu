@@ -7,9 +7,10 @@ package vulkan
 
 import "testing"
 
-// take hands the live children back in destruction order, pipelines first
-// and memory-backed objects last, and forgets them.
-func TestDeviceChildrenTakeOrder(t *testing.T) {
+// list hands the live children back in destruction order, pipelines first
+// and memory-backed objects last; remove tells the one caller that removes
+// an object that it is its to destroy.
+func TestDeviceChildrenListOrder(t *testing.T) {
 	var c deviceChildren
 	buffer, texture, view := &Buffer{}, &Texture{}, &TextureView{}
 	sampler, bgl, layout := &Sampler{}, &BindGroupLayout{}, &PipelineLayout{}
@@ -20,18 +21,23 @@ func TestDeviceChildrenTakeOrder(t *testing.T) {
 	}
 	removed := &Buffer{}
 	c.add(removed)
-	c.remove(removed)
+	if !c.remove(removed) {
+		t.Error("remove of a recorded object reported false")
+	}
+	if c.remove(removed) {
+		t.Error("second remove of an object reported true")
+	}
 
-	got := c.take()
+	got := c.list()
 	if len(got) != 12 {
-		t.Fatalf("take returned %d objects, want 12", len(got))
+		t.Fatalf("list returned %d objects, want 12", len(got))
 	}
 	pos := make(map[any]int, len(got))
 	for i, obj := range got {
 		pos[obj] = i
 	}
 	if _, ok := pos[removed]; ok {
-		t.Error("take returned a removed object")
+		t.Error("list returned a removed object")
 	}
 	before := [][2]any{
 		{render, layout}, {compute, layout}, {render, module}, {bundle, layout},
@@ -43,7 +49,12 @@ func TestDeviceChildrenTakeOrder(t *testing.T) {
 			t.Errorf("%T destroyed at %d, after %T at %d", pair[0], pos[pair[0]], pair[1], pos[pair[1]])
 		}
 	}
-	if again := c.take(); len(again) != 0 {
-		t.Errorf("second take returned %d objects, want none", len(again))
+	for _, obj := range got {
+		if !c.remove(obj) {
+			t.Errorf("remove of listed %T reported false", obj)
+		}
+	}
+	if again := c.list(); len(again) != 0 {
+		t.Errorf("list after removing every object returned %d, want none", len(again))
 	}
 }

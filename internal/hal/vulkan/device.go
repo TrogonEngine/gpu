@@ -168,6 +168,15 @@ type Device struct {
 	// Destroy destroys those the application left (children.go).
 	children deviceChildren
 
+	// life orders the destruction of children with the device's own. A
+	// child's Destroy holds it for reading while it destroys the child;
+	// Device.Destroy holds it for writing while it destroys what the
+	// children use (the memory allocator, descriptor pools, the VkDevice)
+	// and zeroes handle. Core may destroy a child on another goroutine at
+	// the same time: its deferred destroys run from Queue.Submit and
+	// Device.Poll, and a Release from a GC cleanup.
+	life sync.RWMutex
+
 	// configuredSurfaces contains surfaces whose live swapchains belong to this
 	// device. Device teardown retires them before destroying VkDevice.
 	surfaceMu          sync.Mutex
@@ -604,9 +613,10 @@ func (d *Device) DestroyBuffer(buffer hal.Buffer) {
 	if !ok || vkBuffer == nil {
 		return
 	}
-	d.untrack(vkBuffer)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkBuffer) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkBuffer.handle != 0 {
@@ -783,9 +793,10 @@ func (d *Device) DestroyTexture(texture hal.Texture) {
 	if !ok || vkTexture == nil {
 		return
 	}
-	d.untrack(vkTexture)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkTexture) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkTexture.handle != 0 && !vkTexture.isExternal {
@@ -982,9 +993,10 @@ func (d *Device) DestroyTextureView(view hal.TextureView) {
 	if !ok || vkView == nil {
 		return
 	}
-	d.untrack(vkView)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkView) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	// Don't destroy swapchain views - they're owned by the swapchain
@@ -1074,9 +1086,10 @@ func (d *Device) DestroySampler(sampler hal.Sampler) {
 	if !ok || vkSampler == nil {
 		return
 	}
-	d.untrack(vkSampler)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkSampler) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkSampler.handle != 0 {
@@ -1181,9 +1194,10 @@ func (d *Device) DestroyBindGroupLayout(layout hal.BindGroupLayout) {
 	if !ok || vkLayout == nil {
 		return
 	}
-	d.untrack(vkLayout)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkLayout) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkLayout.handle != 0 {
@@ -1367,6 +1381,11 @@ func (d *Device) DestroyBindGroup(group hal.BindGroup) {
 	if !ok || vkGroup == nil {
 		return
 	}
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if d.handle == 0 {
+		return // its descriptor pool was destroyed with the device
+	}
 
 	if vkGroup.handle != 0 && vkGroup.pool != nil && d.descriptorAllocator != nil {
 		_ = d.descriptorAllocator.Free(vkGroup.pool, vkGroup.handle)
@@ -1442,9 +1461,10 @@ func (d *Device) DestroyPipelineLayout(layout hal.PipelineLayout) {
 	if !ok || vkLayout == nil {
 		return
 	}
-	d.untrack(vkLayout)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkLayout) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkLayout.handle != 0 {
@@ -1642,9 +1662,10 @@ func (d *Device) DestroyShaderModule(module hal.ShaderModule) {
 	if !ok || vkModule == nil {
 		return
 	}
-	d.untrack(vkModule)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkModule) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkModule.handle != 0 {
@@ -1818,9 +1839,10 @@ func (d *Device) DestroyFence(fence hal.Fence) {
 	if !ok || vkFence == nil {
 		return
 	}
-	d.untrack(vkFence)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkFence) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkFence.handle != 0 {
@@ -1914,6 +1936,11 @@ func (d *Device) Destroy() {
 	if n := d.destroyChildren(); n > 0 {
 		hal.Logger().Debug("vulkan: destroyed objects left alive with their device", "count", n)
 	}
+
+	// A child destroyed on another goroutine since destroyChildren began is
+	// done before what it uses goes.
+	d.life.Lock()
+	defer d.life.Unlock()
 
 	// Destroy unified fence (timeline semaphore or fencePool).
 	if d.timelineFence != nil {

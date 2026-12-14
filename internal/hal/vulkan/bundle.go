@@ -219,9 +219,10 @@ func (d *Device) DestroyRenderBundle(bundle hal.RenderBundle) {
 	if !ok || vkBundle == nil {
 		return
 	}
-	d.untrack(vkBundle)
-	if d.handle == 0 {
-		return // destroyed with the device (destroyChildren)
+	d.life.RLock()
+	defer d.life.RUnlock()
+	if !d.untrack(vkBundle) || d.handle == 0 {
+		return // destroyed already, or with the device (destroyChildren)
 	}
 
 	if vkBundle.commandBuffer != 0 && vkBundle.pool != 0 {

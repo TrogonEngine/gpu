@@ -80,9 +80,10 @@ func (d *Device) CreateQuerySet(desc *hal.QuerySetDescriptor) (hal.QuerySet, err
 // DestroyQuerySet destroys a Vulkan query set.
 func (d *Device) DestroyQuerySet(querySet hal.QuerySet) {
 	if qs, ok := querySet.(*QuerySet); ok && qs != nil {
-		d.untrack(qs)
-		if d.handle == 0 {
-			return // destroyed with the device (destroyChildren)
+		d.life.RLock()
+		defer d.life.RUnlock()
+		if !d.untrack(qs) || d.handle == 0 {
+			return // destroyed already, or with the device (destroyChildren)
 		}
 		qs.Destroy()
 	}
