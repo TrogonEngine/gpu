@@ -162,6 +162,12 @@ func (c *Commands) GetAccelerationStructureBuildSizesKHR(
 	_, _ = ffi.CallFunction(&SigVoidHandleHandlePtrPtrPtr, c.getAccelerationStructureBuildSizesKHR, nil, args[:])
 }
 
+// HasPipelineBarrier2 reports whether vkCmdPipelineBarrier2KHR was loaded:
+// the device enabled VK_KHR_synchronization2.
+func (c *Commands) HasPipelineBarrier2() bool {
+	return c.cmdPipelineBarrier2 != nil
+}
+
 // HasDrawIndirectCount reports whether vkCmdDrawIndirectCount and
 // vkCmdDrawIndexedIndirectCount were loaded.
 func (c *Commands) HasDrawIndirectCount() (indirect, indexed bool) {

@@ -85,6 +85,12 @@ type Device struct {
 	depthClipControl bool
 	depthBiasExact   bool // VK_EXT_depth_bias_control enabled with exact depth units
 
+	// barrier2 is true when VK_KHR_synchronization2 is enabled and
+	// vkCmdPipelineBarrier2KHR loaded: compute passes then record their
+	// calls, barriers included, into the encoder's command list and make
+	// them with one batched call (CommandEncoder.computeBatch).
+	barrier2 bool
+
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain
 	// VkPresentRegionsKHR into VkPresentInfoKHR.PNext to hint the

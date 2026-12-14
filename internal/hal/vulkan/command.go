@@ -79,6 +79,13 @@ type CommandEncoder struct {
 	// every command in order.
 	held *vk.CmdList
 
+	// computeBatch is true while a compute pass records into held (the
+	// device has synchronization2, Device.barrier2). Unlike a held render
+	// pass, a method that records directly may flush the list in the middle
+	// of the pass: core records the barriers a dispatch needs between
+	// dispatches, and they belong right there. End makes the rest.
+	computeBatch bool
+
 	// free holds available VkCommandBuffers in Vulkan "initial" state.
 	// BeginEncoding pops from here; batch-allocates allocationGranularity
 	// handles via vkAllocateCommandBuffers when empty.
@@ -195,6 +202,7 @@ func (e *CommandEncoder) BeginEncoding(label string) error {
 // Reference: Rust wgpu-hal end_encoding (vulkan/command.rs:153-163).
 // Reference: Rust wgpu-core queue.rs:1284 — present barrier appended inline.
 func (e *CommandEncoder) EndEncoding() (hal.CommandBuffer, error) {
+	e.endComputeBatch() // a compute pass core never ended
 	e.flushHeld()
 	if e.active == 0 {
 		return nil, fmt.Errorf("vulkan: command encoder is not recording")
@@ -500,7 +508,7 @@ func (e *CommandEncoder) flushHeld() {
 	if e == nil || e.held == nil {
 		return
 	}
-	if e.held.Holding() {
+	if e.held.Holding() && !e.computeBatch {
 		// Core records nothing into an encoder between a pass's begin and
 		// its ReleaseRenderPass, so this is a bug in the caller. The pass
 		// still reaches the buffer in order; only its barriers come late.
@@ -514,6 +522,9 @@ func (e *CommandEncoder) flushHeld() {
 
 // discardHeld drops the recorded calls of a command buffer being discarded.
 func (e *CommandEncoder) discardHeld() {
+	if e != nil {
+		e.computeBatch = false
+	}
 	if e != nil && e.held != nil {
 		e.held.SetHold(false)
 		e.held.Discard()
@@ -1298,7 +1309,26 @@ func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.C
 		cpe.endTimestamp = e.beginPassTimestamps(tw.QuerySet, tw.BeginningOfPassWriteIndex, tw.EndOfPassWriteIndex)
 	}
 
+	// The pass's commands go into the command list and reach the driver in
+	// one batched call at End, or earlier when core records a barrier.
+	if e.device != nil && e.device.barrier2 && e.active != 0 {
+		e.computeBatch = true
+		e.rec().SetHold(true)
+	}
 	return cpe
+}
+
+// endComputeBatch makes the calls a compute pass recorded and stops
+// recording.
+func (e *CommandEncoder) endComputeBatch() {
+	if !e.computeBatch {
+		return
+	}
+	e.computeBatch = false
+	if e.held != nil {
+		e.held.SetHold(false)
+	}
+	e.flushHeld()
 }
 
 // passEndTimestamp is the end-of-pass timestamp write a pass owes when it
@@ -1667,34 +1697,31 @@ type ComputePassEncoder struct {
 // barrier so compute shader writes are visible to subsequent commands
 // (transfers, other dispatches, etc.). Without this barrier the GPU may
 // reorder a CopyBufferToBuffer before the compute shader has finished
-// writing, causing stale/zero reads.
+// writing, causing stale/zero reads. A batched pass (computeBatch) makes its
+// recorded calls here.
 // Returns the encoder to the pool for reuse (VK-PERF-005).
 func (e *ComputePassEncoder) End() {
-	e.encoder.flushHeld()
 	// VK-001: Defense-in-depth — active == 0 check prevents SIGSEGV from
 	// null dispatch table dereference (gogpu#119).
 	if e.encoder == nil || e.encoder.active == 0 {
+		if e.encoder != nil {
+			e.encoder.endComputeBatch()
+		}
 		return
 	}
+	enc := e.encoder
+	l := enc.rec()
 
-	e.endTimestamp.write(e.encoder)
+	if t := e.endTimestamp; t.pool != 0 {
+		l.WriteTimestamp(enc.active, vk.PipelineStageBottomOfPipeBit, t.pool, t.index)
+	}
 
 	// Global memory barrier: compute writes → everything after.
-	memBarrier := vk.MemoryBarrier{
-		SType:         vk.StructureTypeMemoryBarrier,
-		SrcAccessMask: vk.AccessFlags(vk.AccessShaderWriteBit),
-		DstAccessMask: vk.AccessFlags(vk.AccessShaderReadBit | vk.AccessTransferReadBit | vk.AccessTransferWriteBit | vk.AccessHostReadBit),
-	}
-	vkCmdPipelineBarrier(
-		e.encoder.device.cmds,
-		e.encoder.active,
-		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
+	enc.computeMemoryBarrier(
 		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit|vk.PipelineStageTransferBit|vk.PipelineStageHostBit),
-		0,
-		1, &memBarrier,
-		0, nil,
-		0, nil,
+		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessTransferReadBit|vk.AccessTransferWriteBit|vk.AccessHostReadBit),
 	)
+	enc.endComputeBatch()
 
 	// Return to pool for reuse.
 	e.encoder = nil
@@ -1705,62 +1732,43 @@ func (e *ComputePassEncoder) End() {
 
 // SetPipeline sets the compute pipeline.
 func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
-	e.encoder.flushHeld()
 	p, ok := pipeline.(*ComputePipeline)
 	if !ok || e.encoder.active == 0 {
 		return
 	}
 	e.pipeline = p
 
-	vkCmdBindPipeline(e.encoder.device.cmds, e.encoder.active, vk.PipelineBindPointCompute, p.handle)
+	e.encoder.rec().BindPipeline(e.encoder.active, vk.PipelineBindPointCompute, p.handle)
 }
 
 // SetBindGroup sets a bind group.
 func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, offsets []uint32) {
-	e.encoder.flushHeld()
 	bg, ok := group.(*BindGroup)
 	if !ok || e.encoder.active == 0 || e.pipeline == nil {
 		return
 	}
 
-	var pOffsets *uint32
-	if len(offsets) > 0 {
-		pOffsets = &offsets[0]
-	}
-
-	vkCmdBindDescriptorSets(
-		e.encoder.device.cmds,
-		e.encoder.active,
-		vk.PipelineBindPointCompute,
-		e.pipeline.layout,
-		index,
-		1,
-		&bg.handle,
-		uint32(len(offsets)),
-		pOffsets,
-	)
+	e.encoder.rec().BindDescriptorSet(e.encoder.active, vk.PipelineBindPointCompute, e.pipeline.layout, index, bg.handle, offsets)
 }
 
 // Dispatch dispatches compute work.
 func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
-	e.encoder.flushHeld()
 	if e.encoder.active == 0 {
 		return
 	}
 
-	vkCmdDispatch(e.encoder.device.cmds, e.encoder.active, x, y, z)
+	e.encoder.rec().Dispatch(e.encoder.active, x, y, z)
 	e.insertComputeBarrier()
 }
 
 // DispatchIndirect dispatches compute work with GPU-generated parameters.
 func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) {
-	e.encoder.flushHeld()
 	buf, ok := buffer.(*Buffer)
 	if !ok || e.encoder.active == 0 {
 		return
 	}
 
-	vkCmdDispatchIndirect(e.encoder.device.cmds, e.encoder.active, buf.handle, vk.DeviceSize(offset))
+	e.encoder.rec().DispatchIndirect(e.encoder.active, buf.handle, vk.DeviceSize(offset))
 	e.insertComputeBarrier()
 }
 
@@ -1768,17 +1776,53 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 // VAL-008: ensures storage buffer writes from one dispatch are visible to subsequent
 // dispatches. This is the "global barrier" approach (Option B) — always correct,
 // slightly over-synchronizes but avoids the complexity of per-resource usage tracking.
+// Core does not replace it: its tracker records no barrier between two
+// dispatches that use a binding read-write, the state being the same.
 func (e *ComputePassEncoder) insertComputeBarrier() {
+	enc := e.encoder
+	enc.computeMemoryBarrier(
+		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
+		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessShaderWriteBit),
+	)
+	// A batched pass may make its calls at any point; doing so every few
+	// chunks keeps a pass of thousands of dispatches from holding megabytes
+	// of recorded calls.
+	if enc.computeBatch && enc.held.Chunks() >= computeBatchChunks {
+		enc.flushHeld()
+	}
+}
+
+// computeBatchChunks is how many command list chunks (512 calls each) a
+// batched compute pass fills before it makes them.
+const computeBatchChunks = 4
+
+// computeMemoryBarrier records a global memory barrier from compute shader
+// writes to dstStage/dstAccess: through the command list with
+// vkCmdPipelineBarrier2 where the device has synchronization2, so a batched
+// compute pass stays one batch, and with vkCmdPipelineBarrier otherwise.
+// The synchronization2 bits of these stages and accesses have the values of
+// the original ones.
+func (e *CommandEncoder) computeMemoryBarrier(dstStage vk.PipelineStageFlags, dstAccess vk.AccessFlags) {
+	if e.device.barrier2 {
+		e.rec().MemoryBarrier2(e.active, vk.MemoryBarrier2{
+			SrcStageMask:  vk.PipelineStageFlags2(vk.PipelineStage2ComputeShaderBit),
+			SrcAccessMask: vk.AccessFlags2(vk.Access2ShaderWriteBit),
+			DstStageMask:  vk.PipelineStageFlags2(dstStage),
+			DstAccessMask: vk.AccessFlags2(dstAccess),
+		})
+		return
+	}
+	e.flushHeld()
 	memBarrier := vk.MemoryBarrier{
 		SType:         vk.StructureTypeMemoryBarrier,
 		SrcAccessMask: vk.AccessFlags(vk.AccessShaderWriteBit),
-		DstAccessMask: vk.AccessFlags(vk.AccessShaderReadBit | vk.AccessShaderWriteBit),
+		DstAccessMask: dstAccess,
 	}
 	vkCmdPipelineBarrier(
-		e.encoder.device.cmds,
-		e.encoder.active,
+		e.device.cmds,
+		e.active,
 		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
-		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
+		dstStage,
 		0,
 		1, &memBarrier,
 		0, nil,

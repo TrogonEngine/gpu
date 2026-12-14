@@ -39,6 +39,11 @@ type CmdList struct {
 
 	// replay, when set, receives each record instead of the driver (tests).
 	replay func(r *cmdRecord, data []uint64)
+
+	// barrier and barrierInfo are the pointees of a MemoryBarrier2 called
+	// at once, kept here so the call does not allocate them.
+	barrier     MemoryBarrier2
+	barrierInfo DependencyInfo
 }
 
 // cmdChunk is one fixed block of records and the argument words they copy.
@@ -76,6 +81,9 @@ const (
 	opDrawIndexedIndirectCount
 	opExecuteCommands
 	opWriteTimestamp
+	opDispatch
+	opDispatchIndirect
+	opMemoryBarrier2
 )
 
 // cmdRecord is one recorded call: the command buffer, up to seven scalar
@@ -94,6 +102,16 @@ func NewCmdList(cmds *Commands) *CmdList {
 
 // Pending reports whether the list holds calls not yet made.
 func (l *CmdList) Pending() bool { return l.chunks[0].n > 0 }
+
+// Chunks is the number of chunks holding recorded calls. A caller that may
+// flush in the middle of what it records (a compute pass) flushes when this
+// grows, so a long pass keeps a few chunks instead of one per 512 calls.
+func (l *CmdList) Chunks() int {
+	if !l.Pending() {
+		return 0
+	}
+	return l.cur + 1
+}
 
 // Holding reports whether the list records calls instead of making them.
 func (l *CmdList) Holding() bool { return l.hold }
@@ -370,4 +388,42 @@ func (l *CmdList) WriteTimestamp(cb CommandBuffer, stage PipelineStageFlagBits, 
 	}
 	r, _ := l.record(opWriteTimestamp, cb, 0)
 	r.args = [7]uint64{uint64(uint32(stage)), uint64(pool), uint64(query)}
+}
+
+// Dispatch calls or records vkCmdDispatch.
+func (l *CmdList) Dispatch(cb CommandBuffer, x, y, z uint32) {
+	if !l.hold {
+		l.cmds.CmdDispatch(cb, x, y, z)
+		return
+	}
+	r, _ := l.record(opDispatch, cb, 0)
+	r.args = [7]uint64{uint64(x), uint64(y), uint64(z)}
+}
+
+// DispatchIndirect calls or records vkCmdDispatchIndirect.
+func (l *CmdList) DispatchIndirect(cb CommandBuffer, buffer Buffer, offset DeviceSize) {
+	if !l.hold {
+		l.cmds.CmdDispatchIndirect(cb, buffer, offset)
+		return
+	}
+	r, _ := l.record(opDispatchIndirect, cb, 0)
+	r.args = [7]uint64{uint64(buffer), uint64(offset)}
+}
+
+// MemoryBarrier2 calls or records vkCmdPipelineBarrier2 with the one global
+// memory barrier b. vkCmdPipelineBarrier takes ten arguments, more than a
+// batched call carries; its synchronization2 form takes two. The device
+// must have enabled synchronization2 (HasPipelineBarrier2).
+func (l *CmdList) MemoryBarrier2(cb CommandBuffer, b MemoryBarrier2) {
+	b.SType = StructureTypeMemoryBarrier2
+	if !l.hold {
+		l.barrier = b
+		l.barrierInfo = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1, PMemoryBarriers: &l.barrier}
+		l.cmds.CmdPipelineBarrier2(cb, &l.barrierInfo)
+		return
+	}
+	infoWords := wordsOf[DependencyInfo]()
+	_, data := l.record(opMemoryBarrier2, cb, infoWords+wordsOf[MemoryBarrier2]())
+	*at[DependencyInfo](data, 0) = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1}
+	*at[MemoryBarrier2](data, uint32(infoWords)) = b
 }

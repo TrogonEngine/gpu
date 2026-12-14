@@ -45,6 +45,12 @@ const (
 	extDepthClipEnable  = "VK_EXT_depth_clip_enable"
 	extDepthBiasControl = "VK_EXT_depth_bias_control"
 
+	// extSynchronization2 gives vkCmdPipelineBarrier2, which takes its
+	// barriers in one struct: two arguments, few enough for a batched call,
+	// where vkCmdPipelineBarrier takes ten. Compute passes batch their
+	// per-dispatch barrier with it (CommandEncoder.computeBatch).
+	extSynchronization2 = "VK_KHR_synchronization2"
+
 	// extZeroInitWorkgroupMemory lets a shader zero workgroup memory with a
 	// null initializer (naga's Native mode). Vulkan 1.3 promoted it.
 	extZeroInitWorkgroupMemory = "VK_KHR_zero_initialize_workgroup_memory"
@@ -120,6 +126,7 @@ type extendedFeatureSupport struct {
 	demote      *vk.PhysicalDeviceShaderDemoteToHelperInvocationFeatures
 	depthClip   *vk.PhysicalDeviceDepthClipEnableFeaturesEXT
 	depthBias   *vk.PhysicalDeviceDepthBiasControlFeaturesEXT
+	sync2       *vk.PhysicalDeviceSynchronization2Features
 	// drawIndirectCount is VkPhysicalDeviceVulkan12Features::drawIndirectCount,
 	// read on Vulkan 1.2 and later. The vkCmdDraw*IndirectCount commands are
 	// core in 1.2 but may only be called when this optional feature is
@@ -483,6 +490,13 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 		next = &depthBias.PNext
 		s.depthBias = &depthBias
 	}
+	var sync2 vk.PhysicalDeviceSynchronization2Features
+	if s.extensions[extSynchronization2] {
+		sync2.SType = vk.StructureTypePhysicalDeviceSynchronization2Features
+		*next = (*uintptr)(unsafe.Pointer(&sync2))
+		next = &sync2.PNext
+		s.sync2 = &sync2
+	}
 	var zeroInitWG vk.PhysicalDeviceZeroInitializeWorkgroupMemoryFeatures
 	if s.apiVersion >= vkMakeVersion(1, 3, 0) || s.extensions[extZeroInitWorkgroupMemory] {
 		zeroInitWG.SType = vk.StructureTypePhysicalDeviceZeroInitializeWorkgroupMemoryFeatures
@@ -664,6 +678,7 @@ type deviceFeatureChain struct {
 	demote      vk.PhysicalDeviceShaderDemoteToHelperInvocationFeatures
 	depthClip   vk.PhysicalDeviceDepthClipEnableFeaturesEXT
 	depthBias   vk.PhysicalDeviceDepthBiasControlFeaturesEXT
+	sync2       vk.PhysicalDeviceSynchronization2Features
 	// Ray query (deviceFeatureChain.enableRayQuery).
 	accelerationStructure vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
@@ -828,6 +843,11 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 		c.depthBias.DepthBiasControl = vk.Bool32(vk.True)
 		c.depthBias.DepthBiasExact = vk.Bool32(vk.True)
 		link(vk.StructureTypePhysicalDeviceDepthBiasControlFeaturesExt, &c.depthBias.SType, &c.depthBias.PNext, unsafe.Pointer(&c.depthBias))
+	}
+	if s.sync2 != nil && s.sync2.Synchronization2 != 0 {
+		extensions = append(extensions, extSynchronization2+"\x00")
+		c.sync2.Synchronization2 = vk.Bool32(vk.True)
+		link(vk.StructureTypePhysicalDeviceSynchronization2Features, &c.sync2.SType, &c.sync2.PNext, unsafe.Pointer(&c.sync2))
 	}
 	return pNext, extensions
 }
