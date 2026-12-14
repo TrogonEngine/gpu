@@ -86,6 +86,10 @@ type CommandEncoder struct {
 	// dispatches, and they belong right there. End makes the rest.
 	computeBatch bool
 
+	// memBarrier is the global memory barrier computeMemoryBarrier records
+	// with vkCmdPipelineBarrier on a device without synchronization2.
+	memBarrier vk.MemoryBarrier
+
 	// free holds available VkCommandBuffers in Vulkan "initial" state.
 	// BeginEncoding pops from here; batch-allocates allocationGranularity
 	// handles via vkAllocateCommandBuffers when empty.
@@ -1813,7 +1817,9 @@ func (e *CommandEncoder) computeMemoryBarrier(dstStage vk.PipelineStageFlags, ds
 		return
 	}
 	e.flushHeld()
-	memBarrier := vk.MemoryBarrier{
+	// The barrier is the encoder's, not a local: a local whose address
+	// reaches C is allocated on every dispatch.
+	e.memBarrier = vk.MemoryBarrier{
 		SType:         vk.StructureTypeMemoryBarrier,
 		SrcAccessMask: vk.AccessFlags(vk.AccessShaderWriteBit),
 		DstAccessMask: dstAccess,
@@ -1824,7 +1830,7 @@ func (e *CommandEncoder) computeMemoryBarrier(dstStage vk.PipelineStageFlags, ds
 		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
 		dstStage,
 		0,
-		1, &memBarrier,
+		1, &e.memBarrier,
 		0, nil,
 		0, nil,
 	)
