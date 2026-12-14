@@ -88,6 +88,14 @@ func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
 		fn, args = c.cmdExecuteCommands, [8]uintptr{cb, 1, ptr(r.data)}
 	case opWriteTimestamp:
 		fn, args = c.cmdWriteTimestamp, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+	case opDispatch:
+		fn, args = c.cmdDispatch, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+	case opDispatchIndirect:
+		fn, args = c.cmdDispatchIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+	case opMemoryBarrier2:
+		info := at[DependencyInfo](data, r.data)
+		info.PMemoryBarriers = at[MemoryBarrier2](data, r.data+uint32(wordsOf[DependencyInfo]()))
+		fn, args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
 	default:
 		panic("vk: CmdList record with unknown op")
 	}

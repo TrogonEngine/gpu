@@ -223,3 +223,53 @@ func TestDepthClipControl(t *testing.T) {
 		})
 	}
 }
+
+// TestEnableSynchronization2 checks that a device reporting
+// synchronization2 opens with the extension and the feature (compute passes
+// batch their barriers with vkCmdPipelineBarrier2), and one that does not
+// opens without them.
+func TestEnableSynchronization2(t *testing.T) {
+	on := &vk.PhysicalDeviceSynchronization2Features{Synchronization2: vk.Bool32(vk.True)}
+	tests := []struct {
+		name string
+		s    extendedFeatureSupport
+		want bool
+	}{
+		{"supported", extendedFeatureSupport{apiVersion: vkMakeVersion(1, 2, 0), sync2: on}, true},
+		{"struct reported, feature off", extendedFeatureSupport{apiVersion: vkMakeVersion(1, 2, 0), sync2: &vk.PhysicalDeviceSynchronization2Features{}}, false},
+		{"no extension", extendedFeatureSupport{apiVersion: vkMakeVersion(1, 2, 0)}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c deviceFeatureChain
+			pNext, extensions := tt.s.enable(&c, 0, false)
+			if got := c.sync2.Synchronization2 != 0; got != tt.want {
+				t.Errorf("synchronization2 enabled = %v, want %v", got, tt.want)
+			}
+			ext := 0
+			for _, e := range extensions {
+				if e == extSynchronization2+"\x00" {
+					ext++
+				}
+			}
+			links := 0
+			for p := pNext; p != nil; {
+				header := (*struct {
+					SType vk.StructureType
+					PNext *uintptr
+				})(unsafe.Pointer(p))
+				if header.SType == vk.StructureTypePhysicalDeviceSynchronization2Features {
+					links++
+				}
+				p = header.PNext
+			}
+			want := 0
+			if tt.want {
+				want = 1
+			}
+			if ext != want || links != want {
+				t.Errorf("extension listed %d times and struct linked %d times, want %d", ext, links, want)
+			}
+		})
+	}
+}

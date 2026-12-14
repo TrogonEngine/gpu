@@ -25,12 +25,122 @@ fn fs_main() -> @location(0) vec4<f32> {
 
 // BenchmarkVulkanFrame measures the CPU time to record and submit one frame on
 // the Vulkan backend: 10,000 draws in one pass, and 1,000 passes of one draw
-// each. Waiting for the GPU is outside the timer.
+// each; and 10,000 dispatches in one compute pass, and 1,000 compute passes
+// of one dispatch each. Waiting for the GPU is outside the timer.
 //
 //	go test -tags integration -run '^$' -bench VulkanFrame -benchmem -count 6 .
 func BenchmarkVulkanFrame(b *testing.B) {
 	b.Run("Draws10000", func(b *testing.B) { benchmarkVulkanFrame(b, 1, 10000) })
 	b.Run("Passes1000", func(b *testing.B) { benchmarkVulkanFrame(b, 1000, 1) })
+	b.Run("Dispatches10000", func(b *testing.B) { benchmarkVulkanCompute(b, 1, 10000) })
+	b.Run("ComputePasses1000", func(b *testing.B) { benchmarkVulkanCompute(b, 1000, 1) })
+}
+
+const vulkanComputeBenchmarkShader = `
+@group(0) @binding(0) var<storage, read_write> data: array<u32, 64>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) i: u32) {
+    data[i] = data[i] + 1u;
+}
+`
+
+// benchmarkVulkanCompute is benchmarkVulkanFrame for compute: passes compute
+// passes of dispatchesPerPass dispatches each, all with one read-write
+// storage binding.
+func benchmarkVulkanCompute(b *testing.B, passes, dispatchesPerPass int) {
+	device := newVulkanBenchmarkDevice(b)
+	queue := device.Queue()
+
+	module, err := device.CreateShaderModule(&wgpu.ShaderModuleDescriptor{WGSL: vulkanComputeBenchmarkShader})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer module.Release()
+	bgl, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{
+		Entries: []gputypes.BindGroupLayoutEntry{{
+			Binding: 0, Visibility: wgpu.ShaderStageCompute,
+			Buffer: &gputypes.BufferBindingLayout{Type: gputypes.BufferBindingTypeStorage},
+		}},
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer bgl.Release()
+	layout, err := device.CreatePipelineLayout(&wgpu.PipelineLayoutDescriptor{BindGroupLayouts: []*wgpu.BindGroupLayout{bgl}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer layout.Release()
+	pipeline, err := device.CreateComputePipeline(&wgpu.ComputePipelineDescriptor{Layout: layout, Module: module, EntryPoint: "main"})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer pipeline.Release()
+	buffer, err := device.CreateBuffer(&wgpu.BufferDescriptor{Size: 256, Usage: wgpu.BufferUsageStorage})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer buffer.Release()
+	group, err := device.CreateBindGroup(&wgpu.BindGroupDescriptor{
+		Layout:  bgl,
+		Entries: []wgpu.BindGroupEntry{{Binding: 0, Buffer: buffer, Size: 256}},
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer group.Release()
+
+	frame := func() {
+		encoder, err := device.CreateCommandEncoder(&wgpu.CommandEncoderDescriptor{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		for range passes {
+			pass, err := encoder.BeginComputePass(nil)
+			if err != nil {
+				b.Fatal(err)
+			}
+			pass.SetPipeline(pipeline)
+			pass.SetBindGroup(0, group, nil)
+			for range dispatchesPerPass {
+				pass.Dispatch(1, 1, 1)
+			}
+			if err := pass.End(); err != nil {
+				b.Fatal(err)
+			}
+		}
+		commands, err := encoder.Finish()
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := queue.Submit(commands); err != nil {
+			b.Fatal(err)
+		}
+	}
+	runVulkanFrames(b, device, frame)
+}
+
+// runVulkanFrames times frame, with waiting for the GPU outside the timer,
+// after 20 untimed frames.
+func runVulkanFrames(b *testing.B, device *wgpu.Device, frame func()) {
+	wait := func() {
+		if err := device.WaitIdle(); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for range 20 {
+		frame()
+		wait()
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		frame()
+		b.StopTimer()
+		wait()
+		b.StartTimer()
+	}
 }
 
 func benchmarkVulkanFrame(b *testing.B, passes, drawsPerPass int) {
@@ -113,24 +223,7 @@ func benchmarkVulkanFrame(b *testing.B, passes, drawsPerPass int) {
 			b.Fatal(err)
 		}
 	}
-	wait := func() {
-		if err := device.WaitIdle(); err != nil {
-			b.Fatal(err)
-		}
-	}
-
-	for range 20 {
-		frame()
-		wait()
-	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
-		frame()
-		b.StopTimer()
-		wait()
-		b.StartTimer()
-	}
+	runVulkanFrames(b, device, frame)
 }
 
 func newVulkanBenchmarkDevice(b *testing.B) *wgpu.Device {

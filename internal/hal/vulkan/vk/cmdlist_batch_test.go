@@ -122,3 +122,70 @@ func TestCmdListBatchSkipsMissingFunctions(t *testing.T) {
 		t.Error("list still pending after Flush")
 	}
 }
+
+// The compute commands batch as their wrappers call them, and the barrier
+// becomes a vkCmdPipelineBarrier2 whose dependency info points at the
+// recorded memory barrier.
+func TestCmdListBatchComputeCalls(t *testing.T) {
+	var fns [3]byte
+	f := func(i int) unsafe.Pointer { return unsafe.Pointer(&fns[i]) }
+	l := NewCmdList(&Commands{cmdDispatch: f(0), cmdDispatchIndirect: f(1), cmdPipelineBarrier2: f(2)})
+	l.SetHold(true)
+	const cb = CommandBuffer(0xCB)
+	l.Dispatch(cb, 4, 5, 6)
+	l.DispatchIndirect(cb, 0xB8, 12)
+	l.MemoryBarrier2(cb, MemoryBarrier2{SrcStageMask: 1 << 11, SrcAccessMask: 1 << 6, DstStageMask: 1 << 11, DstAccessMask: 3 << 5})
+
+	c := l.chunks[0]
+	if c.n != 3 {
+		t.Fatalf("list holds %d records, want 3", c.n)
+	}
+	dispatch, _ := l.batchCall(&c.recs[0], c.data[:])
+	if dispatch.Fn != f(0) || dispatch.Args != [8]uintptr{0xCB, 4, 5, 6} {
+		t.Errorf("dispatch = %p %v", dispatch.Fn, dispatch.Args)
+	}
+	indirect, _ := l.batchCall(&c.recs[1], c.data[:])
+	if indirect.Fn != f(1) || indirect.Args != [8]uintptr{0xCB, 0xB8, 12} {
+		t.Errorf("dispatch indirect = %p %v", indirect.Fn, indirect.Args)
+	}
+	barrier, _ := l.batchCall(&c.recs[2], c.data[:])
+	if barrier.Fn != f(2) || barrier.Args[0] != 0xCB || barrier.Args[2] != 0 {
+		t.Fatalf("barrier = %p %v", barrier.Fn, barrier.Args)
+	}
+	info := *(**DependencyInfo)(unsafe.Pointer(&barrier.Args[1]))
+	if info.SType != StructureTypeDependencyInfo || info.MemoryBarrierCount != 1 ||
+		info.BufferMemoryBarrierCount != 0 || info.ImageMemoryBarrierCount != 0 {
+		t.Fatalf("dependency info = %+v", *info)
+	}
+	mb := info.PMemoryBarriers
+	if mb.SType != StructureTypeMemoryBarrier2 || mb.SrcStageMask != 1<<11 || mb.SrcAccessMask != 1<<6 ||
+		mb.DstStageMask != 1<<11 || mb.DstAccessMask != 3<<5 {
+		t.Errorf("memory barrier = %+v", *mb)
+	}
+	lo, hi := uintptr(unsafe.Pointer(&c.data[0])), uintptr(unsafe.Pointer(&c.data[len(c.data)-1]))
+	if p := uintptr(unsafe.Pointer(mb)); p < lo || p > hi {
+		t.Errorf("memory barrier at %#x, not in the list's data", p)
+	}
+	l.Discard()
+}
+
+// The synchronization2 structs hold 64-bit masks (VkFlags64): a 32-bit Go
+// field shifts every member after it, and the driver reads garbage stages
+// and accesses. Sizes and offsets are those of the C structs on 64-bit
+// platforms.
+func TestSynchronization2Layout(t *testing.T) {
+	var mb MemoryBarrier2
+	if got := unsafe.Sizeof(mb); got != 48 {
+		t.Errorf("sizeof(VkMemoryBarrier2) = %d, want 48", got)
+	}
+	if got := unsafe.Offsetof(mb.DstAccessMask); got != 40 {
+		t.Errorf("offsetof(VkMemoryBarrier2.dstAccessMask) = %d, want 40", got)
+	}
+	var info DependencyInfo
+	if got := unsafe.Sizeof(info); got != 64 {
+		t.Errorf("sizeof(VkDependencyInfo) = %d, want 64", got)
+	}
+	if got := unsafe.Offsetof(info.PMemoryBarriers); got != 24 {
+		t.Errorf("offsetof(VkDependencyInfo.pMemoryBarriers) = %d, want 24", got)
+	}
+}
