@@ -4,6 +4,7 @@ package encoder
 
 import (
 	"fmt"
+	"sync"
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
@@ -51,7 +52,47 @@ func (e *RenderBundleEncoder) record(cmd bundleCommand) {
 	if e == nil || e.finished.Load() || e.bundleRecording == nil {
 		return
 	}
+	if e.commands == nil && e.pooled == nil {
+		e.takePooledCommands()
+	}
 	e.commands = append(e.commands, cmd)
+}
+
+// bundleCommandPool recycles the recorded command lists of finished render
+// bundle encoders, so recording the next bundle does not grow its list from
+// empty again. It holds *[]bundleCommand boxes with length 0 whose elements
+// are all zero, so a pooled list keeps no resource alive.
+var bundleCommandPool sync.Pool
+
+// maxPooledBundleCommands bounds the capacity of a pooled list (about 450 KB),
+// so one very large bundle does not stay pinned in the pool.
+const maxPooledBundleCommands = 4096
+
+// takePooledCommands starts the recording on a recycled command list, if the
+// pool has one.
+func (e *RenderBundleEncoder) takePooledCommands() {
+	box, ok := bundleCommandPool.Get().(*[]bundleCommand)
+	if !ok {
+		return
+	}
+	e.pooled = box
+	e.commands = *box
+}
+
+// recycleCommands zeroes a recorded command list that Finish no longer needs
+// and returns it to the pool. Nothing may keep a reference to commands or to
+// its elements afterwards: the resolved list of the bundle is a separate
+// slice, and the offsets it holds are copies made by the binder.
+func recycleCommands(box *[]bundleCommand, commands []bundleCommand) {
+	if cap(commands) == 0 || cap(commands) > maxPooledBundleCommands {
+		return
+	}
+	clear(commands)
+	if box == nil {
+		box = new([]bundleCommand)
+	}
+	*box = commands[:0]
+	bundleCommandPool.Put(box)
 }
 
 // SetPipeline sets the render pipeline for the following draws.
@@ -96,8 +137,9 @@ func (e *RenderBundleEncoder) Finish(desc *RenderBundleDescriptor) (*RenderBundl
 	if e == nil || e.device == nil || e.bundleRecording == nil || e.finished.Swap(true) {
 		return nil, fmt.Errorf("wgpu: RenderBundleEncoder.Finish: %w", core.ErrReleased)
 	}
-	commands := e.commands
-	e.commands = nil
+	commands, box := e.commands, e.pooled
+	e.commands, e.pooled = nil, nil
+	defer recycleCommands(box, commands)
 	if e.device.IsReleased() {
 		return nil, fmt.Errorf("wgpu: RenderBundleEncoder.Finish: device: %w", core.ErrReleased)
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"unsafe"
 
 	"github.com/gogpu/gputypes"
 	"github.com/gogpu/wgpu/internal/core"
@@ -412,6 +413,77 @@ func TestRenderBundleKeepsEachDrawsOffsets(t *testing.T) {
 	if !slices.Equal(rig.pass.calls, want) {
 		t.Fatalf("backend calls =\n%q\nwant\n%q", rig.pass.calls, want)
 	}
+}
+
+// TestRenderBundleRecyclesRecordedCommands checks that Finish zeroes the
+// recorded command list it returns to the pool, that the bundle's resolved
+// list is a separate slice, and that a bundle is unchanged when a later
+// encoder records into the recycled list.
+func TestRenderBundleRecyclesRecordedCommands(t *testing.T) {
+	rig := newBundleTestRig(t)
+	layout := rebindLayout(true)
+	group := resource.NewBindGroup(&resource.BindGroupInit{
+		HAL:    &testHALRenderResource{},
+		Device: rig.view,
+		Layout: layout,
+		Ref:    core.NewResourceRef("BindGroup:test", nil),
+		DynamicBindings: []core.DynamicBinding{
+			{Binding: 0, BindingType: gputypes.BufferBindingTypeUniform, BufferSize: 1024, BindingEnd: 256, MaxDynamicOffset: 768},
+		},
+	})
+	pipe := rig.pipeline(rgba8Formats, layout)
+
+	enc := rig.encoder(t, nil)
+	enc.SetPipeline(pipe)
+	enc.SetBindGroup(0, group, []uint32{256})
+	enc.Draw(gputypes.DrawArgs{VertexCount: 3, InstanceCount: 1})
+	recorded := enc.commands[:cap(enc.commands)]
+	bundle, err := enc.Finish(nil)
+	if err != nil {
+		t.Fatalf("Finish() error = %v", err)
+	}
+	for i := range recorded {
+		if cmd := &recorded[i]; cmd.kind != 0 || cmd.pipeline != nil || cmd.group != nil || cmd.offsets != nil || cmd.buffer != nil {
+			t.Fatalf("recorded command %d not cleared after Finish: %+v", i, *cmd)
+		}
+	}
+	if overlaps(bundle.commands[:cap(bundle.commands)], recorded) {
+		t.Fatal("the resolved command list aliases the recorded list")
+	}
+
+	// Record and finish more bundles, which take the recycled list from the
+	// pool, before executing the first one.
+	for range 4 {
+		other := rig.encoder(t, nil)
+		other.SetPipeline(pipe)
+		other.SetBindGroup(0, group, []uint32{512})
+		other.Draw(gputypes.DrawArgs{VertexCount: 9, InstanceCount: 1})
+		other.Draw(gputypes.DrawArgs{VertexCount: 12, InstanceCount: 1})
+		if _, err := other.Finish(nil); err != nil {
+			t.Fatalf("Finish() error = %v", err)
+		}
+	}
+
+	encoder, pass := rig.beginPass(t, true)
+	pass.ExecuteBundles(bundle)
+	_ = pass.End()
+	if _, err := encoder.Finish(); err != nil {
+		t.Fatalf("CommandEncoder.Finish() error = %v", err)
+	}
+	want := []string{"SetPipeline", "SetBindGroup(0, [256])", "Draw(3)"}
+	if !slices.Equal(rig.pass.calls, want) {
+		t.Fatalf("backend calls =\n%q\nwant\n%q", rig.pass.calls, want)
+	}
+}
+
+// overlaps reports whether two command lists share any backing memory.
+func overlaps(a, b []bundleCommand) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	size := unsafe.Sizeof(a[0])
+	aStart, bStart := uintptr(unsafe.Pointer(&a[0])), uintptr(unsafe.Pointer(&b[0]))
+	return aStart < bStart+uintptr(len(b))*size && bStart < aStart+uintptr(len(a))*size
 }
 
 // TestRenderBundleEncoderAfterFinish checks that commands after Finish are

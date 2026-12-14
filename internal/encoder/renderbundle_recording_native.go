@@ -89,6 +89,10 @@ type renderBundleTarget struct {
 type bundleRecording struct {
 	target   renderBundleTarget
 	commands []bundleCommand
+	// pooled is the bundleCommandPool box commands came from, reused when
+	// Finish returns the list to the pool; nil if the list did not come
+	// from the pool.
+	pooled *[]bundleCommand
 }
 
 // NewRenderBundleEncoder validates desc and returns an encoder for it.
