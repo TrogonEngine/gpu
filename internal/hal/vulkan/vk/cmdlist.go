@@ -84,6 +84,7 @@ const (
 	opDispatch
 	opDispatchIndirect
 	opMemoryBarrier2
+	opPipelineBarrier2
 )
 
 // cmdRecord is one recorded call: the command buffer, up to seven scalar
@@ -426,4 +427,52 @@ func (l *CmdList) MemoryBarrier2(cb CommandBuffer, b MemoryBarrier2) {
 	_, data := l.record(opMemoryBarrier2, cb, infoWords+wordsOf[MemoryBarrier2]())
 	*at[DependencyInfo](data, 0) = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1}
 	*at[MemoryBarrier2](data, uint32(infoWords)) = b
+}
+
+// barriersPerRecord bounds the buffer and the image barriers of one recorded
+// vkCmdPipelineBarrier2, so that a record's data words fit in a chunk
+// (cmdChunkWords). PipelineBarrier2 splits longer lists over several
+// records: consecutive barriers with the same stages order the same
+// commands as one barrier holding all of them.
+const barriersPerRecord = 64
+
+// PipelineBarrier2 calls or records vkCmdPipelineBarrier2 with buffer and
+// image memory barriers, each carrying its own stages. Recording copies
+// them. The device must have enabled synchronization2 (HasPipelineBarrier2).
+func (l *CmdList) PipelineBarrier2(cb CommandBuffer, buffers []BufferMemoryBarrier2, images []ImageMemoryBarrier2) {
+	if len(buffers) == 0 && len(images) == 0 {
+		return
+	}
+	if !l.hold {
+		info := DependencyInfo{
+			SType:                    StructureTypeDependencyInfo,
+			BufferMemoryBarrierCount: uint32(len(buffers)),
+			ImageMemoryBarrierCount:  uint32(len(images)),
+		}
+		if len(buffers) > 0 {
+			info.PBufferMemoryBarriers = &buffers[0]
+		}
+		if len(images) > 0 {
+			info.PImageMemoryBarriers = &images[0]
+		}
+		l.cmds.CmdPipelineBarrier2(cb, &info)
+		return
+	}
+	infoWords, bufWords, imgWords := wordsOf[DependencyInfo](), wordsOf[BufferMemoryBarrier2](), wordsOf[ImageMemoryBarrier2]()
+	for len(buffers) > 0 || len(images) > 0 {
+		nb, ni := min(len(buffers), barriersPerRecord), min(len(images), barriersPerRecord)
+		_, data := l.record(opPipelineBarrier2, cb, infoWords+nb*bufWords+ni*imgWords)
+		*at[DependencyInfo](data, 0) = DependencyInfo{
+			SType:                    StructureTypeDependencyInfo,
+			BufferMemoryBarrierCount: uint32(nb),
+			ImageMemoryBarrierCount:  uint32(ni),
+		}
+		if nb > 0 {
+			copy(unsafe.Slice(at[BufferMemoryBarrier2](data, uint32(infoWords)), nb), buffers[:nb])
+		}
+		if ni > 0 {
+			copy(unsafe.Slice(at[ImageMemoryBarrier2](data, uint32(infoWords+nb*bufWords)), ni), images[:ni])
+		}
+		buffers, images = buffers[nb:], images[ni:]
+	}
 }

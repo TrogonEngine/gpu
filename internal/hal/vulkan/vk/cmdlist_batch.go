@@ -96,6 +96,17 @@ func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
 		info := at[DependencyInfo](data, r.data)
 		info.PMemoryBarriers = at[MemoryBarrier2](data, r.data+uint32(wordsOf[DependencyInfo]()))
 		fn, args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
+	case opPipelineBarrier2:
+		info := at[DependencyInfo](data, r.data)
+		next := r.data + uint32(wordsOf[DependencyInfo]())
+		if info.BufferMemoryBarrierCount > 0 {
+			info.PBufferMemoryBarriers = at[BufferMemoryBarrier2](data, next)
+		}
+		next += info.BufferMemoryBarrierCount * uint32(wordsOf[BufferMemoryBarrier2]())
+		if info.ImageMemoryBarrierCount > 0 {
+			info.PImageMemoryBarriers = at[ImageMemoryBarrier2](data, next)
+		}
+		fn, args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
 	default:
 		panic("vk: CmdList record with unknown op")
 	}
