@@ -27,7 +27,7 @@ func (c *Commands) CmdWriteTimestamp(commandBuffer CommandBuffer, pipelineStage 
 		unsafe.Pointer(&queryPool),
 		unsafe.Pointer(&query),
 	}
-	_, _ = ffi.CallFunction(&SigVoidHandleU32HandleU32, c.cmdWriteTimestamp, nil, args[:])
+	_ = ffiCall(&SigVoidHandleU32HandleU32, c.cmdWriteTimestamp, nil, args[:])
 }
 
 // CmdCopyQueryPoolResults wraps vkCmdCopyQueryPoolResults.
@@ -46,7 +46,7 @@ func (c *Commands) CmdCopyQueryPoolResults(commandBuffer CommandBuffer, queryPoo
 		unsafe.Pointer(&stride),
 		unsafe.Pointer(&flags),
 	}
-	_, _ = ffi.CallFunction(&SigVoidCmdCopyQueryPoolResults, c.cmdCopyQueryPoolResults, nil, args[:])
+	_ = ffiCall(&SigVoidCmdCopyQueryPoolResults, c.cmdCopyQueryPoolResults, nil, args[:])
 }
 
 // WaitSemaphores wraps vkWaitSemaphores (VK_KHR_timeline_semaphore / Vulkan 1.2).
@@ -202,5 +202,5 @@ func (c *Commands) cmdDrawIndirectCountCall(fn unsafe.Pointer, commandBuffer Com
 		unsafe.Pointer(&maxDrawCount),
 		unsafe.Pointer(&stride),
 	}
-	_, _ = ffi.CallFunction(&SigVoidCmdDrawIndirectCount, fn, nil, args[:])
+	_ = ffiCall(&SigVoidCmdDrawIndirectCount, fn, nil, args[:])
 }

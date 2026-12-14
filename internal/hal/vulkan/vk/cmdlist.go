@@ -40,8 +40,26 @@ type CmdList struct {
 	// replay, when set, receives each record instead of the driver (tests).
 	replay func(r *cmdRecord, data []uint64)
 
-	// barrier and barrierInfo are the pointees of a MemoryBarrier2 called
-	// at once, kept here so the call does not allocate them.
+	// direct holds what the pointer arguments of a call made at once point
+	// to. A method that passed the address of its own parameter would have
+	// that parameter moved to the heap on every call, holding or not, since
+	// Go memory a C call reads must not move (ffi_call.go); the list is heap
+	// memory already.
+	direct directArgs
+}
+
+// directArgs are the pointees of the calls a CmdList makes at once.
+type directArgs struct {
+	set         DescriptorSet
+	offsets     []uint32
+	buffer      Buffer
+	offset      DeviceSize
+	viewport    Viewport
+	scissor     Rect2D
+	blend       [4]float32
+	secondary   CommandBuffer
+	begin       RenderPassBeginInfo
+	clears      []ClearValue
 	barrier     MemoryBarrier2
 	barrierInfo DependencyInfo
 }
@@ -220,11 +238,14 @@ func (l *CmdList) BindPipeline(cb CommandBuffer, bindPoint PipelineBindPoint, pi
 // BindDescriptorSet calls or records vkCmdBindDescriptorSets for one set.
 func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoint, layout PipelineLayout, index uint32, set DescriptorSet, dynamicOffsets []uint32) {
 	if !l.hold {
+		d := &l.direct
+		d.set = set
 		var pOffsets *uint32
 		if len(dynamicOffsets) > 0 {
-			pOffsets = &dynamicOffsets[0]
+			d.offsets = append(d.offsets[:0], dynamicOffsets...)
+			pOffsets = &d.offsets[0]
 		}
-		l.cmds.CmdBindDescriptorSets(cb, bindPoint, layout, index, 1, &set, uint32(len(dynamicOffsets)), pOffsets)
+		l.cmds.CmdBindDescriptorSets(cb, bindPoint, layout, index, 1, &d.set, uint32(len(dynamicOffsets)), pOffsets)
 		return
 	}
 	r, data := l.record(opBindDescriptorSet, cb, 1+(len(dynamicOffsets)+1)/2)
@@ -238,7 +259,9 @@ func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoin
 // BindVertexBuffer calls or records vkCmdBindVertexBuffers for one binding.
 func (l *CmdList) BindVertexBuffer(cb CommandBuffer, binding uint32, buffer Buffer, offset DeviceSize) {
 	if !l.hold {
-		l.cmds.CmdBindVertexBuffers(cb, binding, 1, &buffer, &offset)
+		d := &l.direct
+		d.buffer, d.offset = buffer, offset
+		l.cmds.CmdBindVertexBuffers(cb, binding, 1, &d.buffer, &d.offset)
 		return
 	}
 	r, data := l.record(opBindVertexBuffer, cb, 2)
@@ -259,7 +282,8 @@ func (l *CmdList) BindIndexBuffer(cb CommandBuffer, buffer Buffer, offset Device
 // SetViewport calls or records vkCmdSetViewport for viewport 0.
 func (l *CmdList) SetViewport(cb CommandBuffer, viewport Viewport) {
 	if !l.hold {
-		l.cmds.CmdSetViewport(cb, 0, 1, &viewport)
+		l.direct.viewport = viewport
+		l.cmds.CmdSetViewport(cb, 0, 1, &l.direct.viewport)
 		return
 	}
 	_, data := l.record(opSetViewport, cb, wordsOf[Viewport]())
@@ -269,7 +293,8 @@ func (l *CmdList) SetViewport(cb CommandBuffer, viewport Viewport) {
 // SetScissor calls or records vkCmdSetScissor for scissor 0.
 func (l *CmdList) SetScissor(cb CommandBuffer, scissor Rect2D) {
 	if !l.hold {
-		l.cmds.CmdSetScissor(cb, 0, 1, &scissor)
+		l.direct.scissor = scissor
+		l.cmds.CmdSetScissor(cb, 0, 1, &l.direct.scissor)
 		return
 	}
 	_, data := l.record(opSetScissor, cb, wordsOf[Rect2D]())
@@ -279,7 +304,16 @@ func (l *CmdList) SetScissor(cb CommandBuffer, scissor Rect2D) {
 // SetBlendConstants calls or records vkCmdSetBlendConstants.
 func (l *CmdList) SetBlendConstants(cb CommandBuffer, constants [4]float32) {
 	if !l.hold {
-		l.cmds.CmdSetBlendConstants(cb, constants)
+		// Commands.CmdSetBlendConstants takes the array by value and
+		// passes its address, which allocates it: call through the list's
+		// copy instead.
+		if l.cmds.cmdSetBlendConstants == nil {
+			return
+		}
+		l.direct.blend = constants
+		p := unsafe.Pointer(&l.direct.blend)
+		args := [2]unsafe.Pointer{unsafe.Pointer(&cb), unsafe.Pointer(&p)}
+		_ = ffiCall(&SigVoidHandlePtr, l.cmds.cmdSetBlendConstants, nil, args[:])
 		return
 	}
 	_, data := l.record(opSetBlendConstants, cb, wordsOf[[4]float32]())
@@ -296,26 +330,44 @@ func (l *CmdList) SetStencilReference(cb CommandBuffer, faceMask StencilFaceFlag
 	r.args = [7]uint64{uint64(uint32(faceMask)), uint64(reference)}
 }
 
-// BeginRenderPass calls or records vkCmdBeginRenderPass. Recording copies
-// info and its clear values; info.PNext must then be nil.
+// BeginRenderPass calls or records vkCmdBeginRenderPass. Either way the list
+// copies info and its clear values, so info.PNext must be nil and nothing
+// info points to needs to outlive the call.
 func (l *CmdList) BeginRenderPass(cb CommandBuffer, info *RenderPassBeginInfo, contents SubpassContents) {
+	if info.PNext != nil {
+		panic("vk: CmdList cannot copy a render pass begin info with a pNext chain")
+	}
+	n := int(info.ClearValueCount)
 	if !l.hold {
-		l.cmds.CmdBeginRenderPass(cb, info, contents)
+		d := &l.direct
+		d.begin = beginInfoScalars(info)
+		if n > 0 {
+			d.clears = append(d.clears[:0], unsafe.Slice(info.PClearValues, n)...)
+			d.begin.PClearValues = &d.clears[0]
+		}
+		l.cmds.CmdBeginRenderPass(cb, &d.begin, contents)
 		return
 	}
-	if info.PNext != nil {
-		panic("vk: CmdList cannot record a render pass begin info with a pNext chain")
-	}
 	infoWords, clearWords := wordsOf[RenderPassBeginInfo](), wordsOf[ClearValue]()
-	n := int(info.ClearValueCount)
 	r, data := l.record(opBeginRenderPass, cb, infoWords+n*clearWords)
-	copied := at[RenderPassBeginInfo](data, 0)
-	*copied = *info
-	copied.PClearValues = nil // pointed at the copies when replayed
+	*at[RenderPassBeginInfo](data, 0) = beginInfoScalars(info) // PClearValues set when replayed
 	if n > 0 {
 		copy(unsafe.Slice(at[ClearValue](data, uint32(infoWords)), n), unsafe.Slice(info.PClearValues, n))
 	}
 	r.args = [7]uint64{uint64(uint32(contents))}
+}
+
+// beginInfoScalars returns info without its pointers. Copied field by field,
+// so that info's pointees do not escape: a copy of the whole struct stored in
+// the list would move the caller's clear values to the heap.
+func beginInfoScalars(info *RenderPassBeginInfo) RenderPassBeginInfo {
+	return RenderPassBeginInfo{
+		SType:           info.SType,
+		RenderPass:      info.RenderPass,
+		Framebuffer:     info.Framebuffer,
+		RenderArea:      info.RenderArea,
+		ClearValueCount: info.ClearValueCount,
+	}
 }
 
 // EndRenderPass calls or records vkCmdEndRenderPass.
@@ -373,7 +425,8 @@ func (l *CmdList) DrawIndexedIndirectCount(cb CommandBuffer, buffer Buffer, offs
 // command buffer.
 func (l *CmdList) ExecuteCommands(cb CommandBuffer, secondary CommandBuffer) {
 	if !l.hold {
-		l.cmds.CmdExecuteCommands(cb, 1, &secondary)
+		l.direct.secondary = secondary
+		l.cmds.CmdExecuteCommands(cb, 1, &l.direct.secondary)
 		return
 	}
 	_, data := l.record(opExecuteCommands, cb, 1)
@@ -417,9 +470,10 @@ func (l *CmdList) DispatchIndirect(cb CommandBuffer, buffer Buffer, offset Devic
 func (l *CmdList) MemoryBarrier2(cb CommandBuffer, b MemoryBarrier2) {
 	b.SType = StructureTypeMemoryBarrier2
 	if !l.hold {
-		l.barrier = b
-		l.barrierInfo = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1, PMemoryBarriers: &l.barrier}
-		l.cmds.CmdPipelineBarrier2(cb, &l.barrierInfo)
+		d := &l.direct
+		d.barrier = b
+		d.barrierInfo = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1, PMemoryBarriers: &d.barrier}
+		l.cmds.CmdPipelineBarrier2(cb, &d.barrierInfo)
 		return
 	}
 	infoWords := wordsOf[DependencyInfo]()

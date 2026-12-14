@@ -161,3 +161,36 @@ func TestCmdListBindPendingPanics(t *testing.T) {
 	}()
 	l.Bind(&Commands{})
 }
+
+// No method allocates, holding or not: what a call's pointer arguments point
+// to is copied into the list, so the caller's values, here all locals of
+// the measured function, stay on its stack.
+func TestCmdListCallsDoNotAllocate(t *testing.T) {
+	l := NewCmdList(&Commands{})
+	calls := func() {
+		var clears [2]ClearValue
+		info := RenderPassBeginInfo{SType: StructureTypeRenderPassBeginInfo, ClearValueCount: 2, PClearValues: &clears[0]}
+		l.BeginRenderPass(1, &info, SubpassContentsInline)
+		l.SetViewport(1, Viewport{Width: 1, Height: 1})
+		l.SetScissor(1, Rect2D{Extent: Extent2D{Width: 1, Height: 1}})
+		l.SetBlendConstants(1, [4]float32{1, 1, 1, 1})
+		l.SetStencilReference(1, StencilFaceFlags(StencilFaceFrontAndBack), 0)
+		l.BindPipeline(1, PipelineBindPointGraphics, 2)
+		l.BindDescriptorSet(1, PipelineBindPointGraphics, 3, 0, 4, []uint32{256})
+		l.BindVertexBuffer(1, 0, 5, 16)
+		l.BindIndexBuffer(1, 5, 0, IndexTypeUint16)
+		l.Draw(1, 3, 1, 0, 0)
+		l.ExecuteCommands(1, 6)
+		l.EndRenderPass(1)
+		l.WriteTimestamp(1, PipelineStageBottomOfPipeBit, 7, 0)
+		l.MemoryBarrier2(1, MemoryBarrier2{})
+		l.Flush()
+	}
+	for _, hold := range []bool{false, true} {
+		l.SetHold(hold)
+		calls() // grows the list's chunks and copies once
+		if n := testing.AllocsPerRun(100, calls); n != 0 {
+			t.Errorf("hold %v: %v allocations per run of calls, want 0", hold, n)
+		}
+	}
+}
