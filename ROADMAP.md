@@ -19,6 +19,65 @@
 
 ---
 
+## Fork roadmap (TrogonEngine/gpu)
+
+What the fork still has to do, checked against the code on `main` and the open gogpu/wgpu issues on 2026-12-13.
+The upstream plan below stays as it came; this list is the one the fork works from. Order: correctness and
+validation errors first, then CPU cost on the hot paths (pass recording, submit, queue writes), then missing
+WebGPU features. Vulkan on Linux comes first, because that is what the fork can run and check today
+(RTX 3070 Ti, Intel UHD 770 and lavapipe, with `VK_LAYER_KHRONOS_validation` 1.4.341 and sync validation).
+
+Each item lists its status, the files it touches, its priority and how to check it. "Suite" means
+`go test ./internal/hal/allbackends/` under the validation layer on all three Vulkan drivers.
+
+Baseline on `main` (3bf390f): the suite fails `TestTextureViewDimensionRules` (both GPUs) and
+`TestBlendConstantAndWriteMask` (lavapipe); the layer reports `VUID-VkImageCreateInfo-flags-08865` and one
+`VUID-VkComputePipelineCreateInfo-layout-07990`; no `SYNC-HAZARD`.
+
+### P0: correctness and validation errors
+
+| ID | Item | Status | Files | Verify |
+|----|------|--------|-------|--------|
+| F1 | Vulkan creates every 2D texture with 6+ layers `CUBE_COMPATIBLE`, also when its layers are not square or it is multisampled (`VUID-VkImageCreateInfo-flags-08865`). This is also why `TestTextureViewDimensionRules` fails: all its subtests pass, but the layer messages fail the parent. | Planned | `internal/hal/vulkan/device.go` | Unit test of the flags; suite: no 08865, `TestTextureViewDimensionRules` passes |
+| F2 | `Device.Release` before its buffers, textures and pipelines calls `vkDestroyDevice` with their Vulkan objects alive (`VUID-vkDestroyDevice-device-05137`, gogpu/wgpu#473). Their later `Release` does nothing, so the objects are never destroyed. | Planned | `internal/hal/vulkan/children.go` (new), `device.go`, `pipeline.go`, `query.go`, `bundle.go` | New suite test that releases the device first: no validation message, on all three drivers |
+| F3 | `TestBlendConstantAndWriteMask` fails on lavapipe. | Cause not yet known | `internal/hal/vulkan` (blend constants or write mask) | The test on lavapipe |
+| F4 | `VUID-VkComputePipelineCreateInfo-layout-07990` | Not a bug: `TestReadbackCorpusVVLNegative` triggers it on purpose to prove the capture works | none | none |
+| F5 | NVIDIA: `RequestAdapter` fails on the 19th instance (gogpu/wgpu#501) | Does not reproduce on fork `main`: 32 create/release cycles on the RTX 3070 Ti, open files stay at 7 | none | Keep the repro from the issue as a check after driver updates |
+
+### P1: CPU cost on the hot paths
+
+| ID | Item | Status | Files | Verify |
+|----|------|--------|-------|--------|
+| P1 | A Vulkan compute pass calls the driver once per command through goffi: each dispatch is a `vkCmdDispatch` and a `vkCmdPipelineBarrier`. Record the pass into the encoder's `vk.CmdList` and make the calls with one `ffi.CallBatch` at `End`, as render passes do since #28. | Planned | `internal/hal/vulkan/command.go`, `vk/cmdlist.go`, `vk/cmdlist_batch.go`, `vulkan_frame_benchmark_test.go` | A dispatch case in `BenchmarkVulkanFrame`, benchstat n≥6; suite unchanged |
+| P2 | Barriers core records between dispatches (a binding changing usage) still go to the driver one call at a time and end the batch. Record `vkCmdPipelineBarrier` into the list too. | Planned, after P1 | `internal/hal/vulkan/command.go`, `vk/cmdlist.go` | Benchmark with bind groups that alternate usages; suite with sync validation |
+| P3 | The global compute-to-compute barrier the Vulkan HAL records after every dispatch looks redundant, but it is not: core's tracker skips same-state transitions, so for a read-write storage binding used by consecutive dispatches it is the only barrier. | Checked, keep | none | none |
+| P4 | `Queue.WriteBuffer` and `WriteTexture` on Vulkan: measure the staging path per call (allocations, goffi calls) | To measure | `internal/queue`, `internal/pendingwrites`, `internal/hal/vulkan/queue.go` | `queue_write_bench_test.go` on Vulkan, benchstat |
+
+Done in the fork already: held render passes replayed with one goffi batch (#28, gogpu/wgpu#483); the per-command
+allocations and device-size walks of gogpu/wgpu#502 (upstream PRs 504 to 508, merged into the fork) and the
+fork's own core and encoder work (#7 to #21); Metal buffer sizes per entry point (#1,
+gogpu/wgpu#484); exact Vulkan depth bias (#27). Open fork PRs cover the GLES error checks (#30), render bundle
+pools (#32), the software backend (#34 to #46) and the Vulkan buddy allocator (#48); this list does not repeat them.
+
+### P2: missing WebGPU features
+
+| ID | Item | Status | Files | Verify |
+|----|------|--------|-------|--------|
+| W1 | Occlusion queries: `beginOcclusionQuery`/`endOcclusionQuery` and `occlusionQuerySet` on the render pass. Query sets of that type can be created but nothing writes them. | Missing | `renderpass_native.go`, `descriptor.go`, `internal/encoder`, `internal/core/command.go`, `internal/hal/api.go`, every HAL (Vulkan first) | Suite readback: samples counted for a visible and a hidden quad |
+| W2 | Debug groups and markers: `pushDebugGroup`, `popDebugGroup`, `insertDebugMarker` on encoders and passes (`VK_EXT_debug_utils` labels on Vulkan) | Missing | root encoder and pass files, `internal/encoder`, `internal/hal`, Vulkan `command.go` | Validation layer accepts the labels; unbalanced groups are a validation error |
+| W3 | `layout: "auto"` and `getBindGroupLayout` for render and compute pipelines | Missing: a pipeline needs an explicit layout | `pipeline.go`, `internal/device`, `internal/core` (layout from shader reflection) | Pipelines built with no layout bind and draw in the suite |
+| W4 | Per-format capability query (`GetTextureFormatFeatures`) | Missing | `adapter_native.go`, `internal/instance`, HAL adapters | Unit tests per backend; compare with `vulkaninfo` |
+| W5 | Ray queries in the public API (gogpu/wgpu#369), Vulkan first. The RTX 3070 Ti advertises `FeatureRayQuery`. | HAL only | `docs/RAY-TRACING.md`, root, `internal/core/ray_tracing.go`, `internal/hal/vulkan/raytracing.go` | Ray-query readback on the RTX 3070 Ti under validation |
+| W6 | Bindless (descriptor indexing), async compute queues, mesh shaders | Not started | `internal/hal/vulkan`, `internal/core` | One readback test per feature on the RTX 3070 Ti |
+| W7 | GLES on Linux cannot open a headless device ("adapter has no GL context"), so the suite skips GLES here | Gap | `internal/hal/gles` (EGL surfaceless or pbuffer context) | Suite runs its GLES cases on Mesa |
+
+### Cannot be checked on this machine
+
+Kept from upstream and not planned until the hardware is available: Metal command encoders kept alive every frame
+(gogpu/wgpu#460) and compressed small mips (P2-MTL-001); DX12 DXIL as the default and galloc descriptor heaps; the
+WARP test package; Android (gogpu/wgpu#500, API 29/36 evidence) and iOS. Software ASTC sampling (P1-SW-029) can be
+checked here but has no user in the fork yet.
+
 ## Current State: v0.35.7
 
 ✅ **Four fixes across Vulkan, DX12 and the core tracker (v0.35.7)** — Vulkan `CopyTextureToTexture` copies array layers other than 0, so a texture array grown by copying its layers into a larger texture no longer loses them (#461); DX12 answers a lost device at `Queue.Submit` and `Queue.Present` as `ErrDeviceLost`, matching `errors.Is` and latching the lost state (#462); the software backend's destroy calls release the buffer, view and sampler from its device registry — about 4 KB per destroyed buffer stayed reachable since v0.21.3 (#464); finished and submitted command encoders release their usage trackers, the shape of Rust wgpu's consumed command buffer (#460); naga v0.22.8
