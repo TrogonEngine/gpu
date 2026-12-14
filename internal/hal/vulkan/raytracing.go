@@ -546,6 +546,7 @@ func (d *Device) TlasInstanceToBytes(instance hal.TlasInstance) []byte {
 // Batched to match vkCmdBuildAccelerationStructuresKHR.
 // Reference: Rust wgpu-hal command.rs:545-764.
 func (e *CommandEncoder) BuildAccelerationStructures(descriptors []hal.BuildAccelerationStructureDescriptor) {
+	e.flushHeld()
 	if e.device == nil || !e.device.rayQuery {
 		return // defense in depth: no cmd*BuildAccelerationStructuresKHR on a non-RT device
 	}
@@ -771,6 +772,7 @@ func (e *CommandEncoder) buildGeometryInfosForBuild(
 // because AS barriers are global memory barriers.
 // Reference: Rust wgpu-hal command.rs:766-794.
 func (e *CommandEncoder) PlaceAccelerationStructureBarrier(barrier hal.AccelerationStructureBarrier) {
+	e.flushHeld()
 	if e.active == 0 {
 		return
 	}
@@ -804,6 +806,7 @@ func (e *CommandEncoder) PlaceAccelerationStructureBarrier(barrier hal.Accelerat
 // CopyAccelerationStructure copies or compacts an acceleration structure.
 // Reference: Rust wgpu-hal uses vkCmdCopyAccelerationStructureKHR.
 func (e *CommandEncoder) CopyAccelerationStructure(src, dst hal.AccelerationStructure, copyMode gputypes.AccelerationStructureCopyMode) {
+	e.flushHeld()
 	if e.device == nil || !e.device.rayQuery {
 		return // defense in depth: no cmd*CopyAccelerationStructureKHR on a non-RT device
 	}
@@ -835,6 +838,7 @@ func (e *CommandEncoder) CopyAccelerationStructure(src, dst hal.AccelerationStru
 // property, then copies the result to the destination buffer.
 // Reference: Rust wgpu-hal command.rs:473-512.
 func (e *CommandEncoder) ReadAccelerationStructureCompactSize(as hal.AccelerationStructure, buffer hal.Buffer, offset uint64) {
+	e.flushHeld()
 	if e.device == nil || !e.device.rayQuery {
 		return // defense in depth: no cmd*WriteAccelerationStructuresPropertiesKHR on a non-RT device
 	}

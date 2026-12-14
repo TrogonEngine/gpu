@@ -355,13 +355,24 @@ func (p *CoreRenderPassEncoder) MergeRenderBundle(bundle *RenderBundleScope) err
 // Reference: wgpu-core command/render.rs (transit = encoder.open_pass("Pre
 // Pass"), insert_barriers_from_scope, encoder.close_and_swap)
 func (e *CoreCommandEncoder) transitionRenderPassScopeLocked(pass *CoreRenderPassEncoder) error {
-	if pass.scope == nil {
-		return nil
-	}
 	guard := e.device.snatchLock.Read()
 	defer guard.Release()
 
-	bufferBarriers, textureBarriers := e.scopeBarriersLocked(pass.scope, guard)
+	var bufferBarriers []hal.BufferBarrier
+	var textureBarriers []hal.TextureBarrier
+	if pass.scope != nil {
+		bufferBarriers, textureBarriers = e.scopeBarriersLocked(pass.scope, guard)
+	}
+	// A held pass is still in the HAL encoder: its barriers go ahead of it in
+	// the same recording, and no transit command buffer is needed.
+	if pass.held {
+		halEncoder := e.raw.Get(guard)
+		if halEncoder == nil {
+			return ErrResourceDestroyed
+		}
+		(*halEncoder).(hal.RenderPassHolder).ReleaseRenderPass(bufferBarriers, textureBarriers)
+		return nil
+	}
 	if len(bufferBarriers) == 0 && len(textureBarriers) == 0 {
 		return nil
 	}
