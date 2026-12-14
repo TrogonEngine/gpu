@@ -39,6 +39,11 @@ type CmdList struct {
 
 	// replay, when set, receives each record instead of the driver (tests).
 	replay func(r *cmdRecord, data []uint64)
+
+	// barrier and barrierInfo are the pointees of a MemoryBarrier2 called
+	// at once, kept here so the call does not allocate them.
+	barrier     MemoryBarrier2
+	barrierInfo DependencyInfo
 }
 
 // cmdChunk is one fixed block of records and the argument words they copy.
@@ -97,6 +102,16 @@ func NewCmdList(cmds *Commands) *CmdList {
 
 // Pending reports whether the list holds calls not yet made.
 func (l *CmdList) Pending() bool { return l.chunks[0].n > 0 }
+
+// Chunks is the number of chunks holding recorded calls. A caller that may
+// flush in the middle of what it records (a compute pass) flushes when this
+// grows, so a long pass keeps a few chunks instead of one per 512 calls.
+func (l *CmdList) Chunks() int {
+	if !l.Pending() {
+		return 0
+	}
+	return l.cur + 1
+}
 
 // Holding reports whether the list records calls instead of making them.
 func (l *CmdList) Holding() bool { return l.hold }
@@ -402,8 +417,9 @@ func (l *CmdList) DispatchIndirect(cb CommandBuffer, buffer Buffer, offset Devic
 func (l *CmdList) MemoryBarrier2(cb CommandBuffer, b MemoryBarrier2) {
 	b.SType = StructureTypeMemoryBarrier2
 	if !l.hold {
-		info := DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1, PMemoryBarriers: &b}
-		l.cmds.CmdPipelineBarrier2(cb, &info)
+		l.barrier = b
+		l.barrierInfo = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1, PMemoryBarriers: &l.barrier}
+		l.cmds.CmdPipelineBarrier2(cb, &l.barrierInfo)
 		return
 	}
 	infoWords := wordsOf[DependencyInfo]()

@@ -189,3 +189,23 @@ func TestSynchronization2Layout(t *testing.T) {
 		t.Errorf("offsetof(VkDependencyInfo.pMemoryBarriers) = %d, want 24", got)
 	}
 }
+
+// Chunks counts the chunks in use, so a compute pass can flush before it
+// holds too many.
+func TestCmdListChunks(t *testing.T) {
+	l := NewCmdList(&Commands{})
+	if n := l.Chunks(); n != 0 {
+		t.Fatalf("empty list uses %d chunks", n)
+	}
+	l.SetHold(true)
+	for range cmdChunkRecords + 1 {
+		l.Dispatch(1, 1, 1, 1)
+	}
+	if n := l.Chunks(); n != 2 {
+		t.Errorf("%d calls use %d chunks, want 2", cmdChunkRecords+1, n)
+	}
+	l.Flush() // no function loaded: nothing is called
+	if n := l.Chunks(); n != 0 {
+		t.Errorf("flushed list uses %d chunks", n)
+	}
+}

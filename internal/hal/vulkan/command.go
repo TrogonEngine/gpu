@@ -1779,11 +1779,22 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 // Core does not replace it: its tracker records no barrier between two
 // dispatches that use a binding read-write, the state being the same.
 func (e *ComputePassEncoder) insertComputeBarrier() {
-	e.encoder.computeMemoryBarrier(
+	enc := e.encoder
+	enc.computeMemoryBarrier(
 		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
 		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessShaderWriteBit),
 	)
+	// A batched pass may make its calls at any point; doing so every few
+	// chunks keeps a pass of thousands of dispatches from holding megabytes
+	// of recorded calls.
+	if enc.computeBatch && enc.held.Chunks() >= computeBatchChunks {
+		enc.flushHeld()
+	}
 }
+
+// computeBatchChunks is how many command list chunks (512 calls each) a
+// batched compute pass fills before it makes them.
+const computeBatchChunks = 4
 
 // computeMemoryBarrier records a global memory barrier from compute shader
 // writes to dstStage/dstAccess: through the command list with
