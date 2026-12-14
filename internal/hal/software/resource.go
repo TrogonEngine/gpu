@@ -487,8 +487,10 @@ type ComputePipeline struct {
 // When SPIR-V bytecode is available (directly or compiled from WGSL via naga),
 // the parsed Module is cached for use by the SPIR-V interpreter in draw calls.
 //
-// A WGSL module with overrides has no SPIR-V of its own: every pipeline
-// stage specializes irModule and parses its own SPIR-V (stageModule).
+// A WGSL module with overrides has no SPIR-V of its own: a pipeline stage
+// specializes irModule and parses its own SPIR-V (stageModule), which the
+// module keeps for later pipelines of the same stage, entry point and
+// constants.
 type ShaderModule struct {
 	Resource
 	desc     *hal.ShaderModuleDescriptor
@@ -500,6 +502,12 @@ type ShaderModule struct {
 	// and every pipeline built from the module returns it, as Rust wgpu
 	// reports a backend translation failure at pipeline creation.
 	err error
+
+	// stages holds the stages specialized from irModule (stageModule),
+	// shared by every pipeline of the same key; parsed modules are only
+	// read once built. Pipelines may be created from several goroutines.
+	stagesMu sync.Mutex
+	stages   map[stageKey]*shader.Module
 }
 
 // ParsedModule returns the module's parsed SPIR-V, or the error that left
