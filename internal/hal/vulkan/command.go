@@ -81,17 +81,11 @@ type CommandEncoder struct {
 
 	// computeBatch is true while a compute pass records into held (the
 	// device has synchronization2, Device.barrier2). Unlike a held render
-	// pass, a method that records directly may flush the list in the middle
-	// of the pass: core records the barriers a dispatch needs between
-	// dispatches, and they belong right there. End makes the rest.
+	// pass, the list may be made in the middle of the pass (every few
+	// chunks). The barriers core records between dispatches go into it
+	// (transitionBuffers, transitionTextures), where they belong. End makes
+	// the rest.
 	computeBatch bool
-
-	// The barriers transitionBuffers and transitionTextures record, kept
-	// between calls so that recording them does not allocate.
-	bufferBarriers  []vk.BufferMemoryBarrier
-	imageBarriers   []vk.ImageMemoryBarrier
-	bufferBarriers2 []vk.BufferMemoryBarrier2
-	imageBarriers2  []vk.ImageMemoryBarrier2
 
 	// free holds available VkCommandBuffers in Vulkan "initial" state.
 	// BeginEncoding pops from here; batch-allocates allocationGranularity
@@ -102,6 +96,13 @@ type CommandEncoder struct {
 	// DiscardEncoding. They could be in any Vulkan state except "pending".
 	// ResetAll moves them back to free after vkResetCommandPool.
 	discarded []vk.CommandBuffer
+
+	// The barriers transitionBuffers and transitionTextures record, kept
+	// between calls so that recording them does not allocate.
+	bufferBarriers  []vk.BufferMemoryBarrier
+	imageBarriers   []vk.ImageMemoryBarrier
+	bufferBarriers2 []vk.BufferMemoryBarrier2
+	imageBarriers2  []vk.ImageMemoryBarrier2
 
 	label       string
 	poolManaged bool // true when managed by wgpu-level encoder pool
