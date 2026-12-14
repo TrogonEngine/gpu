@@ -239,6 +239,10 @@ func (c *Commands) LoadDevice(device Device) error {
 	c.cmdDrawIndexedIndirectCount = GetDeviceProcAddr(device, "vkCmdDrawIndexedIndirectCount")
 	c.cmdDispatch = GetDeviceProcAddr(device, "vkCmdDispatch")
 	c.cmdDispatchIndirect = GetDeviceProcAddr(device, "vkCmdDispatchIndirect")
+	// VK_KHR_synchronization2: nil unless the device enabled the extension
+	// (HasPipelineBarrier2). The instance targets Vulkan 1.2, so the core 1.3
+	// name is not used.
+	c.cmdPipelineBarrier2 = GetDeviceProcAddr(device, "vkCmdPipelineBarrier2KHR")
 	c.cmdCopyBuffer = GetDeviceProcAddr(device, "vkCmdCopyBuffer")
 	c.cmdCopyImage = GetDeviceProcAddr(device, "vkCmdCopyImage")
 	c.cmdBlitImage = GetDeviceProcAddr(device, "vkCmdBlitImage")
