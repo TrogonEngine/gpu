@@ -209,3 +209,92 @@ func TestCmdListChunks(t *testing.T) {
 		t.Errorf("flushed list uses %d chunks", n)
 	}
 }
+
+// Buffer and image barriers become vkCmdPipelineBarrier2 calls whose
+// dependency info points at the recorded copies. A list longer than
+// barriersPerRecord is split over several calls that keep the barriers in
+// order.
+func TestCmdListBatchPipelineBarrier2(t *testing.T) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdPipelineBarrier2: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	const cb = CommandBuffer(0xCB)
+	const nb, ni = barriersPerRecord + 3, 2
+	buffers := make([]BufferMemoryBarrier2, nb)
+	for i := range buffers {
+		buffers[i] = BufferMemoryBarrier2{SType: StructureTypeBufferMemoryBarrier2, DstAccessMask: 1 << 5, Buffer: Buffer(i + 1), Size: 256}
+	}
+	images := make([]ImageMemoryBarrier2, ni)
+	for i := range images {
+		images[i] = ImageMemoryBarrier2{SType: StructureTypeImageMemoryBarrier2, NewLayout: ImageLayoutGeneral, Image: Image(i + 100)}
+	}
+	l.PipelineBarrier2(cb, buffers, images)
+
+	c := l.chunks[0]
+	if c.n != 2 {
+		t.Fatalf("list holds %d records, want 2", c.n)
+	}
+	var gotBuffers []BufferMemoryBarrier2
+	var gotImages []ImageMemoryBarrier2
+	lo, hi := uintptr(unsafe.Pointer(&c.data[0])), uintptr(unsafe.Pointer(&c.data[len(c.data)-1]))
+	inData := func(p unsafe.Pointer) bool { return uintptr(p) >= lo && uintptr(p) <= hi }
+	for i := range c.n {
+		call, ok := l.batchCall(&c.recs[i], c.data[:])
+		if !ok || call.Fn != unsafe.Pointer(&fn) || call.Args[0] != 0xCB || call.Args[2] != 0 {
+			t.Fatalf("call %d = %p %v", i, call.Fn, call.Args)
+		}
+		info := *(**DependencyInfo)(unsafe.Pointer(&call.Args[1]))
+		if info.SType != StructureTypeDependencyInfo || info.MemoryBarrierCount != 0 {
+			t.Fatalf("call %d: dependency info = %+v", i, *info)
+		}
+		if n := info.BufferMemoryBarrierCount; n > 0 {
+			if !inData(unsafe.Pointer(info.PBufferMemoryBarriers)) {
+				t.Errorf("call %d: buffer barriers not in the list's data", i)
+			}
+			gotBuffers = append(gotBuffers, unsafe.Slice(info.PBufferMemoryBarriers, n)...)
+		}
+		if n := info.ImageMemoryBarrierCount; n > 0 {
+			if !inData(unsafe.Pointer(info.PImageMemoryBarriers)) {
+				t.Errorf("call %d: image barriers not in the list's data", i)
+			}
+			gotImages = append(gotImages, unsafe.Slice(info.PImageMemoryBarriers, n)...)
+		}
+	}
+	if len(gotBuffers) != nb || len(gotImages) != ni {
+		t.Fatalf("calls carry %d buffer and %d image barriers, want %d and %d", len(gotBuffers), len(gotImages), nb, ni)
+	}
+	for i, b := range gotBuffers {
+		if b != buffers[i] {
+			t.Errorf("buffer barrier %d = %+v, want %+v", i, b, buffers[i])
+		}
+	}
+	for i, b := range gotImages {
+		if b != images[i] {
+			t.Errorf("image barrier %d = %+v, want %+v", i, b, images[i])
+		}
+	}
+	l.Discard()
+}
+
+// The barrier structs of synchronization2 have the sizes and offsets of the
+// C structs on 64-bit platforms.
+func TestSynchronization2BarrierLayout(t *testing.T) {
+	var b BufferMemoryBarrier2
+	if got := unsafe.Sizeof(b); got != 80 {
+		t.Errorf("sizeof(VkBufferMemoryBarrier2) = %d, want 80", got)
+	}
+	if got := unsafe.Offsetof(b.Buffer); got != 56 {
+		t.Errorf("offsetof(VkBufferMemoryBarrier2.buffer) = %d, want 56", got)
+	}
+	var img ImageMemoryBarrier2
+	if got := unsafe.Sizeof(img); got != 96 {
+		t.Errorf("sizeof(VkImageMemoryBarrier2) = %d, want 96", got)
+	}
+	if got := unsafe.Offsetof(img.Image); got != 64 {
+		t.Errorf("offsetof(VkImageMemoryBarrier2.image) = %d, want 64", got)
+	}
+	var info DependencyInfo
+	if got := unsafe.Offsetof(info.PImageMemoryBarriers); got != 56 {
+		t.Errorf("offsetof(VkDependencyInfo.pImageMemoryBarriers) = %d, want 56", got)
+	}
+}

@@ -81,9 +81,10 @@ type CommandEncoder struct {
 
 	// computeBatch is true while a compute pass records into held (the
 	// device has synchronization2, Device.barrier2). Unlike a held render
-	// pass, a method that records directly may flush the list in the middle
-	// of the pass: core records the barriers a dispatch needs between
-	// dispatches, and they belong right there. End makes the rest.
+	// pass, the list may be made in the middle of the pass (every few
+	// chunks). The barriers core records between dispatches go into it
+	// (transitionBuffers, transitionTextures), where they belong. End makes
+	// the rest.
 	computeBatch bool
 
 	// memBarrier is the global memory barrier computeMemoryBarrier records
@@ -99,6 +100,13 @@ type CommandEncoder struct {
 	// DiscardEncoding. They could be in any Vulkan state except "pending".
 	// ResetAll moves them back to free after vkResetCommandPool.
 	discarded []vk.CommandBuffer
+
+	// The barriers transitionBuffers and transitionTextures record, kept
+	// between calls so that recording them does not allocate.
+	bufferBarriers  []vk.BufferMemoryBarrier
+	imageBarriers   []vk.ImageMemoryBarrier
+	bufferBarriers2 []vk.BufferMemoryBarrier2
+	imageBarriers2  []vk.ImageMemoryBarrier2
 
 	label       string
 	poolManaged bool // true when managed by wgpu-level encoder pool
@@ -553,20 +561,26 @@ func (e *CommandEncoder) ReleaseRenderPass(buffers []hal.BufferBarrier, textures
 	e.flushHeld()
 }
 
-// TransitionBuffers transitions buffer states for synchronization.
+// TransitionBuffers transitions buffer states for synchronization. In a
+// batched compute pass the barriers go into the command list after the
+// dispatches it holds (transitionBuffers).
 func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
-	e.flushHeld()
+	if !e.computeBatch {
+		e.flushHeld()
+	}
 	e.transitionBuffers(barriers)
 }
 
 // transitionBuffers records buffer barriers directly, ahead of anything the
-// command list still holds.
+// command list still holds, or, in a batched compute pass (computeBatch),
+// into the list as a vkCmdPipelineBarrier2, so that the barriers core
+// records between dispatches do not end the batch.
 func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 	if e.active == 0 || len(barriers) == 0 {
 		return
 	}
 
-	bufferBarriers := make([]vk.BufferMemoryBarrier, 0, len(barriers))
+	bufferBarriers := e.bufferBarriers[:0]
 	for _, b := range barriers {
 		buf, ok := b.Buffer.(*Buffer)
 		if !ok || buf.handle == 0 {
@@ -592,7 +606,28 @@ func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 		_ = dstStage
 	}
 
+	e.bufferBarriers = bufferBarriers
 	if len(bufferBarriers) == 0 {
+		return
+	}
+	if e.computeBatch {
+		b2 := e.bufferBarriers2[:0]
+		for _, b := range bufferBarriers {
+			b2 = append(b2, vk.BufferMemoryBarrier2{
+				SType:               vk.StructureTypeBufferMemoryBarrier2,
+				SrcStageMask:        vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
+				SrcAccessMask:       vk.AccessFlags2(b.SrcAccessMask),
+				DstStageMask:        vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
+				DstAccessMask:       vk.AccessFlags2(b.DstAccessMask),
+				SrcQueueFamilyIndex: b.SrcQueueFamilyIndex,
+				DstQueueFamilyIndex: b.DstQueueFamilyIndex,
+				Buffer:              b.Buffer,
+				Offset:              b.Offset,
+				Size:                b.Size,
+			})
+		}
+		e.bufferBarriers2 = b2
+		e.held.PipelineBarrier2(e.active, b2, nil)
 		return
 	}
 
@@ -608,20 +643,25 @@ func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 	)
 }
 
-// TransitionTextures transitions texture states for synchronization.
+// TransitionTextures transitions texture states for synchronization. In a
+// batched compute pass the barriers go into the command list after the
+// dispatches it holds (transitionTextures).
 func (e *CommandEncoder) TransitionTextures(barriers []hal.TextureBarrier) {
-	e.flushHeld()
+	if !e.computeBatch {
+		e.flushHeld()
+	}
 	e.transitionTextures(barriers)
 }
 
 // transitionTextures records texture barriers directly, ahead of anything the
-// command list still holds.
+// command list still holds, or into the list in a batched compute pass, as
+// transitionBuffers does.
 func (e *CommandEncoder) transitionTextures(barriers []hal.TextureBarrier) {
 	if e.active == 0 || len(barriers) == 0 {
 		return
 	}
 
-	imageBarriers := make([]vk.ImageMemoryBarrier, 0, len(barriers))
+	imageBarriers := e.imageBarriers[:0]
 	for _, b := range barriers {
 		tex, ok := b.Texture.(*Texture)
 		if !ok || tex.handle == 0 {
@@ -664,7 +704,29 @@ func (e *CommandEncoder) transitionTextures(barriers []hal.TextureBarrier) {
 		_ = dstStage
 	}
 
+	e.imageBarriers = imageBarriers
 	if len(imageBarriers) == 0 {
+		return
+	}
+	if e.computeBatch {
+		b2 := e.imageBarriers2[:0]
+		for _, b := range imageBarriers {
+			b2 = append(b2, vk.ImageMemoryBarrier2{
+				SType:               vk.StructureTypeImageMemoryBarrier2,
+				SrcStageMask:        vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
+				SrcAccessMask:       vk.AccessFlags2(b.SrcAccessMask),
+				DstStageMask:        vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
+				DstAccessMask:       vk.AccessFlags2(b.DstAccessMask),
+				OldLayout:           b.OldLayout,
+				NewLayout:           b.NewLayout,
+				SrcQueueFamilyIndex: b.SrcQueueFamilyIndex,
+				DstQueueFamilyIndex: b.DstQueueFamilyIndex,
+				Image:               b.Image,
+				SubresourceRange:    b.SubresourceRange,
+			})
+		}
+		e.imageBarriers2 = b2
+		e.held.PipelineBarrier2(e.active, nil, b2)
 		return
 	}
 
