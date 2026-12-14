@@ -425,6 +425,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	} else {
 		d.setObjectName(vk.ObjectTypePipeline, uint64(pipeline), "RenderPipeline")
 	}
+	d.track(rp)
 	return rp, nil
 }
 
@@ -433,6 +434,10 @@ func (d *Device) DestroyRenderPipeline(pipeline hal.RenderPipeline) {
 	vkPipeline, ok := pipeline.(*RenderPipeline)
 	if !ok || vkPipeline == nil {
 		return
+	}
+	d.untrack(vkPipeline)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkPipeline.handle != 0 {
@@ -533,6 +538,7 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 	} else {
 		d.setObjectName(vk.ObjectTypePipeline, uint64(pipeline), "ComputePipeline")
 	}
+	d.track(cp)
 	return cp, nil
 }
 
@@ -541,6 +547,10 @@ func (d *Device) DestroyComputePipeline(pipeline hal.ComputePipeline) {
 	vkPipeline, ok := pipeline.(*ComputePipeline)
 	if !ok || vkPipeline == nil {
 		return
+	}
+	d.untrack(vkPipeline)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkPipeline.handle != 0 {

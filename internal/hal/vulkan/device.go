@@ -164,6 +164,10 @@ type Device struct {
 	// is only called during resource creation which is single-threaded per device.
 	debugNameBuf []byte
 
+	// children are the objects this device created that are still alive;
+	// Destroy destroys those the application left (children.go).
+	children deviceChildren
+
 	// configuredSurfaces contains surfaces whose live swapchains belong to this
 	// device. Device teardown retires them before destroying VkDevice.
 	surfaceMu          sync.Mutex
@@ -462,6 +466,7 @@ func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
 	} else {
 		d.setObjectName(vk.ObjectTypeBuffer, uint64(buffer), "Buffer")
 	}
+	d.track(b)
 	return b, nil
 }
 
@@ -598,6 +603,10 @@ func (d *Device) DestroyBuffer(buffer hal.Buffer) {
 	vkBuffer, ok := buffer.(*Buffer)
 	if !ok || vkBuffer == nil {
 		return
+	}
+	d.untrack(vkBuffer)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkBuffer.handle != 0 {
@@ -764,6 +773,7 @@ func (d *Device) CreateTexture(desc *hal.TextureDescriptor) (hal.Texture, error)
 	} else {
 		d.setObjectName(vk.ObjectTypeImage, uint64(image), "Texture")
 	}
+	d.track(t)
 	return t, nil
 }
 
@@ -772,6 +782,10 @@ func (d *Device) DestroyTexture(texture hal.Texture) {
 	vkTexture, ok := texture.(*Texture)
 	if !ok || vkTexture == nil {
 		return
+	}
+	d.untrack(vkTexture)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkTexture.handle != 0 && !vkTexture.isExternal {
@@ -941,6 +955,7 @@ func (d *Device) CreateTextureView(texture hal.Texture, desc *hal.TextureViewDes
 	} else {
 		d.setObjectName(vk.ObjectTypeImageView, uint64(imageView), "TextureView")
 	}
+	d.track(tv)
 	return tv, nil
 }
 
@@ -966,6 +981,10 @@ func (d *Device) DestroyTextureView(view hal.TextureView) {
 	vkView, ok := view.(*TextureView)
 	if !ok || vkView == nil {
 		return
+	}
+	d.untrack(vkView)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	// Don't destroy swapchain views - they're owned by the swapchain
@@ -1045,6 +1064,7 @@ func (d *Device) CreateSampler(desc *hal.SamplerDescriptor) (hal.Sampler, error)
 	} else {
 		d.setObjectName(vk.ObjectTypeSampler, uint64(sampler), "Sampler")
 	}
+	d.track(s)
 	return s, nil
 }
 
@@ -1053,6 +1073,10 @@ func (d *Device) DestroySampler(sampler hal.Sampler) {
 	vkSampler, ok := sampler.(*Sampler)
 	if !ok || vkSampler == nil {
 		return
+	}
+	d.untrack(vkSampler)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkSampler.handle != 0 {
@@ -1147,6 +1171,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 	} else {
 		d.setObjectName(vk.ObjectTypeDescriptorSetLayout, uint64(layout), "BindGroupLayout")
 	}
+	d.track(bgl)
 	return bgl, nil
 }
 
@@ -1155,6 +1180,10 @@ func (d *Device) DestroyBindGroupLayout(layout hal.BindGroupLayout) {
 	vkLayout, ok := layout.(*BindGroupLayout)
 	if !ok || vkLayout == nil {
 		return
+	}
+	d.untrack(vkLayout)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkLayout.handle != 0 {
@@ -1403,6 +1432,7 @@ func (d *Device) CreatePipelineLayout(desc *hal.PipelineLayoutDescriptor) (hal.P
 	} else {
 		d.setObjectName(vk.ObjectTypePipelineLayout, uint64(layout), "PipelineLayout")
 	}
+	d.track(pl)
 	return pl, nil
 }
 
@@ -1411,6 +1441,10 @@ func (d *Device) DestroyPipelineLayout(layout hal.PipelineLayout) {
 	vkLayout, ok := layout.(*PipelineLayout)
 	if !ok || vkLayout == nil {
 		return
+	}
+	d.untrack(vkLayout)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkLayout.handle != 0 {
@@ -1476,6 +1510,7 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 		"spirvWords", len(words),
 	)
 	sm.handle = module
+	d.track(sm)
 	return sm, nil
 }
 
@@ -1606,6 +1641,10 @@ func (d *Device) DestroyShaderModule(module hal.ShaderModule) {
 	vkModule, ok := module.(*ShaderModule)
 	if !ok || vkModule == nil {
 		return
+	}
+	d.untrack(vkModule)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkModule.handle != 0 {
@@ -1769,6 +1808,7 @@ func (d *Device) CreateFence() (hal.Fence, error) {
 		device: d,
 	}
 	d.setObjectName(vk.ObjectTypeFence, uint64(fence), "Fence")
+	d.track(f)
 	return f, nil
 }
 
@@ -1777,6 +1817,10 @@ func (d *Device) DestroyFence(fence hal.Fence) {
 	vkFence, ok := fence.(*Fence)
 	if !ok || vkFence == nil {
 		return
+	}
+	d.untrack(vkFence)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkFence.handle != 0 {
@@ -1862,6 +1906,13 @@ func (d *Device) Destroy() {
 	drained := vkDeviceWaitIdle(d) == vk.Success
 	for _, surface := range surfaces {
 		surface.releaseConfiguredDevice(d, drained)
+	}
+
+	// Objects the application still holds die with the device: Vulkan
+	// requires them gone before vkDestroyDevice (gogpu/wgpu#473). The GPU is
+	// idle, or lost, in which case destroying them is what remains to do.
+	if n := d.destroyChildren(); n > 0 {
+		hal.Logger().Debug("vulkan: destroyed objects left alive with their device", "count", n)
 	}
 
 	// Destroy unified fence (timeline semaphore or fencePool).

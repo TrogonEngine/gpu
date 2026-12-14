@@ -139,11 +139,13 @@ func (e *RenderBundleEncoder) Finish() hal.RenderBundle {
 	// End the secondary command buffer
 	e.device.cmds.EndCommandBuffer(e.commandBuffer)
 
-	return &RenderBundle{
+	bundle := &RenderBundle{
 		device:        e.device,
 		pool:          e.pool,
 		commandBuffer: e.commandBuffer,
 	}
+	e.device.track(bundle)
+	return bundle
 }
 
 // CreateRenderBundleEncoder creates a render bundle encoder.
@@ -216,6 +218,10 @@ func (d *Device) DestroyRenderBundle(bundle hal.RenderBundle) {
 	vkBundle, ok := bundle.(*RenderBundle)
 	if !ok || vkBundle == nil {
 		return
+	}
+	d.untrack(vkBundle)
+	if d.handle == 0 {
+		return // destroyed with the device (destroyChildren)
 	}
 
 	if vkBundle.commandBuffer != 0 && vkBundle.pool != 0 {
