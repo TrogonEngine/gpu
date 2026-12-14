@@ -62,6 +62,18 @@ func forEachOverrideBackend(t *testing.T, required gputypes.DownlevelFlags, fn f
 func forEachOverrideBackendFeatures(t *testing.T, required gputypes.DownlevelFlags, optional gputypes.Features,
 	fn func(t *testing.T, device *wgpu.Device)) {
 	t.Helper()
+	forEachOverrideBackendAdapter(t, required, func(t *testing.T, device *wgpu.Device, _ string) { fn(t, device) }, optional)
+}
+
+// forEachOverrideBackendAdapter is forEachOverrideBackendFeatures that also
+// gives fn the adapter's name, for a case one driver gets wrong.
+func forEachOverrideBackendAdapter(t *testing.T, required gputypes.DownlevelFlags,
+	fn func(t *testing.T, device *wgpu.Device, adapter string), optional ...gputypes.Features) {
+	t.Helper()
+	var features gputypes.Features
+	for _, f := range optional {
+		features |= f
+	}
 	for _, b := range overrideBackends {
 		t.Run(string(b.name), func(t *testing.T) {
 			// DX12 reads the variable when the device is created.
@@ -72,8 +84,8 @@ func forEachOverrideBackendFeatures(t *testing.T, required gputypes.DownlevelFla
 			}
 			// Low power picks the integrated GPU on a hybrid machine.
 			// TestOverridesAllAdapters covers the other adapters.
-			device, _ := openBackendDeviceFeatures(t, b, required, optional, gputypes.PowerPreferenceLowPower)
-			fn(t, device)
+			device, adapter := openBackendDeviceFeatures(t, b, required, features, gputypes.PowerPreferenceLowPower)
+			fn(t, device, adapter)
 		})
 	}
 }

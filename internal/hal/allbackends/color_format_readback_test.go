@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/gputypes"
@@ -385,33 +386,57 @@ func TestSrgbBlend(t *testing.T) {
 }
 
 // TestBlendConstantAndWriteMask blends with the pass's blend constant and
-// writes red, green and alpha only: blue keeps the cleared value.
+// writes red, green and alpha only: blue keeps the cleared value. It runs on
+// an RGBA and a BGRA target; the constant is in RGBA order either way.
+//
+// Mesa's llvmpipe (lavapipe 26.2.8) blends an R8G8B8A8_UNORM target with
+// the constant rotated by one component, (A, R, G, B): with the constant
+// (0.1, 0.3, 0.6, 0.9) and a factor of one, it writes (0.9, 0.1, 0.3, 0.6),
+// while B8G8R8A8_UNORM, RGBA16Float and RGBA32Float targets get the constant
+// as given, as on every other driver. The rotation is the driver's: the same
+// four floats reach vkCmdSetBlendConstants for every format. That case is
+// skipped on llvmpipe.
 func TestBlendConstantAndWriteMask(t *testing.T) {
-	forEachOverrideBackend(t, 0, func(t *testing.T, device *wgpu.Device) {
-		format := gputypes.TextureFormatRGBA8Unorm
-		tex, view := newColorTexture(t, device, format, nil, wgpu.TextureUsageRenderAttachment|wgpu.TextureUsageCopySrc)
-		byConstant := gputypes.BlendComponent{
-			SrcFactor: gputypes.BlendFactorConstant, DstFactor: gputypes.BlendFactorOneMinusConstant,
-			Operation: gputypes.BlendOperationAdd,
-		}
-		colorPass{
-			view: view,
-			wgsl: colorQuadShader("", "vec4<f32>", "vec4<f32>(1.0, 1.0, 1.0, 1.0)"),
-			state: gputypes.ColorTargetState{
-				Format:    format,
-				WriteMask: gputypes.ColorWriteMaskRed | gputypes.ColorWriteMaskGreen | gputypes.ColorWriteMaskAlpha,
-				Blend:     &gputypes.BlendState{Color: byConstant, Alpha: byConstant},
-			},
-			clear:         gputypes.Color{R: 0.2, G: 0.4, B: 0.6, A: 0.2},
-			blendConstant: &gputypes.Color{R: 0.5, G: 0.25, B: 0.75, A: 1},
-		}.run(t, device)
+	for _, format := range []gputypes.TextureFormat{gputypes.TextureFormatRGBA8Unorm, gputypes.TextureFormatBGRA8Unorm} {
+		t.Run(format.String(), func(t *testing.T) {
+			forEachOverrideBackendAdapter(t, 0, func(t *testing.T, device *wgpu.Device, adapter string) {
+				if format == gputypes.TextureFormatRGBA8Unorm && strings.Contains(adapter, "llvmpipe") {
+					t.Skip("llvmpipe rotates the blend constant of an R8G8B8A8_UNORM target (Mesa driver bug)")
+				}
+				checkBlendConstantAndWriteMask(t, device, format)
+			})
+		})
+	}
+}
 
-		// red 0.5 + 0.5*0.2, green 0.25 + 0.75*0.4, blue kept, alpha 1.
-		want := []byte{153, 140, 153, 255}
-		for i, got := range readColorTexels(t, device, tex, 4) {
-			if !bytesNear(got, want, 1) {
-				t.Fatalf("texel %d = %v, want %v", i, got, want)
-			}
+func checkBlendConstantAndWriteMask(t *testing.T, device *wgpu.Device, format gputypes.TextureFormat) {
+	t.Helper()
+	tex, view := newColorTexture(t, device, format, nil, wgpu.TextureUsageRenderAttachment|wgpu.TextureUsageCopySrc)
+	byConstant := gputypes.BlendComponent{
+		SrcFactor: gputypes.BlendFactorConstant, DstFactor: gputypes.BlendFactorOneMinusConstant,
+		Operation: gputypes.BlendOperationAdd,
+	}
+	colorPass{
+		view: view,
+		wgsl: colorQuadShader("", "vec4<f32>", "vec4<f32>(1.0, 1.0, 1.0, 1.0)"),
+		state: gputypes.ColorTargetState{
+			Format:    format,
+			WriteMask: gputypes.ColorWriteMaskRed | gputypes.ColorWriteMaskGreen | gputypes.ColorWriteMaskAlpha,
+			Blend:     &gputypes.BlendState{Color: byConstant, Alpha: byConstant},
+		},
+		clear:         gputypes.Color{R: 0.2, G: 0.4, B: 0.8, A: 0.2},
+		blendConstant: &gputypes.Color{R: 0.5, G: 0.25, B: 0.75, A: 1},
+	}.run(t, device)
+
+	// red 0.5 + 0.5*0.2, green 0.25 + 0.75*0.4, blue kept, alpha 1; a BGRA
+	// texel stores blue first.
+	want := []byte{153, 140, 204, 255}
+	if format == gputypes.TextureFormatBGRA8Unorm {
+		want = []byte{204, 140, 153, 255}
+	}
+	for i, got := range readColorTexels(t, device, tex, 4) {
+		if !bytesNear(got, want, 1) {
+			t.Fatalf("texel %d = %v, want %v", i, got, want)
 		}
-	})
+	}
 }
