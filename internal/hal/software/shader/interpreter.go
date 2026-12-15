@@ -227,6 +227,16 @@ type interpreter struct {
 	// that builds composites without bound stays bounded.
 	inv    *invState
 	ownInv invState
+
+	// callee is the frame this interpreter runs the functions it calls in,
+	// kept for its next call (it has one callee at a time: SPIR-V has no
+	// recursion). A frame shares its caller's values slice, so a call needs
+	// no clearing, constant seeding or copying of module-scope variables:
+	// SPIR-V result IDs are unique in the module, so the callee's results
+	// never overwrite the caller's. frame marks such a callee frame, which
+	// belongs to its caller and never goes to the module's pool.
+	callee *interpreter
+	frame  bool
 }
 
 // Per-invocation scratch arena sizes: room for a typical fragment, vertex or
@@ -391,7 +401,9 @@ func (m *Module) getInterpreter() *interpreter {
 	}
 }
 
-// putInterpreter returns an interpreter to the pool for reuse.
+// putInterpreter returns an interpreter to the pool for reuse. A callee
+// frame stays with its caller (see interpreter.callee) and only lets go of
+// the caller's values slice.
 func (m *Module) putInterpreter(interp *interpreter) {
 	// Clear references to help GC, but keep the values slice.
 	interp.ep = nil
@@ -410,6 +422,10 @@ func (m *Module) putInterpreter(interp *interpreter) {
 	interp.demoted = false
 	interp.parent = nil
 	interp.inv = nil
+	if interp.frame {
+		interp.values = nil
+		return
+	}
 	m.interpPool.Put(interp)
 }
 
@@ -1657,9 +1673,15 @@ func (interp *interpreter) currentBlockLabel(instIdx int) uint32 {
 const maxCallDepth = 64
 
 // callFunction invokes a non-entry-point function by ID with the given arguments.
-// Each call creates a fresh value scope (local variables) while sharing the
-// module-level constants and context. Uses the interpreter pool to avoid
-// allocating a new values slice per call.
+// The callee runs in the caller's callee frame (interpreter.callee) over the
+// caller's values slice, so it sees the module's constants and the
+// invocation's module-scope variables as they are. SPIR-V result IDs are
+// unique in the module and functions are not recursive, so the callee's
+// results never overwrite a live value of a caller, and every value the
+// callee reads in a call it has defined earlier in that call (dominance):
+// what an earlier call left in its IDs is never read. Its Function
+// variables are new at every call, since OpVariable allocates a fresh
+// Pointer holding the initializer or zero each time it executes.
 //
 // If the callee stops at a workgroup barrier (syncBarriers), it is returned
 // as callee, still holding its state: the caller suspends with it and
@@ -1676,8 +1698,13 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 		return Value{}, nil, fmt.Errorf("spirv: function %d not found", funcID)
 	}
 
-	// Acquire a pooled child interpreter to avoid allocating per call.
-	child := m.getInterpreter()
+	child := interp.callee
+	if child == nil {
+		child = &interpreter{module: m, ptrPool: make([]Pointer, ptrPoolSize), frame: true}
+		interp.callee = child
+	}
+	child.values = interp.values
+	child.ptrPoolIdx = 0
 	child.inv = interp.inv
 	child.ep = interp.ep
 	child.fn = fn
@@ -1692,8 +1719,6 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 	child.demoted = interp.demoted
 	child.parent = interp
 
-	child.seedConstants()
-
 	// Bind parameters: find OpFunctionParameter instructions and assign argument values.
 	paramIdx := 0
 	for _, inst := range fn.Instructions {
@@ -1702,19 +1727,6 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 				child.values[inst.ResultID] = interp.values[argIDs[paramIdx]]
 			}
 			paramIdx++
-		}
-	}
-
-	// The callee sees the invocation's module-scope variables: the resource
-	// bindings, and the Private and Workgroup variables, whose pointers are
-	// shared so its stores reach the caller (and, for Workgroup memory, the
-	// other invocations).
-	prep := m.prepared()
-	for _, ids := range [...][]uint32{prep.resources, prep.private, prep.workgroup} {
-		for _, varID := range ids {
-			if v := interp.values[varID]; !v.IsNone() {
-				child.values[varID] = v
-			}
 		}
 	}
 
