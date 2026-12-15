@@ -8,7 +8,7 @@ package queue
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/encoder"
 )
 
 // TestPostSubmitReleasesCommandBufferTrackers pins the second half of the

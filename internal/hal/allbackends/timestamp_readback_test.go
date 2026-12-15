@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // timestampWorkShader gives the timed compute pass real work, so its end

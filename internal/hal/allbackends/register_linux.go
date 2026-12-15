@@ -9,8 +9,8 @@ import (
 	// Linux-specific HAL backend imports.
 
 	// Vulkan backend - primary backend on Linux.
-	_ "github.com/gogpu/wgpu/internal/hal/vulkan"
+	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
 
 	// OpenGL ES backend - fallback for systems without Vulkan.
-	_ "github.com/gogpu/wgpu/internal/hal/gles"
+	_ "github.com/trogonengine/gpu/internal/hal/gles"
 )

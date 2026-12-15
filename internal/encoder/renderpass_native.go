@@ -7,10 +7,10 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/indirect"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // RenderPassEncoder records draw commands within a render pass.

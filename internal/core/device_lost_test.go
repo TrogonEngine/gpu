@@ -20,7 +20,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // newLostTestDevice builds a constructed (not zero-value) device: the loss

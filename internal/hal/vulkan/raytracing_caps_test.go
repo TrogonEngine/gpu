@@ -8,7 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // rayQuerySupport returns a Vulkan 1.2 device with the ray query extensions

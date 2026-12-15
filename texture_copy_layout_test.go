@@ -5,8 +5,8 @@ package wgpu_test
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // TestBufferTextureCopyLayoutValidation: the buffer layout of a buffer-texture

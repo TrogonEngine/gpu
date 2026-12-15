@@ -5,8 +5,8 @@ package resource
 import (
 	"sync/atomic"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Fence is a GPU synchronization primitive.

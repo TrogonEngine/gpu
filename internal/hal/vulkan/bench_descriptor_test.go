@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // BenchmarkVulkanCreateBindGroupLayout measures bind group layout creation overhead.

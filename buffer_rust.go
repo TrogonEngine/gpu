@@ -9,7 +9,7 @@ import (
 	"context"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Buffer represents a GPU buffer.

@@ -5,7 +5,7 @@ package software
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // emitterFamilies holds one WGSL module per builtin family. Each goes through

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestBufferZeroValueIsSafe pins the ADR-070 §15.5 zero-value contract: a

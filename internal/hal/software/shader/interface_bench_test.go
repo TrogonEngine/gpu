@@ -7,8 +7,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/naga"
-	"github.com/gogpu/naga/spirv"
+	naga "github.com/trogonengine/shader"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // interfaceWGSL is a vertex shader with the interface of a typical mesh

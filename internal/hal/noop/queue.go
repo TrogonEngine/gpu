@@ -7,7 +7,7 @@ import (
 	"image"
 	"sync/atomic"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Queue implements hal.Queue for the noop backend.

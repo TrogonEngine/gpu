@@ -5,7 +5,7 @@ package dx12
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/dx12/dxgi"
+	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
 )
 
 // TestLUIDPack pins the DXGI LUID packing into the AdapterLUID numeric form

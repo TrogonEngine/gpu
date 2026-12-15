@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/vulkan"
-	"github.com/gogpu/wgpu/internal/thread"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/vulkan"
+	"github.com/trogonengine/gpu/internal/thread"
 )
 
 const (
@@ -140,7 +140,7 @@ func run() error {
 				continue
 			}
 			// Log other errors but continue
-			if !errors.Is(frameErr, hal.ErrNotReady) {
+			if !errors.Is(frameErr, hal.ErrTimeout) {
 				fmt.Printf("Frame error: %v\n", frameErr)
 			}
 			continue
@@ -393,7 +393,7 @@ func renderFrame(gpu *gpuResources) error {
 			break
 		}
 
-		if errors.Is(err, hal.ErrNotReady) {
+		if errors.Is(err, hal.ErrTimeout) {
 			continue
 		}
 
@@ -401,7 +401,7 @@ func renderFrame(gpu *gpuResources) error {
 	}
 
 	if acquired == nil {
-		return hal.ErrNotReady
+		return hal.ErrTimeout
 	}
 
 	// Create texture view

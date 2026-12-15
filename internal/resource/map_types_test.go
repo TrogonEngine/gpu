@@ -8,7 +8,7 @@ package resource
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // TestMapModeToInternal pins the public-to-core value mapping. It is

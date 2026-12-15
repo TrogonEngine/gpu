@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/wgputest"
+	"github.com/trogonengine/gpu/wgputest"
 )
 
 // TestSoftwareUnavailable: with wgpu_nosoftware the software constructor

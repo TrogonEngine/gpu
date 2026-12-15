@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // The quad tests check that fragments run in 2x2 quads aligned to even

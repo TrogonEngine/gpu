@@ -5,7 +5,7 @@
 
 package gles
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // init registers the OpenGL ES backend with the HAL registry.
 func init() {

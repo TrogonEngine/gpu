@@ -9,7 +9,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	naga "github.com/gogpu/naga"
+	naga "github.com/trogonengine/shader"
 )
 
 // runNagaCompute compiles wgsl with naga, dispatches one workgroup of its

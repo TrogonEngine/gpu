@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // TestSetBindGroupCopiesOffsets pins the HAL contract on the backend that

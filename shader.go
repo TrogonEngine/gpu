@@ -5,7 +5,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // ShaderModule represents a compiled shader module.
 //

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/core/track"
 )
 
 // submitTextureUse merges a command buffer that uses the texture index with

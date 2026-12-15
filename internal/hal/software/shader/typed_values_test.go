@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/spirv"
+	naga "github.com/trogonengine/shader"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // Tests for ADR-078: integer and boolean vectors hold their exact lanes.

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // The tests in this file pin ADR-083 §2.3 as implemented (2026-11-16): software

@@ -7,7 +7,7 @@ package wgputest
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/wgputest/internal/device"
+	"github.com/trogonengine/gpu/wgputest/internal/device"
 )
 
 // observerFor returns the bridge callbacks of r, or the zero value when the

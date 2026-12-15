@@ -5,7 +5,7 @@ package resource
 import (
 	"sync/atomic"
 
-	"github.com/gogpu/wgpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/browser"
 )
 
 // ShaderModule represents a compiled shader module.

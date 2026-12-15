@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/resource"
-	"github.com/gogpu/wgpu/internal/stencilblit"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/stencilblit"
 )
 
 // The fixtures of the encoder domain's own tests. They build the internal

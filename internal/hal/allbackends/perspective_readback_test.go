@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // The perspective tests draw a rectangle seen in perspective: its bottom

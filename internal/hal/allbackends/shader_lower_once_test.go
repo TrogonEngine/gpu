@@ -8,8 +8,8 @@ package allbackends_test
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/shaderir"
 )
 
 // TestShaderModuleLoweredOnce checks on every backend that a WGSL module is

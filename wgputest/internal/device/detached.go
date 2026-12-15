@@ -6,8 +6,8 @@ package device
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
 )
 
 // NewDetachedTexture builds a *wgpu.Texture that carries the descriptor's

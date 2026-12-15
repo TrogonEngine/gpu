@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // Bind groups across pipeline changes: WebGPU lets a pass set a bind group

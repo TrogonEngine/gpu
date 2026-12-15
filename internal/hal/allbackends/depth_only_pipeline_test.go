@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // depthOnlyShader draws a full-target triangle at the depth the entry point

@@ -14,7 +14,7 @@ Part of the [GoGPU ecosystem](https://github.com/gogpu) — think Flutter or Qt,
 
 ## When to use wgpu
 
-- **You need low-level GPU access** → import `github.com/gogpu/wgpu`
+- **You need low-level GPU access** → import `github.com/trogonengine/gpu`
 - **You're building a renderer or compute pipeline** → Device, Queue, CommandEncoder, RenderPass
 - **You want cross-backend GPU** → same code runs on Vulkan, Metal, DX12, GLES, Software, Browser
 
@@ -23,7 +23,7 @@ Part of the [GoGPU ecosystem](https://github.com/gogpu) — think Flutter or Qt,
 ## Quick Start
 
 ```go
-import "github.com/gogpu/wgpu"
+import "github.com/trogonengine/gpu"
 
 instance, _ := wgpu.CreateInstance(nil)
 adapter, _ := instance.RequestAdapter(nil)

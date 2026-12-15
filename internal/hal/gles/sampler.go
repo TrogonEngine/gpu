@@ -7,8 +7,8 @@ package gles
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // configureSampler allocates a GL sampler object and sets its parameters from the descriptor.

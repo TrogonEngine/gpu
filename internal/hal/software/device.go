@@ -10,12 +10,12 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/naga/spirv"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/software/shader"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/software/shader"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // ErrComputeRequiresSPIRV indicates that a compute pipeline was given a

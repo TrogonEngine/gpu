@@ -4,8 +4,8 @@ package hal
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/naga/valid"
+	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/valid"
 )
 
 // MaxColorAttachments is the WebGPU specification limit for the number of

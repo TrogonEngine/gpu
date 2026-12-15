@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	rwgpu "github.com/go-webgpu/webgpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // TestRustErrorFilterToNative checks that each error scope filter reaches

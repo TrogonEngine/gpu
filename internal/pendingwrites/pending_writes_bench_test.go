@@ -5,9 +5,9 @@ package pendingwrites
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/staging"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/staging"
 )
 
 // benchQueue is the zero-allocation queue double for benchmarks: unlike

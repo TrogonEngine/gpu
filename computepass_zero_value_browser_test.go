@@ -7,10 +7,10 @@ import (
 	"syscall/js"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // The zero-value contract of the browser ComputePassEncoder (ADR-070 §6, S6).

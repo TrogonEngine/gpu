@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/core/track"
 )
 
 // These tests pin the WebGPU usage-scope rule: a usage conflict is only

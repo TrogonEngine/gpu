@@ -7,8 +7,8 @@
 # A line is an import only if it is an import statement: a single-line `import [alias] "path"`, or an
 # entry inside an import block (an optional alias and one quoted path on its own indented line). A line
 # that merely quotes the module path is not an import — package documentation examples
-# (`//\t"github.com/gogpu/wgpu/core"`) and a const such as tools/apigolden/main.go's
-# `modulePath = "github.com/gogpu/wgpu"` were both counted by earlier drafts.
+# (`//\t"github.com/trogonengine/gpu/core"`) and a const such as tools/apigolden/main.go's
+# `modulePath = "github.com/trogonengine/gpu"` were both counted by earlier drafts.
 
 function is_import(content,   t) {
   t = content
@@ -23,7 +23,7 @@ function is_import(content,   t) {
 }
 
 BEGIN {
-  MOD = "github.com/gogpu/wgpu"
+  MOD = "github.com/trogonengine/gpu"
   while ((getline l < tags) > 0)     { n = index(l, "\t"); if (n) tag[substr(l,1,n-1)] = substr(l,n+1) }
   while ((getline l < testkind) > 0) { n = index(l, "\t"); if (n) kind[substr(l,1,n-1)] = substr(l,n+1) }
   while ((getline l < imports) > 0) {

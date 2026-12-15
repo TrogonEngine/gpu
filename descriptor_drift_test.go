@@ -60,12 +60,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 const (
-	wgpuPackagePath = "github.com/gogpu/wgpu"
-	halPackagePath  = "github.com/gogpu/wgpu/internal/hal"
+	wgpuPackagePath = "github.com/trogonengine/gpu"
+	halPackagePath  = "github.com/trogonengine/gpu/internal/hal"
 )
 
 // DriftSpec classifies every leaf path of one public/mirror pair.

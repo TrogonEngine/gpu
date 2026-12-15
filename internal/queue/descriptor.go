@@ -17,7 +17,7 @@ package queue
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Extent3D is a 3D size.

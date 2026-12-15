@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // The descriptor field exists on every build (native, -tags rust, js/wasm):

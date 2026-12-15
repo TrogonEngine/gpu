@@ -7,8 +7,8 @@ package vulkan
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/spirv"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // instanceAPIVersion is the Vulkan version the instance is created with. A

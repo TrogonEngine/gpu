@@ -3,9 +3,9 @@
 package vulkan
 
 import (
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 var (

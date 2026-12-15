@@ -5,8 +5,8 @@ package queue
 import (
 	"syscall/js"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Queue handles command submission and data transfers.

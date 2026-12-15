@@ -2,7 +2,7 @@
 
 package software
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // init registers the software backend with the HAL registry.
 func init() {

@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/gogpu/naga/msl"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/shader/msl"
 )
 
 // nsOperatingSystemVersionType describes NSOperatingSystemVersion =

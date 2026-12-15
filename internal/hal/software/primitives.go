@@ -10,8 +10,8 @@ import (
 	"slices"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/software/raster"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/software/raster"
 )
 
 // primitiveAssembler turns the clip-space vertices of a draw into the screen

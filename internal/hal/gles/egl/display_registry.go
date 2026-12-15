@@ -8,8 +8,8 @@ package egl
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/eglrefs"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/eglrefs"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // displayVersion is the EGL version eglInitialize reports.

@@ -8,7 +8,7 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Surface lifecycle errors.

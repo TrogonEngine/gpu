@@ -5,7 +5,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // Fence is a GPU synchronization primitive. On the browser it is a no-op, but
 // the public type still exists for API compatibility.

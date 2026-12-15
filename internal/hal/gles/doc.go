@@ -30,7 +30,7 @@
 //
 // Import this package to register the OpenGL backend:
 //
-//	import _ "github.com/gogpu/wgpu/internal/hal/gles"
+//	import _ "github.com/trogonengine/gpu/internal/hal/gles"
 //
 // The backend is then available via internal/hal.GetBackend(gputypes.BackendGL).
 //

@@ -5,7 +5,7 @@ package dx12
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 )
 
 // TestIsIgnoredDebugMessage pins the debug-layer filter to the messages Rust

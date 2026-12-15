@@ -14,8 +14,8 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // Swapchain manages Vulkan swapchain for a surface.
@@ -1038,13 +1038,15 @@ func (sc *Swapchain) abandonDeviceResources() {
 
 // acquireNextImage acquires the next available swapchain image.
 // Uses rotating acquire semaphores like wgpu to avoid reuse conflicts.
-// Returns (nil, false, nil) if the frame should be skipped (timeout).
+// Returns hal.ErrTimeout if no image came free in time: the swapchain is still
+// healthy, and the caller skips the frame and acquires again. A broken
+// swapchain never answers hal.ErrTimeout, as retrying cannot repair it.
 //
 // Adapted from wgpu-hal vulkan/swapchain/native.rs acquire() function.
 // Key differences from original blocking implementation:
 // - Uses configurable timeout instead of infinite wait
-// - Returns nil on timeout instead of blocking forever
-// - Caller should skip frame rendering on nil return
+// - Returns hal.ErrTimeout on timeout instead of blocking forever
+// - Caller should skip frame rendering on hal.ErrTimeout
 func (sc *Swapchain) acquireNextImage() (*SwapchainTexture, bool, error) {
 	if err := sc.stateError("acquire an image from"); err != nil {
 		return nil, false, err
@@ -1112,9 +1114,11 @@ func (sc *Swapchain) acquireNextImage() (*SwapchainTexture, bool, error) {
 	case vk.Success, vk.SuboptimalKhr:
 		// OK - continue
 	case vk.Timeout:
-		// Timeout - return nil to skip frame. DON'T advance.
-		// (wgpu: returns Ok(None))
-		return nil, false, nil
+		// No image was acquired, so the driver queued no signal on the acquire
+		// semaphore or the fence, and the next acquire can use both again.
+		// DON'T advance. (wgpu: returns Ok(None), which wgpu-core reports as
+		// SurfaceError::Timeout)
+		return nil, false, hal.ErrTimeout
 	case vk.NotReady, vk.ErrorOutOfDateKhr:
 		// Surface needs reconfiguration
 		// (wgpu: returns Err(Outdated))
@@ -1143,6 +1147,12 @@ func (sc *Swapchain) acquireNextImage() (*SwapchainTexture, bool, error) {
 	// with updated drivers (2026-03).
 	if fence != 0 {
 		waitResult := sc.device.cmds.WaitForFences(sc.device.handle, 1, &fence, vk.True, timeout)
+		if waitResult == vk.Timeout {
+			// Not hal.ErrTimeout: the image is acquired and its semaphore and
+			// fence still have a signal pending, so only a reconfigure helps.
+			sc.markBroken(fmt.Errorf("vulkan: the fence of an acquired image was not signaled in time"))
+			return nil, false, sc.failureErr
+		}
 		if waitResult != vk.Success {
 			sc.markBroken(mapVulkanResult("vkWaitForFences after acquire", waitResult))
 			return nil, false, sc.failureErr

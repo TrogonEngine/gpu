@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	_ "github.com/gogpu/wgpu/internal/hal/metal"
+	wgpu "github.com/trogonengine/gpu"
+	_ "github.com/trogonengine/gpu/internal/hal/metal"
 )
 
 const metalICBBenchmarkShader = `

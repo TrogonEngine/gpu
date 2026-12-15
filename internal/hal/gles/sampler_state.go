@@ -7,9 +7,9 @@ package gles
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/glsl"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/shader/glsl"
+	"github.com/trogonengine/shader/ir"
 )
 
 // samplerBindMap gives, per texture unit, the sampler slot plus one that the

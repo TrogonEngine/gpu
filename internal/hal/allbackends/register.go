@@ -12,5 +12,5 @@ import (
 	// Software backend - CPU-based renderer, always available as fallback.
 	// Note: noop backend is NOT included here — it's for testing only and
 	// should be imported explicitly when needed.
-	_ "github.com/gogpu/wgpu/internal/hal/software"
+	_ "github.com/trogonengine/gpu/internal/hal/software"
 )

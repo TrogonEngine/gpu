@@ -3,7 +3,7 @@ package raytracing
 import (
 	"math"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // BlasBuildEntry pairs a BLAS with the geometry data for building.

@@ -9,12 +9,12 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
 
 	// Import all backends for side-effect registration.
 	// This enables real GPU adapter enumeration.
-	_ "github.com/gogpu/wgpu/internal/hal/allbackends"
+	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
 // TestCoreHALIntegration verifies that Core properly integrates with HAL backends.

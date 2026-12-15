@@ -12,7 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/indirect"
 )
 
 const (

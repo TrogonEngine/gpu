@@ -2,7 +2,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/hal"
+import "github.com/trogonengine/gpu/hal"
 
 // halHandles is the "rust"-build body of Instance.HAL. The implementation
 // reports the wgpu-native instance handle, and the zero Handles once it is

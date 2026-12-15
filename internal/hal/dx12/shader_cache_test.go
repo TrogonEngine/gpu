@@ -8,7 +8,7 @@ package dx12
 import (
 	"testing"
 
-	"github.com/gogpu/naga/ir"
+	"github.com/trogonengine/shader/ir"
 )
 
 func TestShaderCache_GetMiss(t *testing.T) {

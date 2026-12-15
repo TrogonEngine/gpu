@@ -2,7 +2,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/hal"
+import "github.com/trogonengine/gpu/hal"
 
 // halHandles is the browser-build body of Instance.HAL. The public zero-value
 // contract lives here: the declaration layer records its own released flag (a

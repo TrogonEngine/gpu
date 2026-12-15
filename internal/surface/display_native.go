@@ -5,7 +5,7 @@
 
 package surface
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // HAL converts the display mirror to its HAL form at the root boundary; no
 // HAL type appears in the public API. The file carries the native build

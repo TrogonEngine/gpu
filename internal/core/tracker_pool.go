@@ -5,7 +5,7 @@ package core
 import (
 	"sync"
 
-	"github.com/gogpu/wgpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/core/track"
 )
 
 // Command-buffer trackers are reused across command encoders. Each encoder

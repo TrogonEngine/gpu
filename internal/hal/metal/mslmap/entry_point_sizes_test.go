@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/naga/msl"
-	"github.com/gogpu/naga/valid"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/msl"
+	"github.com/trogonengine/shader/valid"
 )
 
 // wgslSharedSizes has several compute entry points in one module, which one

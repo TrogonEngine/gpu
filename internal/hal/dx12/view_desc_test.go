@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 )
 
 const viewDescTestFormat = d3d12.DXGI_FORMAT_R8G8B8A8_UNORM

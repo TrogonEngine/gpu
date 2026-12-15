@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/hal"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // copyRoundTripFormats are the uncompressed color formats of the WebGPU

@@ -2,7 +2,7 @@
 
 package hal
 
-import publichal "github.com/gogpu/wgpu/hal"
+import publichal "github.com/trogonengine/gpu/hal"
 
 // NativeHandlesProvider is implemented by the HAL objects that can name the
 // native objects behind them in the public hal package's terms.

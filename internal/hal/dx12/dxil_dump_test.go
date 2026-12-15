@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/naga/ir"
+	"github.com/trogonengine/shader/ir"
 )
 
 // TestDXILDumpPattern: the dump name keeps stage and entry point but cannot

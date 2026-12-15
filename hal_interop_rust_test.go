@@ -5,7 +5,7 @@ package wgpu
 import (
 	"testing"
 
-	publichal "github.com/gogpu/wgpu/hal"
+	publichal "github.com/trogonengine/gpu/hal"
 )
 
 // TestHALRustReleasedAdapter pins the zero-Handles promise for the rust build:

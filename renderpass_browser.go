@@ -4,7 +4,7 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/encoder"
 )
 
 // RenderPassEncoder records draw commands within a render pass.

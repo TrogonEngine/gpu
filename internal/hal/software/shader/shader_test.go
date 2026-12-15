@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/software/raster"
+	"github.com/trogonengine/gpu/internal/hal/software/raster"
 )
 
 // =============================================================================

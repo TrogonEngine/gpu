@@ -9,7 +9,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // FEAT-WGPU-MAPPING-001 — zero-alloc benchmark gate for Buffer.Map.

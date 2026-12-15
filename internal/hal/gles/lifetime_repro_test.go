@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // newTestAdapterContext creates a real EGL/GL context wrapped in an

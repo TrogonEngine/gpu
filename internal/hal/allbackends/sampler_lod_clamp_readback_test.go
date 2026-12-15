@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
 )
 
 // lodLevels is the mip level count of the sampled texture (8x8 down to 1x1).

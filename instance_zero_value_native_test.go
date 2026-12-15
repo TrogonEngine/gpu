@@ -38,8 +38,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	publichal "github.com/gogpu/wgpu/hal"
+	wgpu "github.com/trogonengine/gpu"
+	publichal "github.com/trogonengine/gpu/hal"
 )
 
 // zeroValueInstances returns the two receivers callers can hold, built fresh per

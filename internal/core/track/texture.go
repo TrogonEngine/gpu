@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // TextureUses represents internal texture usage states for tracking.

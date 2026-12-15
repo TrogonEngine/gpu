@@ -5,7 +5,7 @@ package wgputest
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // NewSoftwareDevice returns ErrUnavailable: the Pure Go backends are not

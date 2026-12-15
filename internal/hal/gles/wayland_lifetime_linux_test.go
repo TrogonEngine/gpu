@@ -13,10 +13,10 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
-	"github.com/go-webgpu/goffi/types"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/goffi/ffi"
+	"github.com/trogonengine/goffi/types"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // The Wayland lifetime tests (ADR-077, #379) need a Wayland compositor. They

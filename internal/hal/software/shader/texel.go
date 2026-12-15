@@ -10,8 +10,8 @@ import (
 	"math"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/software/internal/texcompress"
-	"github.com/gogpu/wgpu/internal/hal/software/raster"
+	"github.com/trogonengine/gpu/internal/hal/software/internal/texcompress"
+	"github.com/trogonengine/gpu/internal/hal/software/raster"
 )
 
 // texelKind is how a channel of a texel is stored.

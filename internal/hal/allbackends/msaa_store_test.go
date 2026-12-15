@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // halvesShader draws one triangle in green: vs_left covers the left half of

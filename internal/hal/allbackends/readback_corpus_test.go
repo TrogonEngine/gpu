@@ -16,11 +16,11 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // nagaModule is the module whose testdata/readback holds the corpus.
-const nagaModule = "github.com/gogpu/naga"
+const nagaModule = "github.com/trogonengine/shader"
 
 // TestReadbackCorpus runs naga's GPU readback corpus (naga
 // testdata/readback) on every adapter of every HAL backend and compares the

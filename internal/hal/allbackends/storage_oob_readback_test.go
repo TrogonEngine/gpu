@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
 )
 
 // The storage layout: one buffer holds binding a at word 0 and binding b at

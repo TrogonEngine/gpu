@@ -10,9 +10,9 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
-	"github.com/gogpu/wgpu/wgputest/internal/backend"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
+	"github.com/trogonengine/gpu/wgputest/internal/backend"
 )
 
 // Observer receives the recorded calls. It has the same shape as

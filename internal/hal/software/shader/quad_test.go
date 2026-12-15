@@ -6,7 +6,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	naga "github.com/gogpu/naga"
+	naga "github.com/trogonengine/shader"
 )
 
 // parseNaga compiles wgsl with naga and parses the SPIR-V.

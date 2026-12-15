@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // openSoftwareDevice opens a software-backend device for the lifetime tests.

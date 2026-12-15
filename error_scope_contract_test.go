@@ -13,7 +13,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestErrorScopeContractThreeCases pins the return contract through a real

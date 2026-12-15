@@ -5,7 +5,7 @@ package staging
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // The doubles are local on purpose: a test import is a graph edge like any

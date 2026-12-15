@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	_ "github.com/gogpu/wgpu/internal/hal/vulkan"
-	"github.com/gogpu/wgpu/internal/thread"
+	wgpu "github.com/trogonengine/gpu"
+	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
+	"github.com/trogonengine/gpu/internal/thread"
 )
 
 const (

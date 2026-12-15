@@ -2,7 +2,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // halDisplay converts the public handle to its HAL mirror at the root
 // boundary; no HAL type appears in the public API. The mapping lives in

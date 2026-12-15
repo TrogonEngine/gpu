@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // vvlCapture is a slog.Handler that keeps the Vulkan validation errors and

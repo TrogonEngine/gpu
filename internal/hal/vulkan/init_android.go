@@ -5,7 +5,7 @@
 
 package vulkan
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 func init() {
 	hal.RegisterBackend(Backend{})

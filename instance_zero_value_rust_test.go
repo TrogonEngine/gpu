@@ -48,8 +48,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	publichal "github.com/gogpu/wgpu/hal"
+	wgpu "github.com/trogonengine/gpu"
+	publichal "github.com/trogonengine/gpu/hal"
 )
 
 // TestPublicZeroValueRustAdapter pins the adapter's zero-value answers.

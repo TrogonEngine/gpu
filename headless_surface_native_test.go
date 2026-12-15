@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	_ "github.com/gogpu/wgpu/internal/hal/software"
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	_ "github.com/trogonengine/gpu/internal/hal/software"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 const headlessTriangleWGSL = `

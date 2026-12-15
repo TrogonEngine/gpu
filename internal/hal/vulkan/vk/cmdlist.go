@@ -5,7 +5,7 @@ package vk
 import (
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
+	"github.com/trogonengine/goffi/ffi"
 )
 
 // A CmdList holds the vkCmd* calls of a render pass back so that commands

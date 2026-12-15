@@ -3,7 +3,7 @@
 package wgpu_test
 
 import (
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // The public resource types are comparable, so a value can be a map key or be

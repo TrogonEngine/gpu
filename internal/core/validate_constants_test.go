@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/pipeconst"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/pipeconst"
 )
 
 // TestValidateRenderPipelineDescriptor_PipelineConstants checks RP11: the

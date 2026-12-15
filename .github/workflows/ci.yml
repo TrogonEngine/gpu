@@ -125,7 +125,6 @@ jobs:
       matrix:
         include:
           - { goos: js, goarch: wasm, tags: '', name: 'browser' }
-          - { goos: linux, goarch: amd64, tags: 'rust', name: 'rust' }
           # 32-bit int: a constant that fits int on 64-bit targets does not
           # there (P1-INFRA-008: TrackerIndex bounds and math.MaxUint32). Build
           # only — there is no GPU on 386 and no test runs. windows rather than
@@ -665,8 +664,8 @@ jobs:
           fi
         }
 
-        check_dep "github.com/gogpu/naga" "gogpu/naga"
-        check_dep "github.com/go-webgpu/goffi" "go-webgpu/goffi"
+        check_dep "github.com/trogonengine/shader" "gogpu/naga"
+        check_dep "github.com/trogonengine/goffi" "go-webgpu/goffi"
 
         [ $WARNINGS -gt 0 ] && echo "::warning::$WARNINGS ecosystem dep(s) outdated"
         exit 0

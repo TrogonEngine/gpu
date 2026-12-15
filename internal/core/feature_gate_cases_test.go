@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core/testutil"
+	"github.com/trogonengine/gpu/internal/core/testutil"
 )
 
 type featureGateCase struct {

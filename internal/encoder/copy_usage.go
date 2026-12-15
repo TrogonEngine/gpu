@@ -11,9 +11,9 @@ package encoder
 import (
 	"slices"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // copyTextureUsage describes one texture endpoint of a copy command.

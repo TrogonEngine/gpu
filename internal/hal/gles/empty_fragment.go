@@ -8,9 +8,9 @@ package gles
 import (
 	"fmt"
 
-	"github.com/gogpu/naga/glsl"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/shader/glsl"
 )
 
 // emptyFragmentShaderSource is the fragment shader linked into a program

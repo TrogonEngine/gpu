@@ -5,7 +5,7 @@ package browser
 import (
 	"syscall/js"
 
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // Device wraps a browser GPUDevice with pre-bound creation methods.

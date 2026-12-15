@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
+	naga "github.com/trogonengine/shader"
 
-	_ "github.com/gogpu/wgpu/internal/hal/allbackends"
+	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
 // These tests run the override cases (override_cases_test.go) through the

@@ -3,7 +3,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/loststate"
+import "github.com/trogonengine/gpu/internal/loststate"
 
 // DeviceLostReason reports why a device was lost, mirroring the WebGPU
 // GPUDeviceLostReason concept. Only the two spec values exist on every build;

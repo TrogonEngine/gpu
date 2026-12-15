@@ -15,9 +15,9 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/core"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // Instance is the browser-build implementation of the GPU instance.

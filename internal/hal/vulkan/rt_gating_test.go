@@ -7,7 +7,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // TestAccelerationStructureEntryPointsRequireRayQuery proves the HAL-level defense-in-depth gate:

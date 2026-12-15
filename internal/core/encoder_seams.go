@@ -2,7 +2,7 @@
 
 package core
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // HalEncoderPool is the encoder domain's seam view of the device's HAL
 // command encoder pool (ADR-070 shape B, user decision 2026-11-16; extended

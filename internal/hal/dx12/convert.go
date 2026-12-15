@@ -7,8 +7,8 @@ package dx12
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 )
 
 // textureFormatToD3D12 converts a WebGPU texture format to D3D12 DXGI format.

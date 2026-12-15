@@ -9,7 +9,7 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // glTextureFormat is how GL stores one WebGPU texture format and how pixels

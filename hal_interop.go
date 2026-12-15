@@ -1,6 +1,6 @@
 package wgpu
 
-import "github.com/gogpu/wgpu/hal"
+import "github.com/trogonengine/gpu/hal"
 
 // HAL returns the native objects of the backend that serves this instance:
 // the objects of the HAL instance it uses for its highest-priority enabled

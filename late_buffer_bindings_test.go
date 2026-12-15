@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/resource"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/ir"
 )
 
 // These tests pin the shader module's per-entry-point minimum binding sizes,

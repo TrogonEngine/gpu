@@ -17,11 +17,11 @@ import (
 
 	rwgpu "github.com/go-webgpu/webgpu/wgpu"
 
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/surface"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // Adapter is the rust-build implementation of a physical GPU.
@@ -71,6 +71,9 @@ func (a *Adapter) DownlevelCapabilities() gputypes.DownlevelCapabilities {
 func (a *Adapter) Identity() gputypes.AdapterIdentity {
 	return gputypes.AdapterIdentity{}
 }
+
+// MemoryBudget reports no budget: this backend has no such query.
+func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) { return 0, 0, false }
 
 // DeviceDescriptor is the implementation's mirror of the public descriptor: the
 // declaration layer converts, and a nil pointer is the public nil.

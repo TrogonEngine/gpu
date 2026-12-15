@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/hal/noop"
 )
 
 // TestQueueWriteTextureZeroValueTextureKeepsErrReleased pins the pre-move

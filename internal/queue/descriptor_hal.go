@@ -10,7 +10,7 @@ package queue
 // file: the HAL copy types are native-only, and the browser and rust queues
 // convert straight to their backend objects.
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 func (e Extent3D) toHAL() hal.Extent3D {
 	return hal.Extent3D{Width: e.Width, Height: e.Height, DepthOrArrayLayers: e.DepthOrArrayLayers}

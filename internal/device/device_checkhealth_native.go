@@ -8,9 +8,9 @@ package device
 import (
 	"errors"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // CheckHealth returns an error when the backend reports the device as lost or

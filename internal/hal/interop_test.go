@@ -5,7 +5,7 @@ package hal
 import (
 	"testing"
 
-	publichal "github.com/gogpu/wgpu/hal"
+	publichal "github.com/trogonengine/gpu/hal"
 )
 
 // TestPublicKindTable pins every internal backend identity to its public kind

@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/spirv"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // alwaysAvailableCapabilities are the capabilities every Vulkan device

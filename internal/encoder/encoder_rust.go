@@ -7,8 +7,8 @@ import (
 
 	rwgpu "github.com/go-webgpu/webgpu/wgpu"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // CommandEncoder records GPU commands for later submission.

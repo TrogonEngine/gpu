@@ -8,7 +8,7 @@ package metal
 import (
 	"testing"
 
-	"github.com/gogpu/naga/msl"
+	"github.com/trogonengine/shader/msl"
 )
 
 // TestOperatingSystemVersion checks the 24-byte struct return of

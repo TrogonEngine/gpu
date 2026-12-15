@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/core/track"
 )
 
 // TestCoreCommandEncoderFinishReleasesMutable pins the tracker hand-off at

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // TestCopyBufferCommand_ExecutesCopy runs CopyBufferCommand on a real EGL

@@ -7,9 +7,9 @@ package vulkan
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/memory"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/shaderir"
 )
 
 // Buffer implements hal.Buffer for Vulkan.

@@ -9,7 +9,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestConformanceClearBuffer: WebGPU GPUCommandEncoder.clearBuffer sets the bytes of

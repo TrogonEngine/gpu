@@ -2,7 +2,7 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // MinBindGroups is the minimum guaranteed number of bind groups per WebGPU spec.

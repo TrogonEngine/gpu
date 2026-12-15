@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/shader/ir"
 )
 
 // newLateBindingLayout builds a layout over its entries with no device or HAL

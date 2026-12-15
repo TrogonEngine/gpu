@@ -139,7 +139,7 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	"github.com/trogonengine/gpu"
 )
 
 func capture() ([]byte, error) {

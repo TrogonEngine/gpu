@@ -9,8 +9,8 @@ import (
 	"crypto/sha256"
 	"sync"
 
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/shader/ir"
 )
 
 // maxShaderCacheEntries is the maximum number of entries before LRU eviction.

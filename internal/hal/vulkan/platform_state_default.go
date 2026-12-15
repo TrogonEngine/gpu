@@ -5,7 +5,7 @@
 
 package vulkan
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 type platformInstanceState struct {
 	swapchain swapchainPlatformPolicy

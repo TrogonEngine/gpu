@@ -13,10 +13,10 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
-	"github.com/gogpu/wgpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/indirect"
+	"github.com/trogonengine/shader/ir"
 )
 
 // CommandEncoder implements hal.CommandEncoder for Metal.

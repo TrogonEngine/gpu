@@ -9,7 +9,7 @@
 // tests. Since ADR-083 the platform backends and the software backend are
 // registered by default, so a user of the public API needs no blank import.
 //
-// The package lives at github.com/gogpu/wgpu/internal/hal/allbackends, so it is
+// The package lives at github.com/trogonengine/gpu/internal/hal/allbackends, so it is
 // importable only inside this module. Importing it for side effects registers:
 //   - Vulkan backend (Windows, Linux, macOS; Android/arm64 preview)
 //   - Metal backend (macOS; iOS untested)
@@ -19,7 +19,7 @@
 //
 // After importing, reach the backends through internal/hal (GetBackend,
 // SelectBestBackend). The no-op provider is not registered here; import
-// github.com/gogpu/wgpu/internal/hal/noop explicitly when a test needs it.
+// github.com/trogonengine/gpu/internal/hal/noop explicitly when a test needs it.
 //
 // Build tags control which backends are available:
 //   - Desktop: platform GPU backends plus software fallback
@@ -28,8 +28,8 @@
 // Example usage:
 //
 //	import (
-//		_ "github.com/gogpu/wgpu/internal/hal/allbackends"
-//		"github.com/gogpu/wgpu"
+//		_ "github.com/trogonengine/gpu/internal/hal/allbackends"
+//		"github.com/trogonengine/gpu"
 //	)
 //
 //	func main() {

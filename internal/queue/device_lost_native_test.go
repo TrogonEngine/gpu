@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // lostSubmitQueue is a HAL queue whose Submit fails with a wrapped

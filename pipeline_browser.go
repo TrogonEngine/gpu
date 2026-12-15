@@ -5,7 +5,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/pipeline"
+import "github.com/trogonengine/gpu/internal/pipeline"
 
 // LateSizedBufferGroup holds the shader-required minimum buffer sizes for
 // bind group entries whose layout specifies MinBindingSize == 0.

@@ -10,7 +10,7 @@ package encoder
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 func validateRenderPassTextureViews(desc *RenderPassDescriptor) error {

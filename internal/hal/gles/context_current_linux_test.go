@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
 )
 
 // TestInstanceContextNotLeftCurrent checks that CreateInstance unbinds the

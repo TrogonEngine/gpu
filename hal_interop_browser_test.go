@@ -5,7 +5,7 @@ package wgpu
 import (
 	"testing"
 
-	publichal "github.com/gogpu/wgpu/hal"
+	publichal "github.com/trogonengine/gpu/hal"
 )
 
 // TestHALBrowserReleasedAdapter pins the per-context rule for js/wasm: the

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // BufferUses represents internal buffer usage states for tracking.

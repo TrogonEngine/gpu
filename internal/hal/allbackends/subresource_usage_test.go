@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core/track"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/core/track"
 )
 
 // WebGPU checks a usage scope per subresource: a render pass may sample one

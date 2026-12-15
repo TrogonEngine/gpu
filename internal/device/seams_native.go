@@ -36,8 +36,8 @@ package device
 // names no instance type.
 
 import (
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // InstanceHost is the device domain's view of the instance that owns it: the

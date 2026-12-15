@@ -5,7 +5,7 @@
 
 package instance
 
-import "github.com/gogpu/wgpu/internal/core"
+import "github.com/trogonengine/gpu/internal/core"
 
 // fakeDeviceRef is a minimal implementer of deviceRef: the embedded shared view
 // carries the six core methods, and Release is the only method the seam adds.

@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
 )
 
 func init() {

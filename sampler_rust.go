@@ -5,7 +5,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // Sampler represents a texture sampler.
 //

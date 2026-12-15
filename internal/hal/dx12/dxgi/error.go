@@ -8,7 +8,7 @@ package dxgi
 import (
 	"errors"
 
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 )
 
 // DXGI-specific HRESULT error codes.

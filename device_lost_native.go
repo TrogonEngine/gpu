@@ -13,8 +13,8 @@ package wgpu
 // own files, each with its own per-build note.
 
 import (
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // SetLostCallback registers fn to be invoked when the device is lost. Each

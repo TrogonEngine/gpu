@@ -3,8 +3,8 @@
 package wgpu
 
 import (
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // CommandEncoder records GPU commands for later submission.

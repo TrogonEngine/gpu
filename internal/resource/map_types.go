@@ -8,7 +8,7 @@ package resource
 import (
 	"errors"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // FEAT-WGPU-MAPPING-001 — public WebGPU-compliant Buffer mapping API.

@@ -6,7 +6,7 @@ package encoder
 // own native file: the HAL copy types are native-only, and the browser and
 // rust encoders convert straight to their backend objects.
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 func (i *ImageCopyTexture) toHAL() *hal.ImageCopyTexture {
 	if i == nil || i.Texture == nil || i.Texture.ResolveHAL() == nil {

@@ -6,8 +6,8 @@
 package core
 
 import (
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // DestroyTextureDeferred destroys a HAL texture once the device has completed

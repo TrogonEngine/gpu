@@ -5,7 +5,7 @@ package resource
 import (
 	"sync/atomic"
 
-	"github.com/gogpu/wgpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/browser"
 )
 
 // BindGroupLayout defines the structure of resource bindings for shaders.

@@ -12,12 +12,12 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/hlsl"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/hlsl"
+	"github.com/trogonengine/shader/ir"
 )
 
 // -----------------------------------------------------------------------------

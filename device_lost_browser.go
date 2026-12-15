@@ -12,8 +12,8 @@ package wgpu
 // GPUError.
 
 import (
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // SetLostCallback registers fn to be invoked when the device is lost. Each

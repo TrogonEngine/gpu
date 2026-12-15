@@ -428,7 +428,7 @@ fmt.Printf("Compute pass took %.3f ms\n", elapsedNs/1e6)
 ### Checking Errors
 
 ```go
-import "github.com/gogpu/wgpu"
+import "github.com/trogonengine/gpu"
 
 pipeline, err := device.CreateComputePipeline(desc)
 if err != nil {

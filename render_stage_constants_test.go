@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/pipeconst"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/pipeconst"
+	naga "github.com/trogonengine/shader"
 )
 
 // renderConstantsWGSL has an override in each render stage: vg only in the

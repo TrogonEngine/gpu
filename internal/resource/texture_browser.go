@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/browser"
 )
 
 // Texture represents a GPU texture.

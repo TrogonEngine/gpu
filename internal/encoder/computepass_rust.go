@@ -5,9 +5,9 @@ package encoder
 import (
 	rwgpu "github.com/go-webgpu/webgpu/wgpu"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // ComputePassEncoder records compute dispatch commands.

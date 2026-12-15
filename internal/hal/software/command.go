@@ -12,9 +12,9 @@ import (
 	"slices"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/software/raster"
-	"github.com/gogpu/wgpu/internal/hal/software/shader"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/software/raster"
+	"github.com/trogonengine/gpu/internal/hal/software/shader"
 )
 
 // command is one recorded command. It runs when the command buffer holding

@@ -21,7 +21,7 @@ package encoder
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // RenderPassColorAttachment describes a color attachment.

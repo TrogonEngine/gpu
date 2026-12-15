@@ -11,8 +11,8 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
-	"github.com/gogpu/wgpu/internal/pipelinecache"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/pipelinecache"
 )
 
 // PSOBlobStore persists driver-compiled PSO blobs keyed by descriptor hash.

@@ -6,7 +6,7 @@ import (
 	"math"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/software/internal/texcompress"
+	"github.com/trogonengine/gpu/internal/hal/software/internal/texcompress"
 )
 
 // This file selects the mip level, array layer, cube face or depth slice a

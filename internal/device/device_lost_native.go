@@ -6,8 +6,8 @@
 package device
 
 import (
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // This file is the native device domain's half of the device-lost and

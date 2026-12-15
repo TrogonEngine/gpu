@@ -16,13 +16,14 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/pendingwrites"
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/surface"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/pendingwrites"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // Adapter is the native implementation of a physical GPU. The declaration
@@ -85,6 +86,19 @@ func (a *Adapter) Identity() gputypes.AdapterIdentity {
 		return gputypes.AdapterIdentity{}
 	}
 	return a.identity
+}
+
+// MemoryBudget returns the driver's device-local memory budget and use. ok
+// is false for a nil or released adapter and for a backend without a report.
+func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) {
+	if a == nil || a.released || a.core == nil {
+		return 0, 0, false
+	}
+	m, has := a.core.HALAdapter().(hal.MemoryBudgeter)
+	if !has {
+		return 0, 0, false
+	}
+	return m.MemoryBudget()
 }
 
 // DeviceDescriptor is the implementation's mirror of the public descriptor: the
