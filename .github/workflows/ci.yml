@@ -257,8 +257,13 @@ jobs:
   # to on this account (macos-26-arm64, read from the job logs), so the arch the
   # tests prove cannot drift under a moving label. This job covers what the
   # retired Build - macos-latest and Test - macos-latest legs did.
+  #
+  # Paused since 2026-12-15: GitHub has too few macOS machines, and most jobs
+  # ended without getting one. To turn it on again, delete the `if` below
+  # and put test-macos back into the `needs` it was taken out of.
   test-macos:
     name: Test - macos-26
+    if: false
     runs-on: macos-26
     # A required gate must fail closed. TestRunGate skips itself when `sh` is
     # not in PATH; layoutcheck in WGPU_REQUIRE turns that skip into a failure.
@@ -706,7 +711,7 @@ jobs:
   gate:
     name: Test
     if: always()
-    needs: [android-arm64-preview, build, cross-compile, test, test-macos, integration-gles, corpus-vulkan, corpus-dx12, wasm-test, lint, lint-targets, formatting, deps]
+    needs: [android-arm64-preview, build, cross-compile, test, integration-gles, corpus-vulkan, corpus-dx12, wasm-test, lint, lint-targets, formatting, deps]
     runs-on: ubuntu-latest
     steps:
     - name: Every required job succeeded
