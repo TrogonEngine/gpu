@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/device"
 	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/pendingwrites"
 	"github.com/trogonengine/gpu/internal/queue"
 	"github.com/trogonengine/gpu/internal/surface"
@@ -85,6 +86,19 @@ func (a *Adapter) Identity() gputypes.AdapterIdentity {
 		return gputypes.AdapterIdentity{}
 	}
 	return a.identity
+}
+
+// MemoryBudget returns the driver's device-local memory budget and use. ok
+// is false for a nil or released adapter and for a backend without a report.
+func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) {
+	if a == nil || a.released || a.core == nil {
+		return 0, 0, false
+	}
+	m, has := a.core.HALAdapter().(hal.MemoryBudgeter)
+	if !has {
+		return 0, 0, false
+	}
+	return m.MemoryBudget()
 }
 
 // DeviceDescriptor is the implementation's mirror of the public descriptor: the
