@@ -5,6 +5,7 @@ package encoder
 import (
 	"syscall/js"
 
+	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/browser"
 	"github.com/trogonengine/gpu/internal/resource"
 )
@@ -221,14 +222,20 @@ func buildRenderPassDescriptorJS(desc *RenderPassDescriptor) js.Value {
 	if desc.DepthStencilAttachment != nil {
 		dsa := desc.DepthStencilAttachment
 		ds := &browser.RenderPassDepthStencilAttachmentJS{
-			DepthLoadOp:       browser.LoadOpToJS(dsa.DepthLoadOp),
-			DepthStoreOp:      browser.StoreOpToJS(dsa.DepthStoreOp),
 			DepthClearValue:   dsa.DepthClearValue,
 			DepthReadOnly:     dsa.DepthReadOnly,
-			StencilLoadOp:     browser.LoadOpToJS(dsa.StencilLoadOp),
-			StencilStoreOp:    browser.StoreOpToJS(dsa.StencilStoreOp),
 			StencilClearValue: dsa.StencilClearValue,
 			StencilReadOnly:   dsa.StencilReadOnly,
+		}
+		// An undefined op is how a caller says that the format has no such
+		// aspect. The browser refuses any op for one it lacks.
+		if dsa.DepthLoadOp != gputypes.LoadOpUndefined {
+			ds.DepthLoadOp = browser.LoadOpToJS(dsa.DepthLoadOp)
+			ds.DepthStoreOp = browser.StoreOpToJS(dsa.DepthStoreOp)
+		}
+		if dsa.StencilLoadOp != gputypes.LoadOpUndefined {
+			ds.StencilLoadOp = browser.LoadOpToJS(dsa.StencilLoadOp)
+			ds.StencilStoreOp = browser.StoreOpToJS(dsa.StencilStoreOp)
 		}
 		if dsa.View != nil && dsa.View.Browser() != nil {
 			ds.View = dsa.View.Browser().Ref()

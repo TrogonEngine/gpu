@@ -741,7 +741,8 @@ type RenderPassColorAttachmentJS struct {
 }
 
 // RenderPassDepthStencilAttachmentJS holds data for building a
-// GPURenderPassDepthStencilAttachment.
+// GPURenderPassDepthStencilAttachment. An aspect the view's format does not
+// have takes no ops: leave its LoadOp empty.
 type RenderPassDepthStencilAttachmentJS struct {
 	View              js.Value // GPUTextureView
 	DepthLoadOp       string   // "load" or "clear"
@@ -805,7 +806,7 @@ func BuildRenderPassDescriptor(
 		ds := newJSObject()
 		ds.Set("view", depthStencil.View)
 
-		if !depthStencil.DepthReadOnly {
+		if !depthStencil.DepthReadOnly && depthStencil.DepthLoadOp != "" {
 			ds.Set("depthLoadOp", depthStencil.DepthLoadOp)
 			ds.Set("depthStoreOp", depthStencil.DepthStoreOp)
 			if depthStencil.DepthLoadOp == "clear" {
@@ -814,7 +815,7 @@ func BuildRenderPassDescriptor(
 		}
 		ds.Set("depthReadOnly", depthStencil.DepthReadOnly)
 
-		if !depthStencil.StencilReadOnly {
+		if !depthStencil.StencilReadOnly && depthStencil.StencilLoadOp != "" {
 			ds.Set("stencilLoadOp", depthStencil.StencilLoadOp)
 			ds.Set("stencilStoreOp", depthStencil.StencilStoreOp)
 			if depthStencil.StencilLoadOp == "clear" {
