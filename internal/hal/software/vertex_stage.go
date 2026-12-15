@@ -151,7 +151,7 @@ func (r *RenderPassEncoder) newVaryingLayout(vs *vertexStage) varyingLayout {
 	}
 	var vl varyingLayout
 	for _, li := range fi.locationInputs {
-		slot := varyingSlot{width: fi.inputWidth(li.varID)}
+		slot := varyingSlot{width: li.width}
 		for _, out := range vs.outputs {
 			if out.location == li.location {
 				slot.outVar, slot.fed = out.varID, true
