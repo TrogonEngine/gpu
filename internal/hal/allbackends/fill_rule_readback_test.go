@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // The fill rule readback tests draw tilings with premultiplied alpha 0.5

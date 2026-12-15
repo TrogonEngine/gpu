@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // enumFakeAdapter is a HAL adapter that carries no state: enumeration and

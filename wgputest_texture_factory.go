@@ -3,7 +3,7 @@ package wgpu
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/wgputestbridge"
+	"github.com/trogonengine/gpu/internal/wgputestbridge"
 )
 
 func init() {

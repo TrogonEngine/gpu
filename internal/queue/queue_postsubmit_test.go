@@ -5,8 +5,8 @@ package queue
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // TestPostSubmitDropsSetsWithoutDestroyQueue verifies that a command buffer is

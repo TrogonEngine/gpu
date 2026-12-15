@@ -11,7 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // FEAT-WGPU-MAPPING-001 — WebGPU-compliant Buffer mapping state machine.

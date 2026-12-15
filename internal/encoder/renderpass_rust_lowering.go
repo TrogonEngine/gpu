@@ -2,7 +2,7 @@
 
 package encoder
 
-import "github.com/gogpu/wgpu/internal/indirect"
+import "github.com/trogonengine/gpu/internal/indirect"
 
 // lowerRustIndexedIndirect lowers one counted span through the Rust adapter's
 // single-record interface. Invalid positive spans delegate exactly one failing

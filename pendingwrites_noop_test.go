@@ -7,9 +7,9 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	"github.com/gogpu/wgpu/internal/pendingwrites"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/pendingwrites"
 )
 
 // TestPendingWritesNonBatchingOverRealHAL keeps one end-to-end test of the

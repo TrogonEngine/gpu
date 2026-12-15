@@ -14,11 +14,11 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/naga/msl"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/msl"
 )
 
 // Vertex buffer indices are assigned from the end of the range and count down.

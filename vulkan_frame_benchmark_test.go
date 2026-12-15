@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	_ "github.com/gogpu/wgpu/internal/hal/vulkan"
+	wgpu "github.com/trogonengine/gpu"
+	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
 )
 
 const vulkanFrameBenchmarkShader = `

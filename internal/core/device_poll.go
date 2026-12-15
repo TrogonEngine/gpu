@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // FEAT-WGPU-MAPPING-001 — per-Device pending-map triage.

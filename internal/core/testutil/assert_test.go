@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/core/testutil"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core/testutil"
 )
 
 func TestAssertNoError(t *testing.T) {

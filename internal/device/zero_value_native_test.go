@@ -40,9 +40,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // deviceReceiver is one of the two receivers every zero-value answer is pinned

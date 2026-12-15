@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/wgputest"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/wgputest"
 )
 
 // TestDetachedTextureDeviceOperation pins the second half of the contract: an

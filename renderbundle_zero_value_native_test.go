@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/hal/noop"
 )
 
 // The zero-value contract of the public RenderBundle and RenderBundleEncoder

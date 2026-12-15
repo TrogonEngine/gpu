@@ -9,8 +9,8 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/instance"
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/instance"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // InstanceDescriptor configures instance creation.

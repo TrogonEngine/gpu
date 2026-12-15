@@ -34,10 +34,10 @@ package queue
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/resource"
-	"github.com/gogpu/wgpu/internal/stencilblit"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/stencilblit"
 )
 
 // DeviceHost is the queue domain's seam view of the device: the shared

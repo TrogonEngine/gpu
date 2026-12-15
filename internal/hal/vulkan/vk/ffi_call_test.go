@@ -14,8 +14,8 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
-	"github.com/gogpu/naga"
+	"github.com/trogonengine/goffi/ffi"
+	naga "github.com/trogonengine/shader"
 )
 
 const drawFixtureWGSL = `

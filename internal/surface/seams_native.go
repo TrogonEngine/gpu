@@ -38,8 +38,8 @@ package surface
 // surface's nil checks keep their meaning across the interface.
 
 import (
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // DeviceHost is the surface domain's seam view of the device: the shared

@@ -9,8 +9,8 @@ import (
 	"errors"
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
-	"github.com/go-webgpu/goffi/types"
+	"github.com/trogonengine/goffi/ffi"
+	"github.com/trogonengine/goffi/types"
 )
 
 // Allocation-free FFI calls for the generated wrappers (commands_gen.go).

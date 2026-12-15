@@ -10,8 +10,8 @@ import (
 	"image"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
 )
 
 // Queue implements hal.Queue for OpenGL on Linux.

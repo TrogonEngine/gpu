@@ -5,7 +5,7 @@ package wgpu
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/hal/noop"
 )
 
 // The zero-value contract of the wrapped encoder types (ADR-070 §6, S4). The

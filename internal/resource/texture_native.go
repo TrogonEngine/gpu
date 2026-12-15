@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Texture represents a GPU texture.

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // The sRGB view tests reinterpret an RGBA8Unorm texture through an

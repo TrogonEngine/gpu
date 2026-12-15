@@ -10,9 +10,9 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // encoderBuffer maps a public buffer wrapper to its resource handle. A

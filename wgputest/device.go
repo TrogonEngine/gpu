@@ -9,9 +9,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/wgputest/internal/backend"
-	"github.com/gogpu/wgpu/wgputest/internal/device"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/wgputest/internal/backend"
+	"github.com/trogonengine/gpu/wgputest/internal/device"
 )
 
 // NewSoftwareDevice returns a device and queue on the Pure Go software

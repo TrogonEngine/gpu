@@ -2,7 +2,7 @@
 
 package noop
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // Register registers the noop backend with the HAL registry.
 //

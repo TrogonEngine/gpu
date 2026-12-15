@@ -4,11 +4,11 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/pendingwrites"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/pendingwrites"
 )
 
 // newDeviceFromHAL is the constructor behind the wgputest factory and the

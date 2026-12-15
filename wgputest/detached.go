@@ -6,8 +6,8 @@ package wgputest
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/wgputest/internal/device"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/wgputest/internal/device"
 )
 
 // NewDetachedTexture returns a *wgpu.Texture that carries the descriptor's

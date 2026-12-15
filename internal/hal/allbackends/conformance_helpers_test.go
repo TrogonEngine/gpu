@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // Helpers of the conformance_*_test.go tests: small RGBA8 scenes read back as bytes.

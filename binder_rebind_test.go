@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // rebindLayout returns a layout with one uniform buffer entry; layouts made

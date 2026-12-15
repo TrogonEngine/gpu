@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // Public API sentinel errors.

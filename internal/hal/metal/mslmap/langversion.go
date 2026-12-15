@@ -3,7 +3,7 @@
 
 package mslmap
 
-import "github.com/gogpu/naga/msl"
+import "github.com/trogonengine/shader/msl"
 
 // Platform is the Apple operating system a Metal device runs on. Go targets
 // only macOS and iOS among Apple's systems.

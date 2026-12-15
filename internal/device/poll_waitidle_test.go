@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/queue"
 )
 
 // waitIdleFailDevice is the HAL double whose WaitIdle reports a device-loss

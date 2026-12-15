@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	"github.com/gogpu/wgpu/wgputest"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/wgputest"
 )
 
 // TestImportDoesNotRegisterNoop guards the factory's private noop instance:

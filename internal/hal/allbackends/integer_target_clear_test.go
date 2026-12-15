@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestIntegerTargetClearReadback clears an integer color target and reads the

@@ -10,7 +10,7 @@ import (
 	"math"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/software/raster"
+	"github.com/trogonengine/gpu/internal/hal/software/raster"
 )
 
 // sRGB transfer function (IEC 61966-2-1, the curve WebGPU's *-srgb formats

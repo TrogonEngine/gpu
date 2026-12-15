@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/naga/msl"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/msl"
 )
 
 // wgslRuntimeArray calls arrayLength() on a runtime-sized storage array and

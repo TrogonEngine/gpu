@@ -15,8 +15,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core"
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 // newMockInstance builds an instance over a mock core instance, without a GPU.

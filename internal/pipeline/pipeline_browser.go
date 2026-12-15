@@ -5,8 +5,8 @@ package pipeline
 import (
 	"sync/atomic"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // LateSizedBufferGroup holds the shader-required minimum buffer sizes for

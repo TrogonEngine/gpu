@@ -8,10 +8,10 @@ import (
 	"slices"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // vertexBufferAlignment is the alignment of a vertex buffer offset

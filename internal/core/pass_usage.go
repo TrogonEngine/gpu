@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // BindGroupBufferUse is one buffer binding of a bind group and the usage the

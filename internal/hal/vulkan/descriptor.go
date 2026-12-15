@@ -11,7 +11,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // DescriptorCounts tracks the number of descriptors by type.

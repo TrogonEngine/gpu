@@ -19,12 +19,12 @@ import (
 	rwgpu "github.com/go-webgpu/webgpu/wgpu"
 	"github.com/gogpu/gputypes"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/loststate"
-	"github.com/gogpu/wgpu/internal/pipeconst"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/pipeconst"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Device represents a logical GPU device on the rust build: it wraps a

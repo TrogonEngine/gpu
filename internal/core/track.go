@@ -8,7 +8,7 @@
 
 package core
 
-import "github.com/gogpu/wgpu/internal/core/track"
+import "github.com/trogonengine/gpu/internal/core/track"
 
 // TrackerIndexAllocators manages tracker indices per resource type.
 //

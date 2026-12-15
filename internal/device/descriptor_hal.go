@@ -19,8 +19,8 @@ package device
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // BindGroupDescriptor is the internal form of a public bind group descriptor:

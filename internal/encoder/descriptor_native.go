@@ -2,7 +2,7 @@
 
 package encoder
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // RenderPassDescriptor describes a render pass.
 type RenderPassDescriptor struct {

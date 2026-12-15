@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestLayeredTextureCopyRoundTrip fills a whole mip level of a 3D texture and

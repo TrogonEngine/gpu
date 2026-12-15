@@ -11,7 +11,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 func TestZeroValueContract(t *testing.T) {

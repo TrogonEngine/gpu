@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // Compile-time assertion: Surface must implement all public API methods (ADR-047).

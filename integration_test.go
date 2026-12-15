@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // createTestDevice creates an Instance, Adapter, and Device for integration testing.

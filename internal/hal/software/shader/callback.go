@@ -2,7 +2,7 @@
 
 package shader
 
-import "github.com/gogpu/wgpu/internal/hal/software/raster"
+import "github.com/trogonengine/gpu/internal/hal/software/raster"
 
 // VertexShaderFunc transforms a vertex from object space to clip space.
 // It receives vertex data and returns a clip-space vertex with position and attributes.

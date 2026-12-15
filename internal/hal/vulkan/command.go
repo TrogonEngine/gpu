@@ -10,9 +10,9 @@ import (
 	"runtime"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
-	"github.com/gogpu/wgpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/indirect"
 )
 
 // CommandBuffer holds a recorded Vulkan command buffer.

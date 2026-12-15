@@ -5,7 +5,7 @@ package resource
 import (
 	"errors"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // MapMode selects the type of access requested for a buffer mapping.

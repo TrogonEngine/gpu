@@ -10,7 +10,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/pipeconst"
+	"github.com/trogonengine/gpu/internal/pipeconst"
 )
 
 // TestRustPipelineConstants checks that pipeline constants on any stage are

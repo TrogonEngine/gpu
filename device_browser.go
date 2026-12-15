@@ -17,9 +17,9 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Device represents a logical GPU device.

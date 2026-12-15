@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/dxgi"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
 )
 
 // TestDeviceRemovedErrorWrapsBoth checks the error built on device removal:

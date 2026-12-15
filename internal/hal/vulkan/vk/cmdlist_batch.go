@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
+	"github.com/trogonengine/goffi/ffi"
 )
 
 // flushBatch makes the recorded calls of every chunk in order with one

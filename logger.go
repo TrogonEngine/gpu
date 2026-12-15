@@ -5,7 +5,7 @@ package wgpu
 import (
 	"log/slog"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // SetLogger configures the logger for the entire wgpu stack (public API,

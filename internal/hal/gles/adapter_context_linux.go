@@ -10,10 +10,10 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/gogpu/wgpu/internal/eglrefs"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/eglrefs"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // ErrContextReleased is returned when an EGL context is used after the last

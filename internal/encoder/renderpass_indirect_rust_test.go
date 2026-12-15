@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // The rust lowering's white-box test moved here with the function (S5's Move).

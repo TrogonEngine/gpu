@@ -5,7 +5,7 @@ package device
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // A texture without a core texture (a surface texture) has no recorded

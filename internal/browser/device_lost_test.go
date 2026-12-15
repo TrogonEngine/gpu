@@ -18,7 +18,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/loststate"
 )
 
 // lostTestDevice builds the in-package seam fixture: a device with a live lost

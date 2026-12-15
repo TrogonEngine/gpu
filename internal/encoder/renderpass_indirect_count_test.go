@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/indirect"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // The indirect-count white-box tests moved here from the root package with

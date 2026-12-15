@@ -8,7 +8,7 @@ package vulkan
 import (
 	"sync"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // deviceChildren records the objects a device created that are still alive,

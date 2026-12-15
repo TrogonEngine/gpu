@@ -8,8 +8,8 @@ import (
 	"syscall/js"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // The browser indirect-draw white-box test moved here with the pass (S5's

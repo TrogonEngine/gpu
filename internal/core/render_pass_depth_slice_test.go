@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // depthSliceTexture is a 16x16x8 3D render target with 3 mips: depth 8 at

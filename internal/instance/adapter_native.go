@@ -16,13 +16,13 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/pendingwrites"
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/surface"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/pendingwrites"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // Adapter is the native implementation of a physical GPU. The declaration

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // =============================================================================

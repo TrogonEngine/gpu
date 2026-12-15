@@ -11,8 +11,8 @@ import (
 	"unicode/utf16"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/dxgi"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
 )
 
 func adapterDesc(name string, vendor, device uint32, flags dxgi.DXGI_ADAPTER_FLAG) dxgi.DXGI_ADAPTER_DESC1 {

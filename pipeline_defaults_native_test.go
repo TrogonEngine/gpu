@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // TestRenderPipelineToHALSpecDefaults checks that the native conversion hands

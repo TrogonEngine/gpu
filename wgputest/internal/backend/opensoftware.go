@@ -5,7 +5,7 @@
 
 package backend
 
-import "github.com/gogpu/wgpu/internal/hal/software"
+import "github.com/trogonengine/gpu/internal/hal/software"
 
 // OpenSoftware opens a private Pure Go software instance.
 //

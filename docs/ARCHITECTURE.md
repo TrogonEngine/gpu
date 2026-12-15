@@ -6,7 +6,7 @@ This document describes the architecture of `wgpu` — the unified Go WebGPU pac
 
 **If implementation CAN be hidden — it MUST be hidden.**
 
-The root package (`github.com/gogpu/wgpu`) is the public API. Implementation lives in `internal/core` (validation and state tracking), `internal/hal` (backends) and other `internal/` sub-packages (browser backend, indirect draw helpers, pipeline cache, ray tracing, shader lowering, render-loop threading). The public interop surface is the thin `hal` package — `BackendKind` and `Handles`, with the `Instance.HAL()`, `Adapter.HAL()`, `Device.HAL()` and `Surface.HAL()` accessors — which reports the native objects behind a wgpu object; the backends themselves are not importable because they live under `internal/` (#329).
+The root package (`github.com/trogonengine/gpu`) is the public API. Implementation lives in `internal/core` (validation and state tracking), `internal/hal` (backends) and other `internal/` sub-packages (browser backend, indirect draw helpers, pipeline cache, ray tracing, shader lowering, render-loop threading). The public interop surface is the thin `hal` package — `BackendKind` and `Handles`, with the `Instance.HAL()`, `Adapter.HAL()`, `Device.HAL()` and `Surface.HAL()` accessors — which reports the native objects behind a wgpu object; the backends themselves are not importable because they live under `internal/` (#329).
 
 New implementation code goes into `internal/` sub-packages, where Go's `internal/` mechanism keeps it out of the public API.
 
@@ -17,7 +17,7 @@ Like Chrome (Dawn) and Firefox (wgpu) implementing the same W3C WebGPU spec, `wg
 ```
 ┌─────────────────────────────────────────────────┐
 │                   User Code                     │
-│   import "github.com/gogpu/wgpu"                │
+│   import "github.com/trogonengine/gpu"                │
 │   Same *Device, *Buffer, *Texture on all paths  │
 └──────────┬──────────────────┬──────────────┬────┘
            │ (default)        │ -tags rust   │ js,wasm
@@ -359,7 +359,7 @@ See [SURFACE-TARGETS.md](SURFACE-TARGETS.md) for the exhaustive API mapping.
 Backends register via `init()` functions. Importing the root package registers the platform backends by default (ADR-083), and since v0.35.0 the Pure Go software backend is part of that default registration, outside the default adapter set; applications need no blank import. `internal/hal/allbackends` auto-registers the platform-appropriate set for the repository's own examples and tests:
 
 ```go
-import _ "github.com/gogpu/wgpu/internal/hal/allbackends"
+import _ "github.com/trogonengine/gpu/internal/hal/allbackends"
 ```
 
 Platform selection (`internal/hal/allbackends/`):
@@ -466,10 +466,10 @@ gogpu (app framework) / gg (2D graphics)
 ```
 
 External dependencies (versions: see `go.mod`):
-- `github.com/gogpu/naga` — shader compiler (WGSL → SPIR-V / MSL / GLSL / HLSL / DXIL), Pure Go
+- `github.com/trogonengine/shader` — shader compiler (WGSL → SPIR-V / MSL / GLSL / HLSL / DXIL), Pure Go
 - `github.com/gogpu/gputypes` — shared WebGPU type definitions
 - `github.com/gogpu/gpucontext` — shared interfaces (DeviceProvider, PlatformProvider)
-- `github.com/go-webgpu/goffi` — Pure Go FFI for Vulkan/Metal/GLES/DX12 symbol loading (Android Bionic support)
+- `github.com/trogonengine/goffi` — Pure Go FFI for Vulkan/Metal/GLES/DX12 symbol loading (Android Bionic support)
 - `github.com/go-webgpu/webgpu` — Rust FFI backend (`-tags rust`, wgpu-native v29)
 - `golang.org/x/sys` — platform syscall definitions
 

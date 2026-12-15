@@ -29,8 +29,8 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/core"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // TestInternalZeroValueInstance pins the nil receiver's answers: the instance

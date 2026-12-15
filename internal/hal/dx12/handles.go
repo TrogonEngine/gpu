@@ -8,7 +8,7 @@ package dx12
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/handletable"
+	"github.com/trogonengine/gpu/internal/handletable"
 )
 
 // resourceHandles maps the NativeHandle values of a device's buffers,

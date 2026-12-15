@@ -9,11 +9,11 @@ import (
 	// Windows-specific HAL backend imports.
 
 	// Vulkan backend - primary backend on Windows.
-	_ "github.com/gogpu/wgpu/internal/hal/vulkan"
+	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
 
 	// DX12 backend - alternative high-performance backend.
-	_ "github.com/gogpu/wgpu/internal/hal/dx12"
+	_ "github.com/trogonengine/gpu/internal/hal/dx12"
 
 	// OpenGL ES backend - fallback for systems without Vulkan/DX12.
-	_ "github.com/gogpu/wgpu/internal/hal/gles"
+	_ "github.com/trogonengine/gpu/internal/hal/gles"
 )

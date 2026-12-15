@@ -2,7 +2,7 @@
 
 package core
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // indirectCountInactive reports whether an indirect-count draw should be skipped.
 func (p *CoreRenderPassEncoder) indirectCountInactive(maxDrawCount uint32) bool {

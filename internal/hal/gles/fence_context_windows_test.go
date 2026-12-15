@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // TestFencePollingTakesAdapterContext checks that every entry point that

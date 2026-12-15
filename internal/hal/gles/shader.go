@@ -11,12 +11,12 @@ import (
 	"log/slog"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/glsl"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/glsl"
+	"github.com/trogonengine/shader/ir"
 )
 
 // newShaderModule lowers the WGSL of desc to IR once. GLSL is written per

@@ -5,7 +5,7 @@ package wgpu
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 func TestQuerySet_NilSafeAccessors(t *testing.T) {

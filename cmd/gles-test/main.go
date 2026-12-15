@@ -13,10 +13,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
-	"github.com/gogpu/wgpu/internal/hal/gles/wgl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal/gles/wgl"
 )
 
 var (

@@ -20,7 +20,7 @@ package instance
 // SetInstance parameter never names *instance.Instance. This file is the return
 // path.
 
-import "github.com/gogpu/wgpu/internal/core"
+import "github.com/trogonengine/gpu/internal/core"
 
 // deviceRef is what the instance keeps per adopted device: the shared view is
 // the registry key, Release is the teardown call.

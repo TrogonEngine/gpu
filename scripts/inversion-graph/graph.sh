@@ -41,7 +41,7 @@ grep_into() {
 }
 
 grep_into 'go:build'              '*.go'       "$OUT/tags"
-grep_into 'github.com/gogpu/wgpu' '*.go'       "$OUT/imports"
+grep_into 'github.com/trogonengine/gpu' '*.go'       "$OUT/imports"
 grep_into '^package'              '*_test.go'  "$OUT/testkind"
 
 sed 's/^HEAD://' "$OUT/tags.raw" |

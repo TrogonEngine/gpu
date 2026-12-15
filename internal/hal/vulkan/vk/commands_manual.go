@@ -12,7 +12,7 @@ package vk
 import (
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
+	"github.com/trogonengine/goffi/ffi"
 )
 
 // CmdWriteTimestamp wraps vkCmdWriteTimestamp.

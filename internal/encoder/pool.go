@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Pool pools hal.CommandEncoder instances to avoid creating expensive GPU

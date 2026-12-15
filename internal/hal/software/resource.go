@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/software/shader"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/software/shader"
+	"github.com/trogonengine/gpu/internal/shaderir"
 )
 
 // nextResourceID is a monotonic counter for assigning unique IDs to software resources.

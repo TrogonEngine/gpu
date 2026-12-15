@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // ADR-070 S1 F1 — the mapping path's allocation gates as normal tests.

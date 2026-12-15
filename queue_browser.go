@@ -5,8 +5,8 @@ package wgpu
 import (
 	"syscall/js"
 
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Queue handles command submission and data transfers.

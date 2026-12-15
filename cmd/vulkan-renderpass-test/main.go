@@ -20,8 +20,8 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/gogpu/naga"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	naga "github.com/trogonengine/shader"
 )
 
 func main() {

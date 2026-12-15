@@ -10,7 +10,7 @@ import (
 	"math"
 	"testing"
 
-	naga "github.com/gogpu/naga"
+	naga "github.com/trogonengine/shader"
 )
 
 // Buffer layout tests (P1-SW-022). The expected words come from the WGSL

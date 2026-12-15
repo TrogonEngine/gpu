@@ -6,8 +6,8 @@ package mslmap_test
 import (
 	"testing"
 
-	"github.com/gogpu/naga/msl"
-	"github.com/gogpu/wgpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
+	"github.com/trogonengine/shader/msl"
 )
 
 // TestLanguageVersion checks the OS to MSL version table of Rust wgpu-hal

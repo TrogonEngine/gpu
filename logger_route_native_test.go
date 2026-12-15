@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // syncBuffer is a bytes.Buffer safe for the cleanup goroutine to write while

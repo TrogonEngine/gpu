@@ -7,7 +7,7 @@ import (
 	// Aliased because SurfaceTargetFromWaylandSurface names its wl_surface
 	// parameter "surface", as its public signature always has; the alias keeps
 	// the imported package visible without shadowing.
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 // ErrInvalidSurfaceTarget is returned when a surface target is empty or has

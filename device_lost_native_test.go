@@ -20,7 +20,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // lostSubmitHALQueue is the noop queue with a failing Submit: it wraps the

@@ -32,17 +32,17 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/core/track"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/loststate"
-	"github.com/gogpu/wgpu/internal/pipeline"
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/resource"
-	"github.com/gogpu/wgpu/internal/stencilblit"
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/loststate"
+	"github.com/trogonengine/gpu/internal/pipeline"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/stencilblit"
+	"github.com/trogonengine/gpu/internal/surface"
+	"github.com/trogonengine/shader/ir"
 )
 
 // Device is the device domain's implementation: the core device state, the

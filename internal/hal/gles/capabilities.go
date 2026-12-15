@@ -17,9 +17,9 @@ import (
 	"strings"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/glsl"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/shader/glsl"
 )
 
 // AdapterCapabilities holds parsed adapter information queried from GL at

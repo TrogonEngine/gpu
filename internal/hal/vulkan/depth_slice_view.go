@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // depthSliceViews creates and keeps the 2D views of single depth slices of a

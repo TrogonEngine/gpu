@@ -5,7 +5,7 @@ package vulkan
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // TestLimitsWorkgroupsPerDimensionIsTheSmallest checks that the one WebGPU

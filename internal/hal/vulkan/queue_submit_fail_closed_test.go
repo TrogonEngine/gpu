@@ -6,7 +6,7 @@ package vulkan
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 // TestSubmitBreaksOnlyTheSwapchainItCannotValidate checks that a swapchain

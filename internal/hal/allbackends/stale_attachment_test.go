@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // staleColorSize is the side of mip level 0 of the color texture; its mip

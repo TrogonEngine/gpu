@@ -7,7 +7,7 @@ package metal
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 func renderPipelineICBCandidate(desc *hal.RenderPipelineDescriptor) bool {

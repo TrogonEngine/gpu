@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // TestInstancePlaceholderMarkedAtCreationRegistration pins R1 at the second

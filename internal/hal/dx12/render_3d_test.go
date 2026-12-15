@@ -11,8 +11,8 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 )
 
 // TestTexture3DRTVDesc checks the per-pass render target view of a 3D color

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // ErrInvalidDisplayHandle is returned by CreateInstance for a DisplayHandle

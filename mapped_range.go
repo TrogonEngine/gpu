@@ -3,7 +3,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // MappedRange is a safe view over a region of a mapped GPU buffer. The
 // implementation is pooled in internal/resource; this declaration is the

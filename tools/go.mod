@@ -1,4 +1,4 @@
-module github.com/gogpu/wgpu/tools
+module github.com/trogonengine/gpu/tools
 
 go 1.26.0
 

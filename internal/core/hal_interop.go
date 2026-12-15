@@ -3,8 +3,8 @@
 package core
 
 import (
-	publichal "github.com/gogpu/wgpu/hal"
-	halpkg "github.com/gogpu/wgpu/internal/hal"
+	publichal "github.com/trogonengine/gpu/hal"
+	halpkg "github.com/trogonengine/gpu/internal/hal"
 )
 
 // HALHandles reports the native objects behind the device, for

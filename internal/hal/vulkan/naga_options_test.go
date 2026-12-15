@@ -8,9 +8,9 @@ package vulkan
 import (
 	"testing"
 
-	"github.com/gogpu/naga/backend"
-	"github.com/gogpu/naga/spirv"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/spirv"
 )
 
 // TestSPIRVOptionsPerDevice pins the naga SPIR-V options to Rust wgpu-hal's

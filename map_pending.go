@@ -6,7 +6,7 @@ package wgpu
 import (
 	"context"
 
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // MapPending is a handle to an in-flight Buffer.MapAsync. The implementation

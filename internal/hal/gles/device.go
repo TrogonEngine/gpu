@@ -11,11 +11,11 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/glsl"
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
-	"github.com/gogpu/wgpu/internal/handletable"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/handletable"
+	"github.com/trogonengine/shader/glsl"
+	"github.com/trogonengine/shader/ir"
 )
 
 // Device implements hal.Device for OpenGL.

@@ -9,4 +9,4 @@ package wgpu
 // keeps its adapters and picks. Select it with
 // RequestAdapterOptions.ForceFallbackAdapter or a BackendsSoftware mask; build
 // with -tags wgpu_nosoftware to leave it out of the binary.
-import _ "github.com/gogpu/wgpu/internal/hal/software"
+import _ "github.com/trogonengine/gpu/internal/hal/software"

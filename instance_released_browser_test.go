@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // The browser build's public ErrReleased identity (ADR-070 §15.1). The sentinel

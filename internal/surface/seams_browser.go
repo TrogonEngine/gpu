@@ -10,7 +10,7 @@
 // lives here; the root package keeps a declaration layer over it.
 package surface
 
-import "github.com/gogpu/wgpu/internal/browser"
+import "github.com/trogonengine/gpu/internal/browser"
 
 // DeviceHost is the surface domain's seam view of the device, sized by measure:
 // one method. The browser surface never touches the device beyond the GPUDevice

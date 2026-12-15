@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // copyRig is a device with the textures and buffers the copy range tests use.

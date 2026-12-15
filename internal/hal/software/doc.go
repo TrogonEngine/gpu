@@ -60,7 +60,7 @@
 //
 // Example:
 //
-//	import _ "github.com/gogpu/wgpu/internal/hal/software"
+//	import _ "github.com/trogonengine/gpu/internal/hal/software"
 //
 //	// The software backend registers by default since v0.35.0 (ADR-083); an
 //	// explicit import is needed only to use the package directly.

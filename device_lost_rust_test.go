@@ -16,9 +16,9 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/device"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 func newRustTestDevice() *Device {

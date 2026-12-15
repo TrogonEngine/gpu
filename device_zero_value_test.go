@@ -18,8 +18,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/core"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // mustNotPanic runs fn and reports a panic as a test failure, so one regressed

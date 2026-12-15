@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/encoder"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	"github.com/gogpu/wgpu/internal/pendingwrites"
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	"github.com/trogonengine/gpu/internal/pendingwrites"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 // mockBatchingQueue is the batching HAL queue double for the pending-writes

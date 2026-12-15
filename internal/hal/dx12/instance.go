@@ -29,9 +29,9 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/dx12/d3d12"
-	"github.com/gogpu/wgpu/internal/hal/dx12/dxgi"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
+	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
 )
 
 // Backend implements hal.Backend for DirectX 12.

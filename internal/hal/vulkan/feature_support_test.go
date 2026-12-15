@@ -10,7 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 func float16Int8(shaderFloat16 bool) *vk.PhysicalDeviceShaderFloat16Int8Features {

@@ -15,10 +15,10 @@ import (
 	"errors"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/queue"
-	"github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/queue"
+	"github.com/trogonengine/gpu/internal/surface"
 )
 
 // errTestNoShaderModules is the double's shader-module answer: the core

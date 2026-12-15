@@ -5,7 +5,7 @@ package dx12
 import (
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/dx12/dxgi"
+	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
 )
 
 // TestLegacyAdapterIdentity pins the DX12 legacy enumeration path's identity

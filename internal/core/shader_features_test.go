@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/naga/valid"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/shader/valid"
 )
 
 func TestValidateShaderModuleFeatures_EmptySource(t *testing.T) {

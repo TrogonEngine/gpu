@@ -5,7 +5,7 @@ package encoder
 import (
 	"fmt"
 
-	"github.com/gogpu/wgpu/internal/core"
+	"github.com/trogonengine/gpu/internal/core"
 )
 
 // This is the render bundle execution path of the render pass encoder: the

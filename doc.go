@@ -8,7 +8,7 @@
 //
 // Import this package; the platform backends are registered automatically:
 //
-//	import "github.com/gogpu/wgpu"
+//	import "github.com/trogonengine/gpu"
 //
 //	instance, err := wgpu.CreateInstance(nil)
 //	// ...

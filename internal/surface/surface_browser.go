@@ -19,8 +19,8 @@ import (
 	"syscall/js"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/browser"
-	"github.com/gogpu/wgpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/browser"
+	"github.com/trogonengine/gpu/internal/resource"
 )
 
 // Surface is the implementation of a platform rendering surface on the browser

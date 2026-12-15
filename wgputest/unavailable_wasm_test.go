@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/wgputest"
+	"github.com/trogonengine/gpu/wgputest"
 )
 
 // TestUnavailableOnWasm: the Pure Go backends do not build for js/wasm.

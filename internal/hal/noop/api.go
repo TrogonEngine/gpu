@@ -4,7 +4,7 @@ package noop
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // API implements hal.Backend for the noop backend.

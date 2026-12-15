@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/shaderir"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/shaderir"
 )
 
 // TestCreateShaderModuleLowersOnce checks that a WGSL module is parsed and

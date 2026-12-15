@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal/gles/egl"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal/gles/egl"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // TestSecondInstanceSurvivesFirstDestroy is the shared-EGLDisplay case of

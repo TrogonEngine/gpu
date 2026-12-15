@@ -56,7 +56,7 @@ require_checkout() {
 # the default build is compiled separately to prove it still works.
 vulkan_only_tags="wgpu_nogles,wgpu_nosoftware"
 
-goffi_module=github.com/go-webgpu/goffi
+goffi_module=github.com/trogonengine/goffi
 # Compare the import version and the effective source against the checked-in
 # module. A workspace must not redirect the preview to a different checkout.
 goffi_format='{{.Version}}{{with .Replace}} => {{.Path}}@{{.Version}}{{end}}'
@@ -152,7 +152,7 @@ audit_source_selection() {
 	fi
 
 	(cd "$root" && env "${env_args[@]}" go list -tags "$vulkan_only_tags" -deps ./examples/triangle-headless) >"$dependencies"
-	if grep -Eq 'github.com/gogpu/wgpu/internal/hal/(gles|software)$' "$dependencies"; then
+	if grep -Eq 'github.com/trogonengine/gpu/internal/hal/(gles|software)$' "$dependencies"; then
 		echo "the Vulkan-only Android dependency graph contains a GLES or software fallback" >&2
 		exit 1
 	fi

@@ -9,8 +9,8 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/instance"
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	"github.com/trogonengine/gpu/internal/instance"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 // DeviceDescriptor configures device creation.

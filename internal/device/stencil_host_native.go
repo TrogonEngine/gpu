@@ -20,9 +20,9 @@ package device
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/resource"
-	"github.com/gogpu/wgpu/internal/stencilblit"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/resource"
+	"github.com/trogonengine/gpu/internal/stencilblit"
 )
 
 // stencilHost is the payload's view of the device. The queue's and the

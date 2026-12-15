@@ -8,8 +8,8 @@ import (
 	"math/bits"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/pipeconst"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/pipeconst"
 )
 
 // ValidateTextureDescriptor validates a texture descriptor against device limits and features.

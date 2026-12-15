@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu"
-	"github.com/gogpu/wgpu/internal/hal"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // Dynamic offsets (P1-DX12-059, #343): a bind group layout entry with

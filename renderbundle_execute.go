@@ -2,7 +2,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/encoder"
+import "github.com/trogonengine/gpu/internal/encoder"
 
 // The root side of the render bundle execution path: the public
 // RenderPassEncoder.ExecuteBundles method, which converts the public wrappers

@@ -19,8 +19,8 @@ package gl
 import (
 	"unsafe"
 
-	"github.com/go-webgpu/goffi/ffi"
-	"github.com/go-webgpu/goffi/types"
+	"github.com/trogonengine/goffi/ffi"
+	"github.com/trogonengine/goffi/types"
 )
 
 // Common CallInterface signatures (reused across multiple GL functions)

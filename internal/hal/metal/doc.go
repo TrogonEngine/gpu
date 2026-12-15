@@ -10,7 +10,7 @@
 //
 // # Architecture
 //
-// The Metal backend uses Pure Go FFI via github.com/go-webgpu/goffi
+// The Metal backend uses Pure Go FFI via github.com/trogonengine/goffi
 // to call into Apple's Metal.framework and Objective-C runtime without
 // requiring CGO. This enables zero-CGO cross-compilation for macOS/iOS.
 //

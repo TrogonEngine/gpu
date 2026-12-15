@@ -3,7 +3,7 @@
 
 package wgpu
 
-import "github.com/gogpu/wgpu/internal/resource"
+import "github.com/trogonengine/gpu/internal/resource"
 
 // MapMode selects the type of access requested for a buffer mapping.
 // Values match WebGPU spec §5.3.2 GPUMapMode.

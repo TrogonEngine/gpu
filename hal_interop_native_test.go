@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/core"
-	"github.com/gogpu/wgpu/internal/hal/noop"
-	instancepkg "github.com/gogpu/wgpu/internal/instance"
-	surfacepkg "github.com/gogpu/wgpu/internal/surface"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/hal/noop"
+	instancepkg "github.com/trogonengine/gpu/internal/instance"
+	surfacepkg "github.com/trogonengine/gpu/internal/surface"
 )
 
 // TestHALAccessorSignatures pins the method set: all four accessors take no

@@ -15,7 +15,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
 )
 
 // TestErrorScopeContractRustGuard pins the nil-receiver guard: a nil device

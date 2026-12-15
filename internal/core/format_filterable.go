@@ -4,7 +4,7 @@ package core
 
 import (
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // isUnfilterable32BitFloatFormat reports 32-bit float formats that require

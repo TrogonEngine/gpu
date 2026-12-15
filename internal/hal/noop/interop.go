@@ -3,8 +3,8 @@
 package noop
 
 import (
-	publichal "github.com/gogpu/wgpu/hal"
-	"github.com/gogpu/wgpu/internal/hal"
+	publichal "github.com/trogonengine/gpu/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 var (

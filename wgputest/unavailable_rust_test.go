@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gogpu/wgpu/wgputest"
+	"github.com/trogonengine/gpu/wgputest"
 )
 
 // TestUnavailableUnderRust: the Pure Go device implementation is not compiled

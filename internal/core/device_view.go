@@ -5,7 +5,7 @@
 
 package core
 
-import "github.com/gogpu/wgpu/internal/hal"
+import "github.com/trogonengine/gpu/internal/hal"
 
 // PollType selects the blocking behavior of the device view's Poll.
 //
