@@ -221,22 +221,23 @@ func (t *Texture) rowOffset(r copyRegion, z, row uint32) uint64 {
 	return t.subresourceOffset(r.level, r.origin.Z+z) + uint64(r.origin.Y/bh+row)*rowPitch + uint64(r.origin.X/bw)*bytes
 }
 
-// bufferRowOffset returns the byte offset of block row row of image z of
-// region r in linear memory laid out by layout: rows BytesPerRow apart
+// bufferPitches returns the bytes between block rows, and between images,
+// of region r in linear memory laid out by layout: rows BytesPerRow apart
 // (tight when 0) and images RowsPerImage block rows apart (the region's
 // block rows when 0). RowsPerImage counts texel block rows, as WebGPU's
 // GPUTexelCopyBufferLayout and hal.ImageDataLayout define it: for a
-// block-compressed format a block row is four texel rows.
-func (t *Texture) bufferRowOffset(r copyRegion, layout hal.ImageDataLayout, z, row uint32) uint64 {
-	stride := uint64(layout.BytesPerRow)
-	if stride == 0 {
-		stride = r.rowBytes
+// block-compressed format a block row is four texel rows. Image z's block
+// row row starts at layout.Offset + z*imagePitch + row*rowPitch.
+func bufferPitches(r copyRegion, layout hal.ImageDataLayout) (rowPitch, imagePitch uint64) {
+	rowPitch = uint64(layout.BytesPerRow)
+	if rowPitch == 0 {
+		rowPitch = r.rowBytes
 	}
 	rowsPerImage := uint64(r.rows)
 	if layout.RowsPerImage != 0 {
 		rowsPerImage = uint64(layout.RowsPerImage)
 	}
-	return layout.Offset + (uint64(z)*rowsPerImage+uint64(row))*stride
+	return rowPitch, rowsPerImage * rowPitch
 }
 
 // copyLinear copies region r between the texture's storage and linear
@@ -247,6 +248,11 @@ func (t *Texture) bufferRowOffset(r copyRegion, layout hal.ImageDataLayout, z, r
 // stencil byte); every other copy moves whole texels. A row that lies past
 // the end of mem is skipped. The caller holds the texture lock (a write
 // lock when toTexture).
+//
+// The start of the region and the row and image pitches on both sides are
+// computed once. When the rows of an image are contiguous on both sides (a
+// whole-texel copy of full level rows from tightly packed memory) and the
+// image lies inside both, it is moved with one copy.
 func (t *Texture) copyLinear(r copyRegion, mem []byte, layout hal.ImageDataLayout, toTexture bool, aspect gputypes.TextureAspect) {
 	planeOff, planeSize, plane := aspectPlane(t.format, aspect)
 	texRow := r.rowBytes
@@ -255,15 +261,31 @@ func (t *Texture) copyLinear(r copyRegion, mem []byte, layout hal.ImageDataLayou
 	if plane {
 		memRegion.rowBytes = texRow / stride * planeSize
 	}
-	for z := range r.images {
-		for row := range r.rows {
-			memStart := t.bufferRowOffset(memRegion, layout, z, row)
-			texStart := t.rowOffset(r, z, row)
-			if memStart+memRegion.rowBytes > uint64(len(mem)) || texStart+texRow > uint64(len(t.data)) {
+	memRow := memRegion.rowBytes
+	texRowPitch, texImagePitch := t.levelPitch(r.level)
+	texBase := t.rowOffset(r, 0, 0)
+	memRowPitch, memImagePitch := bufferPitches(memRegion, layout)
+	contiguous := !plane && texRowPitch == texRow && memRowPitch == memRow
+	memLen, texLen := uint64(len(mem)), uint64(len(t.data))
+	for z := range uint64(r.images) {
+		texImage := texBase + z*texImagePitch
+		memImage := layout.Offset + z*memImagePitch
+		if size := uint64(r.rows) * texRow; contiguous && memImage+size <= memLen && texImage+size <= texLen {
+			if toTexture {
+				copy(t.data[texImage:texImage+size], mem[memImage:memImage+size])
+			} else {
+				copy(mem[memImage:memImage+size], t.data[texImage:texImage+size])
+			}
+			continue
+		}
+		for row := range uint64(r.rows) {
+			memStart := memImage + row*memRowPitch
+			texStart := texImage + row*texRowPitch
+			if memStart+memRow > memLen || texStart+texRow > texLen {
 				continue
 			}
 			texBytes := t.data[texStart : texStart+texRow]
-			memBytes := mem[memStart : memStart+memRegion.rowBytes]
+			memBytes := mem[memStart : memStart+memRow]
 			switch {
 			case !plane && toTexture:
 				copy(texBytes, memBytes)
