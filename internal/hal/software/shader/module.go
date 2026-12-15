@@ -196,6 +196,53 @@ type Function struct {
 	// to avoid rebuilding on every Execute call. OpBranch and OpBranchConditional
 	// use this for control flow.
 	Labels map[uint32]int
+
+	// blockLabel[i] is the label of the block instruction i is in (0 before
+	// the first label), and branchTo[i] the instruction indexes of the
+	// labels an OpBranch (first) or OpBranchConditional (true, false) at i
+	// goes to, -1 for a label not in the function. Built by ParseModule
+	// with Labels; nil for a Function built by hand, which looks Labels up
+	// and scans back for the block's label instead.
+	blockLabel []uint32
+	branchTo   [][2]int32
+}
+
+// buildBranchTables fills fn.blockLabel and fn.branchTo from fn.Labels.
+func (fn *Function) buildBranchTables() {
+	fn.blockLabel = make([]uint32, len(fn.Instructions))
+	fn.branchTo = make([][2]int32, len(fn.Instructions))
+	target := func(label uint32) int32 {
+		if idx, ok := fn.Labels[label]; ok {
+			return int32(idx)
+		}
+		return -1
+	}
+	var block uint32
+	for i, inst := range fn.Instructions {
+		if inst.Opcode == OpLabel {
+			block = inst.ResultID
+		}
+		fn.blockLabel[i] = block
+		fn.branchTo[i] = [2]int32{-1, -1}
+		switch {
+		case inst.Opcode == OpBranch && len(inst.Operands) >= 1:
+			fn.branchTo[i][0] = target(inst.Operands[0])
+		case inst.Opcode == OpBranchConditional && len(inst.Operands) >= 3:
+			fn.branchTo[i] = [2]int32{target(inst.Operands[1]), target(inst.Operands[2])}
+		}
+	}
+}
+
+// branchTarget returns the instruction index of label, the target number
+// which (0 or 1, see branchTo) of the branch at pc, and whether the
+// function has the label.
+func (fn *Function) branchTarget(pc, which int, label uint32) (int, bool) {
+	if fn.branchTo != nil {
+		t := fn.branchTo[pc][which]
+		return int(t), t >= 0
+	}
+	idx, ok := fn.Labels[label]
+	return idx, ok
 }
 
 // VariableInfo describes an OpVariable.
@@ -746,6 +793,7 @@ func ParseModuleLimits(words []uint32, limits Limits) (*Module, error) {
 				fn.Labels[inst.ResultID] = i
 			}
 		}
+		fn.buildBranchTables()
 	}
 
 	return m, nil

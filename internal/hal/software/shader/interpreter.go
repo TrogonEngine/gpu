@@ -1032,21 +1032,38 @@ func (interp *interpreter) run() error {
 
 		case OpFAdd:
 			if len(inst.Operands) >= 2 {
+				// Two f32 scalars: no copies of the operands and no closure.
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] + b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a + b })
 			}
 
 		case OpFSub:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] - b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a - b })
 			}
 
 		case OpFMul:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] * b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a * b })
 			}
 
 		case OpFDiv:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] / b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a / b })
 			}
 
@@ -1058,6 +1075,14 @@ func (interp *interpreter) run() error {
 		case OpIAdd, OpISub, OpIMul, OpBitwiseAnd, OpBitwiseOr, OpBitwiseXor,
 			OpShiftLeftLogical, OpShiftRightLogical, OpShiftRightArithmetic:
 			if len(inst.Operands) >= 2 {
+				// A u32 or i32 result of two integer scalars: their words
+				// directly, not the 4-lane path of intBinary.
+				if s := inst.resShape; s == shapeU32 || s == shapeI32 {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; isIntScalar(a.Tag) && isIntScalar(b.Tag) {
+						interp.values[inst.ResultID] = scalarOfKind(s.kind(), intBinaryWord(inst.Opcode, a.U[0], b.U[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = intBinary(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
@@ -1078,7 +1103,7 @@ func (interp *interpreter) run() error {
 				break
 			}
 			targetLabel := inst.Operands[0]
-			if idx, ok := interp.fn.Labels[targetLabel]; ok {
+			if idx, ok := interp.fn.branchTarget(pc-1, 0, targetLabel); ok {
 				// Track predecessor block for OpPhi.
 				interp.prevBlock = interp.currentBlockLabel(pc - 1)
 				// Detect backward branches (loops) and enforce iteration limit.
@@ -1106,11 +1131,11 @@ func (interp *interpreter) run() error {
 				cond := interp.values[inst.Operands[0]]
 				trueLabel := inst.Operands[1]
 				falseLabel := inst.Operands[2]
-				target := falseLabel
+				target, which := falseLabel, 1
 				if toBool(cond) {
-					target = trueLabel
+					target, which = trueLabel, 0
 				}
-				if idx, ok := interp.fn.Labels[target]; ok {
+				if idx, ok := interp.fn.branchTarget(pc-1, which, target); ok {
 					interp.prevBlock = interp.currentBlockLabel(pc - 1)
 					if idx < pc {
 						interp.iterationCount++
@@ -1131,12 +1156,24 @@ func (interp *interpreter) run() error {
 		case OpIEqual, OpINotEqual, OpULessThan, OpUGreaterThan, OpULessThanEqual, OpUGreaterThanEqual,
 			OpSLessThan, OpSGreaterThan, OpSLessThanEqual, OpSGreaterThanEqual:
 			if len(inst.Operands) >= 2 {
+				if inst.resShape == shapeBool {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; isIntScalar(a.Tag) && isIntScalar(b.Tag) {
+						interp.values[inst.ResultID] = ValBool(compareWord(inst.Opcode, a.U[0], b.U[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = intCompare(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
 		case OpFOrdEqual, OpFOrdLessThan, OpFOrdGreaterThan, OpFOrdLessThanEqual, OpFOrdGreaterThanEqual,
 			OpFOrdNotEqual, OpFUnordNotEqual:
 			if len(inst.Operands) >= 2 {
+				if inst.resShape == shapeBool {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+						interp.values[inst.ResultID] = ValBool(compareFloat(inst.Opcode, a.F[0], b.F[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = floatCompare(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
@@ -1604,6 +1641,9 @@ func (interp *interpreter) run() error {
 // currentBlockLabel returns the label ID of the basic block containing the
 // instruction at the given index. This is used for OpPhi predecessor tracking.
 func (interp *interpreter) currentBlockLabel(instIdx int) uint32 {
+	if bl := interp.fn.blockLabel; bl != nil {
+		return bl[instIdx]
+	}
 	// Walk backward from instIdx to find the most recent OpLabel.
 	for i := instIdx; i >= 0; i-- {
 		if interp.fn.Instructions[i].Opcode == OpLabel {

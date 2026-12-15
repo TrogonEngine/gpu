@@ -129,6 +129,45 @@ func intBinary(opcode uint16, s shape, a, b Value) Value {
 	return laneValue(k, n, r)
 }
 
+// Shapes of the 32-bit scalars, for the scalar fast paths of the
+// interpreter's arithmetic and comparisons.
+const (
+	shapeF32  = shape(kindFloat)<<3 | 1
+	shapeU32  = shape(kindUint)<<3 | 1
+	shapeI32  = shape(kindSint)<<3 | 1
+	shapeBool = shape(kindBool)<<3 | 1
+)
+
+// isIntScalar reports whether t is the tag of a u32 or i32 scalar, whose
+// word is U[0].
+func isIntScalar(t ValueTag) bool { return t == TagUint32 || t == TagInt32 }
+
+// intBinaryWord is intBinary for one lane: x op y for the ops intBinary
+// implements.
+func intBinaryWord(opcode uint16, x, y uint32) uint32 {
+	switch opcode {
+	case OpIAdd:
+		return x + y
+	case OpISub:
+		return x - y
+	case OpIMul:
+		return x * y
+	case OpBitwiseAnd:
+		return x & y
+	case OpBitwiseOr:
+		return x | y
+	case OpBitwiseXor:
+		return x ^ y
+	case OpShiftLeftLogical:
+		return x << (y & 31)
+	case OpShiftRightLogical:
+		return x >> (y & 31)
+	case OpShiftRightArithmetic:
+		return uint32(int32(x) >> (y & 31))
+	}
+	return 0
+}
+
 // intUnary implements OpNot and OpSNegate lane-wise (negation wraps:
 // -INT_MIN is INT_MIN).
 func intUnary(opcode uint16, s shape, a Value) Value {
