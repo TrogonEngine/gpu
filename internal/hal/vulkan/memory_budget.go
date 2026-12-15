@@ -13,7 +13,10 @@ import (
 // to a physical-device query, so it need not be enabled on the device.
 const extMemoryBudget = "VK_EXT_memory_budget"
 
-var _ hal.MemoryBudgeter = (*Adapter)(nil)
+var (
+	_ hal.MemoryBudgeter = (*Adapter)(nil)
+	_ hal.MemoryBudgeter = (*qualifiedAdapter)(nil)
+)
 
 // MemoryBudget implements hal.MemoryBudgeter with VK_EXT_memory_budget. The
 // driver updates both figures as this and other processes allocate.
@@ -28,6 +31,11 @@ func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) {
 	}
 	a.instance.cmds.GetPhysicalDeviceMemoryProperties2(a.physicalDevice, &props)
 	return localHeapBudget(&props.MemoryProperties, &report)
+}
+
+// MemoryBudget implements hal.MemoryBudgeter for the adapter of a window.
+func (a *qualifiedAdapter) MemoryBudget() (budget, usage uint64, ok bool) {
+	return a.base.MemoryBudget()
 }
 
 // localHeapBudget picks the largest device-local heap: a discrete card also
