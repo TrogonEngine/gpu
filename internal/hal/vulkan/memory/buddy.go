@@ -15,8 +15,10 @@ import (
 // recursively until the smallest fitting size is found. When freeing,
 // adjacent "buddy" blocks are merged back together.
 //
-// Time complexity: O(log n) for both allocation and deallocation.
-// Space overhead: O(n) bits for tracking block states.
+// Time complexity: O(log n) for both allocation and deallocation
+// (amortized: stale free-list entries are dropped lazily).
+// Space overhead: 4 bits per minimum-size block for the free and allocated
+// bitsets, plus the free lists.
 //
 // Thread-safe: all public methods are protected by a mutex.
 // PERF-BUDDY-001: replaced maps with slices for O(1) push/pop free list
@@ -31,24 +33,33 @@ type BuddyAllocator struct {
 	// Typical value: 256 bytes (Vulkan alignment requirement).
 	minBlockSize uint64
 
+	// minShift is log2(minBlockSize).
+	minShift uint
+
 	// maxOrder is log2(totalSize / minBlockSize).
 	// Order 0 = minBlockSize, order maxOrder = totalSize.
 	maxOrder int
 
-	// freeLists contains free blocks for each order as sorted slices.
-	// freeLists[i] contains offsets of free blocks of size minBlockSize << i.
-	// Push/pop from end = O(1) amortized vs map iteration O(n) + hash overhead.
+	// freeLists holds candidate free blocks for each order: freeLists[i]
+	// holds offsets of blocks of size minBlockSize << i. The free bits are
+	// authoritative; an entry whose free bit is clear is stale (its block
+	// was merged into its parent) and is dropped when it is popped
+	// (lazy removal), so a merge never searches a list.
 	freeLists [][]uint64
 
-	// splitBlocks is a bitset tracking which blocks have been split.
-	// Indexed by (order * maxBlocksPerOrder + blockIndex).
-	// Replaces map[uint64]struct{} — O(1) lookup with zero allocation.
-	splitBlocks []uint64 // bitset, 64 bits per element
+	// freeCount is the number of free blocks of each order, which bounds
+	// the stale entries a free list may hold before it is compacted.
+	freeCount []int
 
-	// allocatedBlocks tracks allocated blocks for validation.
-	// Key: offset, Value: order. Kept as a map because alloc/free
-	// validation needs arbitrary offset lookup (not ordered iteration).
-	allocatedBlocks map[uint64]int
+	// free and allocated are per-order bitsets with one bit per block of
+	// that order: order i's bits start at word base[i] of each bitset, and
+	// the bit of a block is its offset / (minBlockSize << i). A block is
+	// free when its free bit is set and is a live allocation when its
+	// allocated bit is set. Together they take 4 bits per minimum-size
+	// block.
+	free      []uint64
+	allocated []uint64
+	base      []int
 
 	// stats tracks allocation statistics.
 	stats BuddyStats
@@ -108,28 +119,33 @@ func NewBuddyAllocator(totalSize, minBlockSize uint64) (*BuddyAllocator, error) 
 
 	maxOrder := log2(totalSize / minBlockSize)
 
-	// Calculate total bits needed for the splitBlocks bitset.
-	// Each order i has totalSize / (minBlockSize << i) possible blocks.
-	// We index as order * maxBlocksAtOrder0 + blockIndex.
-	// maxBlocksAtOrder0 = totalSize / minBlockSize.
-	maxBlocksAtOrder0 := totalSize / minBlockSize
-	totalBits := uint64(maxOrder+1) * maxBlocksAtOrder0
-	bitsetSize := (totalBits + 63) / 64
+	// Order i has totalSize / (minBlockSize << i) blocks; each order's bits
+	// start on a word boundary.
+	base := make([]int, maxOrder+1)
+	words := 0
+	for order := 0; order <= maxOrder; order++ {
+		base[order] = words
+		blocks := (totalSize / minBlockSize) >> order
+		words += int((blocks + 63) / 64)
+	}
 
 	b := &BuddyAllocator{
-		totalSize:       totalSize,
-		minBlockSize:    minBlockSize,
-		maxOrder:        maxOrder,
-		freeLists:       make([][]uint64, maxOrder+1),
-		splitBlocks:     make([]uint64, bitsetSize),
-		allocatedBlocks: make(map[uint64]int, 64),
+		totalSize:    totalSize,
+		minBlockSize: minBlockSize,
+		minShift:     uint(log2(minBlockSize)),
+		maxOrder:     maxOrder,
+		freeLists:    make([][]uint64, maxOrder+1),
+		freeCount:    make([]int, maxOrder+1),
+		free:         make([]uint64, words),
+		allocated:    make([]uint64, words),
+		base:         base,
 		stats: BuddyStats{
 			TotalSize: totalSize,
 		},
 	}
 
 	// Initially, the entire region is one free block at max order
-	b.freeLists[maxOrder] = append(b.freeLists[maxOrder], 0)
+	b.pushFree(maxOrder, 0)
 
 	return b, nil
 }
@@ -167,7 +183,8 @@ func (b *BuddyAllocator) Alloc(size uint64) (BuddyBlock, error) {
 	}
 
 	// Track allocation
-	b.allocatedBlocks[offset] = targetOrder
+	word, mask := b.bit(targetOrder, offset)
+	b.allocated[word] |= mask
 	b.stats.AllocatedSize += allocSize
 	b.stats.AllocationCount++
 	b.stats.TotalAllocated += allocSize
@@ -191,16 +208,18 @@ func (b *BuddyAllocator) Free(block BuddyBlock) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	// Validate the block was allocated
-	order, ok := b.allocatedBlocks[block.Offset]
-	if !ok {
+	// Validate the block was allocated: its allocated bit is set only for
+	// the offset and order Alloc returned.
+	order := block.order
+	if order < 0 || order > b.maxOrder || block.Offset >= b.totalSize ||
+		block.Offset&(b.minBlockSize<<order-1) != 0 {
 		return ErrDoubleFree
 	}
-	if order != block.order {
+	word, mask := b.bit(order, block.Offset)
+	if b.allocated[word]&mask == 0 {
 		return ErrDoubleFree
 	}
-
-	delete(b.allocatedBlocks, block.Offset)
+	b.allocated[word] &^= mask
 
 	blockSize := b.minBlockSize << order
 	b.stats.AllocatedSize -= blockSize
@@ -227,146 +246,118 @@ func (b *BuddyAllocator) Reset() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	// Clear all free lists
+	// Clear all free lists and both bitsets
 	for i := range b.freeLists {
 		b.freeLists[i] = b.freeLists[i][:0]
+		b.freeCount[i] = 0
 	}
-
-	// Clear splitBlocks bitset
-	for i := range b.splitBlocks {
-		b.splitBlocks[i] = 0
-	}
-
-	// Clear allocated blocks map
-	b.allocatedBlocks = make(map[uint64]int, 64)
+	clear(b.free)
+	clear(b.allocated)
 
 	// Reset to single max-order block
-	b.freeLists[b.maxOrder] = append(b.freeLists[b.maxOrder], 0)
+	b.pushFree(b.maxOrder, 0)
 
 	// Reset stats (keep totals for historical tracking)
 	b.stats.AllocatedSize = 0
 	b.stats.AllocationCount = 0
 }
 
-// splitBitIndex returns the bitset index for a split block at the given order and offset.
-// The index is: order * maxBlocksAtOrder0 + (offset / minBlockSize).
-func (b *BuddyAllocator) splitBitIndex(order int, offset uint64) uint64 {
-	maxBlocksAtOrder0 := b.totalSize / b.minBlockSize
-	blockIndex := offset / b.minBlockSize
-	return uint64(order)*maxBlocksAtOrder0 + blockIndex
+// bit returns the word and mask of a block's bit in the free and allocated
+// bitsets.
+func (b *BuddyAllocator) bit(order int, offset uint64) (int, uint64) {
+	index := offset >> (b.minShift + uint(order))
+	return b.base[order] + int(index/64), 1 << (index % 64)
 }
 
-// setSplit marks a block as split in the bitset.
-func (b *BuddyAllocator) setSplit(order int, offset uint64) {
-	idx := b.splitBitIndex(order, offset)
-	b.splitBlocks[idx/64] |= 1 << (idx % 64)
+// pushFree marks a block free and adds it to its order's free list.
+func (b *BuddyAllocator) pushFree(order int, offset uint64) {
+	list := b.freeLists[order]
+	// Stale entries are dropped as they are popped; compact the list when
+	// they outnumber the free blocks, so it never grows past twice the
+	// number of blocks of its order (merges only make entries stale).
+	if len(list) >= 2*b.freeCount[order]+16 {
+		list = b.compactFreeList(order, list)
+	}
+	word, mask := b.bit(order, offset)
+	b.free[word] |= mask
+	b.freeCount[order]++
+	b.freeLists[order] = append(list, offset)
 }
 
-// clearSplit unmarks a block as split in the bitset.
-func (b *BuddyAllocator) clearSplit(order int, offset uint64) {
-	idx := b.splitBitIndex(order, offset)
-	b.splitBlocks[idx/64] &^= 1 << (idx % 64)
+// compactFreeList drops the stale entries of a free list, and duplicate
+// entries of a block that was freed again after an entry of it went stale.
+// The bits of the kept blocks are cleared while scanning to find duplicates
+// and set again at the end.
+func (b *BuddyAllocator) compactFreeList(order int, list []uint64) []uint64 {
+	kept := list[:0]
+	for _, offset := range list {
+		word, mask := b.bit(order, offset)
+		if b.free[word]&mask != 0 {
+			b.free[word] &^= mask
+			kept = append(kept, offset)
+		}
+	}
+	for _, offset := range kept {
+		word, mask := b.bit(order, offset)
+		b.free[word] |= mask
+	}
+	return kept
+}
+
+// popFree takes a free block of the given order, dropping stale entries
+// from the top of its free list.
+func (b *BuddyAllocator) popFree(order int) (uint64, bool) {
+	list := b.freeLists[order]
+	for n := len(list); n > 0; n-- {
+		offset := list[n-1]
+		word, mask := b.bit(order, offset)
+		if b.free[word]&mask == 0 {
+			continue // stale: merged into its parent
+		}
+		b.free[word] &^= mask
+		b.freeCount[order]--
+		b.freeLists[order] = list[:n-1]
+		return offset, true
+	}
+	b.freeLists[order] = list[:0]
+	return 0, false
 }
 
 // findAndSplit finds a free block of the target order, splitting larger blocks if needed.
 func (b *BuddyAllocator) findAndSplit(targetOrder int) (uint64, bool) {
-	// First, try to find a free block at the exact order (pop from end = O(1))
-	if n := len(b.freeLists[targetOrder]); n > 0 {
-		offset := b.freeLists[targetOrder][n-1]
-		b.freeLists[targetOrder] = b.freeLists[targetOrder][:n-1]
+	for order := targetOrder; order <= b.maxOrder; order++ {
+		offset, ok := b.popFree(order)
+		if !ok {
+			continue
+		}
+		// Split down to the target order: each right half goes to the
+		// free list, and the left half is split further.
+		for ; order > targetOrder; order-- {
+			b.stats.SplitCount++
+			b.pushFree(order-1, offset+b.minBlockSize<<(order-1))
+		}
 		return offset, true
 	}
-
-	// No free block at target order, find a larger block to split
-	splitOrder := -1
-	for order := targetOrder + 1; order <= b.maxOrder; order++ {
-		if len(b.freeLists[order]) > 0 {
-			splitOrder = order
-			break
-		}
-	}
-
-	if splitOrder == -1 {
-		return 0, false // No suitable block found
-	}
-
-	// Pop the block to split (from end = O(1))
-	n := len(b.freeLists[splitOrder])
-	offset := b.freeLists[splitOrder][n-1]
-	b.freeLists[splitOrder] = b.freeLists[splitOrder][:n-1]
-
-	// Split down to target order
-	for order := splitOrder; order > targetOrder; order-- {
-		blockSize := b.minBlockSize << order
-		halfSize := blockSize >> 1
-
-		// Mark this block as split
-		b.setSplit(order, offset)
-		b.stats.SplitCount++
-
-		// The right buddy goes to free list
-		buddyOffset := offset + halfSize
-		b.freeLists[order-1] = append(b.freeLists[order-1], buddyOffset)
-
-		// Continue with the left half
-	}
-
-	return offset, true
+	return 0, false // No suitable block found
 }
 
-// freeAndMerge adds a block to free list and merges with buddy if both are free.
+// freeAndMerge frees a block, merging it with its buddy for as long as the
+// buddy is free. A merged buddy's free bit is cleared and its free-list
+// entry is left to be dropped when popped.
 func (b *BuddyAllocator) freeAndMerge(offset uint64, order int) {
-	for order <= b.maxOrder {
+	for order < b.maxOrder {
 		blockSize := b.minBlockSize << order
-
-		// Calculate buddy offset
-		var buddyOffset uint64
-		if (offset & blockSize) == 0 {
-			buddyOffset = offset + blockSize
-		} else {
-			buddyOffset = offset - blockSize
+		word, mask := b.bit(order, offset^blockSize)
+		if b.free[word]&mask == 0 {
+			break
 		}
-
-		// At max order there's no buddy to merge with
-		if order == b.maxOrder {
-			b.freeLists[order] = append(b.freeLists[order], offset)
-			return
-		}
-
-		// Check if buddy is free by scanning the free list.
-		// Free lists are typically small (< 100 entries), so linear scan
-		// is faster than map lookup due to cache locality and no hash overhead.
-		buddyIdx := -1
-		freeList := b.freeLists[order]
-		for i, off := range freeList {
-			if off == buddyOffset {
-				buddyIdx = i
-				break
-			}
-		}
-
-		if buddyIdx == -1 {
-			// Buddy is not free, just add this block to free list
-			b.freeLists[order] = append(b.freeLists[order], offset)
-			return
-		}
-
-		// Buddy is free! Remove it and merge.
-		// Swap-remove: O(1) removal from unordered slice.
-		lastIdx := len(freeList) - 1
-		freeList[buddyIdx] = freeList[lastIdx]
-		b.freeLists[order] = freeList[:lastIdx]
+		b.free[word] &^= mask
+		b.freeCount[order]--
 		b.stats.MergeCount++
-
-		// Remove split marker from parent
-		parentOffset := offset & ^blockSize // Align to 2*blockSize
-		parentOrder := order + 1
-		b.clearSplit(parentOrder, parentOffset)
-
-		// Continue merging at the next level
-		offset = parentOffset
-		order = parentOrder
+		offset &^= blockSize // the parent starts at the left buddy
+		order++
 	}
+	b.pushFree(order, offset)
 }
 
 // Helper functions
