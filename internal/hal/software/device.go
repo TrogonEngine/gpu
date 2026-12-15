@@ -370,7 +370,9 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 // stageModule returns the parsed SPIR-V of one pipeline stage. When the
 // module has overrides or the stage gives pipeline constants, the module's IR
 // is specialized for this stage (Rust wgpu-hal calls process_overrides for
-// every pipeline stage, vulkan/device.rs:804). Otherwise it is the module's
+// every pipeline stage, vulkan/device.rs:804); the result is kept on the
+// module, and a later pipeline with the same stage, entry point and
+// constants shares it (stageKey). Otherwise it is the module's
 // own SPIR-V, which is nil only for a module with no source at all (the
 // callback-shader paths). A module that failed to lower, translate or parse
 // returns its error, wrapped with the stage.
@@ -384,6 +386,10 @@ func stageModule(sm *ShaderModule, stage ir.ShaderStage, entryPoint string, cons
 	if sm.irModule == nil || !shaderir.PerStage(sm.irModule.IR, constants) {
 		return sm.ParsedModule()
 	}
+	key := stageKey{stage: stage, entry: entryPoint, constants: constantsKey(constants)}
+	if parsed := sm.cachedStage(key); parsed != nil {
+		return parsed, nil
+	}
 	module, err := shaderir.Specialize(*sm.irModule, stage, entryPoint, constants)
 	if err != nil {
 		return nil, fmt.Errorf("software: %w", err)
@@ -396,7 +402,7 @@ func stageModule(sm *ShaderModule, stage ir.ShaderStage, entryPoint string, cons
 	if err != nil {
 		return nil, fmt.Errorf("software: parse SPIR-V for %s entry point %q: %w", shaderir.StageName(stage), entryPoint, err)
 	}
-	return parsed, nil
+	return sm.storeStage(key, parsed), nil
 }
 
 // spirvOptions are the naga SPIR-V options for the interpreter.
