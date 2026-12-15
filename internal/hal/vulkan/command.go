@@ -1431,14 +1431,6 @@ func (e *CommandEncoder) beginPassTimestamps(set hal.QuerySet, begin, end *uint3
 	return passEndTimestamp{pool: qs.pool, index: *end}
 }
 
-// write records the end-of-pass timestamp, if one was requested.
-func (t passEndTimestamp) write(e *CommandEncoder) {
-	if t.pool == 0 || e == nil || e.active == 0 {
-		return
-	}
-	e.device.cmds.CmdWriteTimestamp(e.active, vk.PipelineStageBottomOfPipeBit, t.pool, t.index)
-}
-
 // RenderPassEncoder implements hal.RenderPassEncoder for Vulkan.
 type RenderPassEncoder struct {
 	encoder     *CommandEncoder
@@ -2177,22 +2169,6 @@ func vkCmdBeginRendering(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, renderin
 //nolint:unused // Reserved for VK_KHR_dynamic_rendering support (disabled on Intel)
 func vkCmdEndRendering(cmds *vk.Commands, cmdBuffer vk.CommandBuffer) {
 	cmds.CmdEndRendering(cmdBuffer)
-}
-
-func vkCmdBindPipeline(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, bindPoint vk.PipelineBindPoint, pipeline vk.Pipeline) {
-	cmds.CmdBindPipeline(cmdBuffer, bindPoint, pipeline)
-}
-
-func vkCmdBindDescriptorSets(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, bindPoint vk.PipelineBindPoint, layout vk.PipelineLayout, firstSet uint32, setCount uint32, pSets *vk.DescriptorSet, dynamicOffsetCount uint32, pDynamicOffsets *uint32) {
-	cmds.CmdBindDescriptorSets(cmdBuffer, bindPoint, layout, firstSet, setCount, pSets, dynamicOffsetCount, pDynamicOffsets)
-}
-
-func vkCmdDispatch(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, x, y, z uint32) {
-	cmds.CmdDispatch(cmdBuffer, x, y, z)
-}
-
-func vkCmdDispatchIndirect(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, buffer vk.Buffer, offset vk.DeviceSize) {
-	cmds.CmdDispatchIndirect(cmdBuffer, buffer, offset)
 }
 
 func vkCmdCopyQueryPoolResults(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, queryPool vk.QueryPool, firstQuery, queryCount uint32, dstBuffer vk.Buffer, dstOffset, stride uint64, flags vk.QueryResultFlags) {

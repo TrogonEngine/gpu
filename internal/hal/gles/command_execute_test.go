@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/wgpu/internal/hal"
-	"github.com/gogpu/wgpu/internal/hal/gles/gl"
+	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/gles/gl"
 )
 
 // recordedCommand appends its name to a shared log when executed.

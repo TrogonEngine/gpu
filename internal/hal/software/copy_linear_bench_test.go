@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // BenchmarkTextureCopyRoundTrip measures the linear copies between a
@@ -55,7 +55,7 @@ func BenchmarkTextureCopyRoundTrip(b *testing.B) {
 				layout hal.ImageDataLayout
 				data   []byte
 			}
-			var levels []level
+			levels := make([]level, 0, bc.mips)
 			var total uint64
 			for l := range bc.mips {
 				w := max(bc.size>>l, 1)
