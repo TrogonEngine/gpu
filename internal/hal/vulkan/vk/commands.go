@@ -110,6 +110,7 @@ func (c *Commands) LoadInstance(instance Instance) error {
 	// Vulkan 1.1+ instance functions
 	c.getPhysicalDeviceFeatures2 = GetInstanceProcAddr(instance, "vkGetPhysicalDeviceFeatures2")
 	c.getPhysicalDeviceProperties2 = GetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties2")
+	c.getPhysicalDeviceMemoryProperties2 = GetInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties2")
 	c.getPhysicalDeviceFormatProperties2 = GetInstanceProcAddr(instance, "vkGetPhysicalDeviceFormatProperties2")
 
 	// VK_EXT_debug_utils (instance extension — MUST use GetInstanceProcAddr).

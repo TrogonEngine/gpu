@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads
+  `VK_EXT_memory_budget`; the other backends report none.
+
 ### Changed
 
 - **Dependency: go-webgpu/webgpu v0.6.0** (dependency update, PATCH; the `-tags rust` build only — the default build

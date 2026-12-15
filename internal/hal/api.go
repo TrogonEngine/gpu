@@ -122,6 +122,14 @@ type Adapter interface {
 	Destroy()
 }
 
+// MemoryBudgeter is an optional interface of an [Adapter] whose driver
+// reports how much device-local memory the process may use.
+type MemoryBudgeter interface {
+	// MemoryBudget returns the budget and the current use, in bytes, of the
+	// largest device-local heap. ok is false when the driver reports none.
+	MemoryBudget() (budget, usage uint64, ok bool)
+}
+
 // OpenDevice is returned when Adapter.Open succeeds.
 // It bundles the device and queue together since they're created atomically.
 type OpenDevice struct {

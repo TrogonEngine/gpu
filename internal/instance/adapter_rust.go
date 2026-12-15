@@ -72,6 +72,9 @@ func (a *Adapter) Identity() gputypes.AdapterIdentity {
 	return gputypes.AdapterIdentity{}
 }
 
+// MemoryBudget reports no budget: this backend has no such query.
+func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) { return 0, 0, false }
+
 // DeviceDescriptor is the implementation's mirror of the public descriptor: the
 // declaration layer converts, and a nil pointer is the public nil.
 type DeviceDescriptor struct {

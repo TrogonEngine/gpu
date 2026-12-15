@@ -84,6 +84,12 @@ func (a *Adapter) DownlevelCapabilities() gputypes.DownlevelCapabilities {
 // value, so two identical single-GPU Macs report the same bytes.
 func (a *Adapter) Identity() gputypes.AdapterIdentity { return a.impl.Identity() }
 
+// MemoryBudget returns how many bytes of device-local memory this process
+// may use and how many it uses now, as the driver reports them. Both change
+// while the program runs. ok is false when the backend or driver reports
+// none. It is a native extension beyond the WebGPU specification.
+func (a *Adapter) MemoryBudget() (budget, usage uint64, ok bool) { return a.impl.MemoryBudget() }
+
 // RequestDevice creates a logical device from this adapter.
 // If desc is nil, default features and limits are used.
 func (a *Adapter) RequestDevice(desc *DeviceDescriptor) (*Device, error) {
