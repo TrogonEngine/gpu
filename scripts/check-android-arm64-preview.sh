@@ -61,8 +61,9 @@ goffi_module=github.com/trogonengine/goffi
 # module. A workspace must not redirect the preview to a different checkout.
 goffi_format='{{.Version}}{{with .Replace}} => {{.Path}}@{{.Version}}{{end}}'
 goffi_version=$(cd "$root" && GOWORK=off go list -m -f "$goffi_format" "$goffi_module")
-if [[ "$goffi_version" != v*" => github.com/trogonengine/goffi@v"?* ]]; then
-	echo "expected a versioned TrogonEngine goffi pin, got $goffi_version" >&2
+# The fork has its own module path, so a pin is a plain version: no replacement.
+if [[ "$goffi_version" != v?* || "$goffi_version" == *" => "* ]]; then
+	echo "expected a versioned TrogonEngine goffi pin without a replacement, got $goffi_version" >&2
 	exit 1
 fi
 (
