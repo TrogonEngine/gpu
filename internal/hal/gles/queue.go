@@ -38,12 +38,8 @@ func (q *Queue) Submit(commandBuffers []hal.CommandBuffer) (uint64, error) {
 			return 0, fmt.Errorf("gles: invalid command buffer type")
 		}
 
-		for i, cmd := range cmdBuf.commands {
-			cmd.Execute(glCtx)
-			if glErr := glCtx.GetError(); glErr != 0 {
-				hal.Logger().Warn("gles: GL error after command", "error", fmt.Sprintf("0x%x", glErr), "index", i, "command", fmt.Sprintf("%T", cmd))
-			}
-		}
+		// Execute recorded commands with GL error checking.
+		executeCommands(glCtx, cmdBuf.commands)
 	}
 
 	q.submissionIndex++

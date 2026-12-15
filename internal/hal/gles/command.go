@@ -2313,8 +2313,9 @@ func (c *CopyBufferCommand) Execute(ctx *gl.Context) {
 	ctx.BindBuffer(gl.COPY_WRITE_BUFFER, c.dstID)
 	ctx.CopyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER,
 		int(c.srcOffset), int(c.dstOffset), int(c.size))
-	ctx.BindBuffer(gl.COPY_READ_BUFFER, 0)
-	ctx.BindBuffer(gl.COPY_WRITE_BUFFER, 0)
+	// The copy targets are left bound: every use of COPY_READ_BUFFER and
+	// COPY_WRITE_BUFFER in this backend binds its buffer first, and a buffer
+	// bound there does not affect draws or other targets.
 }
 
 // DispatchCommand dispatches compute work.
