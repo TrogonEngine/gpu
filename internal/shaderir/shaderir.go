@@ -126,6 +126,28 @@ func Specialize(module Module, stage ir.ShaderStage, entryPoint string, constant
 	return Module{IR: out, Info: info}, nil
 }
 
+// ForEntryPoint returns module with only the entry point named entryPoint of
+// the given stage and what it uses: the other entry points, and the functions
+// and global variables only they reach, are gone. A backend that gives every
+// global of the module a binding (naga's HLSL writer) needs it, because a
+// pipeline layout has no entry for a resource its entry points do not use.
+// Rust naga's process_overrides does the same when it is given an entry point.
+//
+// module is not modified. Without that entry point the result is module
+// itself, and the backend reports the error.
+func ForEntryPoint(module *ir.Module, stage ir.ShaderStage, entryPoint string) *ir.Module {
+	for i := range module.EntryPoints {
+		if module.EntryPoints[i].Stage != stage || module.EntryPoints[i].Name != entryPoint {
+			continue
+		}
+		out := module.Clone()
+		out.EntryPoints = out.EntryPoints[i : i+1 : i+1]
+		naga.Compact(out, naga.KeepUnusedNo)
+		return out
+	}
+	return module
+}
+
 // ErrUnresolvedOverride wraps a naga backend error caused by overrides that
 // were not resolved before the backend ran. It is a bug in the HAL backend,
 // never in the shader or the pipeline.
