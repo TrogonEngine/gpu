@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/wgpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // vertexBandsWGSL reads vertex_index, instance_index and per-vertex and

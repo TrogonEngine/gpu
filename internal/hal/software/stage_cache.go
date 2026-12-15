@@ -11,8 +11,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/gogpu/naga/ir"
-	"github.com/gogpu/wgpu/internal/hal/software/shader"
+	"github.com/trogonengine/gpu/internal/hal/software/shader"
+	"github.com/trogonengine/shader/ir"
 )
 
 // stageKey identifies one specialization of a shader module with overrides:
