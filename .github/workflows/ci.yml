@@ -18,6 +18,8 @@ on:
   pull_request:
     branches:
       - main
+  # Lets a person start the run by hand when GitHub does not.
+  workflow_dispatch:
 
 # Superseded PR runs must not hold the scarce runner pool: a new push to the
 # same PR cancels the run it replaced. Main pushes are never cancelled — their
