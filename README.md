@@ -6,11 +6,13 @@ A WebGPU API in Go, without cgo. It runs on Vulkan, Metal, DirectX 12, OpenGL ES
 
 ## Install
 
+**Requirements:** Go 1.25 or newer
+
 ```sh
 go get github.com/trogonengine/gpu@main
 ```
 
-The package name is `wgpu`. Needs Go 1.25 or later.
+The package name is `wgpu`.
 
 ## Render a triangle
 
