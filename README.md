@@ -1,20 +1,28 @@
-# gpu
+# Trogon GPU
 
-TrogonEngine uses this fork of [gogpu/wgpu](https://github.com/gogpu/wgpu) to run render and compute pipelines through a single Go WebGPU API. It supports Vulkan, Metal, DirectX 12, OpenGL ES and a software renderer.
+A WebGPU API in Go, without cgo. It runs on Vulkan, Metal, DirectX 12, OpenGL ES and a software renderer, and in the browser.
+
+[Guide](https://trogonengine.github.io/guide/#gpu) · [All modules](https://trogonengine.github.io/#modules) · Fork of [gogpu/wgpu](https://github.com/gogpu/wgpu)
+
+## Install
+
+```sh
+go get github.com/trogonengine/gpu@main
+```
+
+The package name is `wgpu`. Needs Go 1.25 or later.
 
 ## Render a triangle
-
-With Go 1.25 or later, run the [headless example](examples/triangle-headless) from the repository root. It writes a PNG without opening a window.
 
 ```sh
 go run ./examples/triangle-headless triangle.png
 ```
 
-## Use the fork
+The [headless example](examples/triangle-headless) writes a PNG without opening a window.
 
-Run `go get github.com/trogonengine/gpu@main` and import `github.com/trogonengine/gpu` (package `wgpu`). No `replace` lines are needed.
+## Choose a backend
 
-The default build uses pure Go. Set `InstanceDescriptor.Backends` to restrict adapter selection. Build with `GOOS=js GOARCH=wasm` for browser WebGPU. This fork does not support upstream's `-tags rust` backend: its bindings use upstream goffi, which cannot link next to the TrogonEngine one.
+Set `InstanceDescriptor.Backends` to restrict which adapters are used. Build with `GOOS=js GOARCH=wasm` for browser WebGPU. This fork does not support upstream's `-tags rust` backend: its bindings use upstream goffi, which cannot link next to the TrogonEngine one.
 
 ## Native GPU roadmap
 
@@ -26,6 +34,16 @@ We plan to expose more of the [native backends](internal/hal) through the GPU AP
 
 Keep the software renderer for tests and WebGPU as an optional browser target.
 
-[Compute shaders](docs/COMPUTE-SHADERS.md) · [Surface targets](docs/SURFACE-TARGETS.md) · [Architecture](docs/ARCHITECTURE.md) · [Examples](examples)
+## Documentation
 
-[MIT license](LICENSE) · Andrey Kolkov and GoGPU contributors. The design follows [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu).
+- [Architecture](docs/ARCHITECTURE.md)
+- [Compute shaders](docs/COMPUTE-SHADERS.md) and [compute backends](docs/COMPUTE-BACKENDS.md)
+- [Surface targets](docs/SURFACE-TARGETS.md)
+- [Ray tracing](docs/RAY-TRACING.md)
+- [Android](docs/ANDROID.md)
+- [Validation testing](docs/VALIDATION-TESTING.md)
+- [Examples](examples)
+
+## License
+
+[MIT](LICENSE) · Andrey Kolkov and GoGPU contributors. The design follows [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu).
