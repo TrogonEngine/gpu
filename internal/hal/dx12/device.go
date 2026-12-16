@@ -285,9 +285,23 @@ func newDevice(instance *Instance, adapterPtr unsafe.Pointer, adapterDesc *dxgi.
 		readbackHeap: rawDevice.GetCustomHeapProperties(0, d3d12.D3D12_HEAP_TYPE_READBACK),
 	}
 
+	// Query InfoQueue for debug messages (only available when debug layer is on).
+	if instance.flags&gputypes.InstanceFlagsDebug != 0 {
+		if iq := rawDevice.QueryInfoQueue(); iq != nil {
+			// D3D12 has one device per adapter in a process, so the queue can
+			// hold messages about an earlier Device on this adapter that ran
+			// without the debug flag and never read them.
+			iq.ClearStoredMessages()
+			dev.infoQueue = iq
+			hal.Logger().Info("dx12: InfoQueue attached, debug messages enabled")
+		} else {
+			hal.Logger().Debug("dx12: InfoQueue not available, debug layer may not be active")
+		}
+	}
+
 	// Create the direct (graphics) command queue
 	if err := dev.createCommandQueue(); err != nil {
-		rawDevice.Release()
+		dev.cleanup()
 		return nil, err
 	}
 
@@ -301,16 +315,6 @@ func newDevice(instance *Instance, adapterPtr unsafe.Pointer, adapterDesc *dxgi.
 	if err := dev.createFence(); err != nil {
 		dev.cleanup()
 		return nil, err
-	}
-
-	// Query InfoQueue for debug messages (only available when debug layer is on).
-	if instance.flags&gputypes.InstanceFlagsDebug != 0 {
-		if iq := rawDevice.QueryInfoQueue(); iq != nil {
-			dev.infoQueue = iq
-			hal.Logger().Info("dx12: InfoQueue attached, debug messages enabled")
-		} else {
-			hal.Logger().Debug("dx12: InfoQueue not available, debug layer may not be active")
-		}
 	}
 
 	// Enable DXIL direct compilation if requested via environment variable.
@@ -2470,7 +2474,9 @@ func (d *Device) compileStageHLSL(irModule *ir.Module, nagaOpts *hlsl.Options, e
 	if frag != nil {
 		opts.FragmentEntryPoint = &hlsl.FragmentEntryPoint{Module: frag.module, Function: frag.fn}
 	}
-	hlslSource, info, err := hlsl.Compile(irModule, opts)
+	// The writer gives every global a register, and the layout has none for a
+	// resource only the module's other entry points use.
+	hlslSource, info, err := hlsl.Compile(shaderir.ForEntryPoint(irModule, ep.Stage, ep.Name), opts)
 	if err != nil {
 		return nil, fmt.Errorf("HLSL generation: %w", shaderir.BackendError(err))
 	}

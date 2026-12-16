@@ -11,6 +11,7 @@ import (
 
 	naga "github.com/trogonengine/shader"
 	"github.com/trogonengine/shader/backend"
+	"github.com/trogonengine/shader/hlsl"
 	"github.com/trogonengine/shader/ir"
 	"github.com/trogonengine/shader/spirv"
 )
@@ -88,6 +89,52 @@ func TestSpecialize(t *testing.T) {
 	}
 	if _, err := Specialize(module, ir.StageVertex, "main", nil); !errors.Is(err, backend.ErrEntryPointNotFound) {
 		t.Errorf("wrong stage: error %v, want backend.ErrEntryPointNotFound", err)
+	}
+}
+
+// TestForEntryPoint compiles each entry point of a module to HLSL with only
+// the bindings it uses in the map, as a pipeline layout has them. The whole
+// module fails for both: naga's HLSL writer wants a binding for every global.
+func TestForEntryPoint(t *testing.T) {
+	module, err := Lower(`
+@group(0) @binding(0) var<storage, read_write> data: array<u32, 4>;
+@group(0) @binding(1) var<storage, read> unused: array<u32, 4>;
+
+@compute @workgroup_size(1)
+fn cs_main() {
+    data[0] = 1u;
+}
+
+@vertex
+fn vs_main() -> @builtin(position) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		stage    ir.ShaderStage
+		bindings map[ir.ResourceBinding]hlsl.BindTarget
+	}{
+		{"vs_main", ir.StageVertex, map[ir.ResourceBinding]hlsl.BindTarget{}},
+		{"cs_main", ir.StageCompute, map[ir.ResourceBinding]hlsl.BindTarget{{Group: 0, Binding: 0}: {}}},
+	} {
+		opts := hlsl.Options{BindingMap: c.bindings, EntryPoint: &backend.EntryPointSelector{Stage: c.stage, Name: c.name}}
+		if _, _, err := hlsl.Compile(module.IR, opts); !errors.Is(err, backend.ErrMissingBinding) {
+			t.Errorf("%s of the whole module: error %v, want backend.ErrMissingBinding", c.name, err)
+		}
+		if _, _, err := hlsl.Compile(ForEntryPoint(module.IR, c.stage, c.name), opts); err != nil {
+			t.Errorf("%s alone: %v", c.name, err)
+		}
+	}
+	if len(module.IR.EntryPoints) != 2 || len(module.IR.GlobalVariables) != 2 {
+		t.Errorf("ForEntryPoint changed its argument: %d entry points and %d globals, want 2 and 2",
+			len(module.IR.EntryPoints), len(module.IR.GlobalVariables))
+	}
+	if got := ForEntryPoint(module.IR, ir.StageFragment, "vs_main"); got != module.IR {
+		t.Error("ForEntryPoint without the entry point did not return the module itself")
 	}
 }
 
