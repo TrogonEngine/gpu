@@ -2,7 +2,7 @@
 
 A WebGPU API in Go, without cgo. It runs on Vulkan, Metal, DirectX 12, OpenGL ES and a software renderer, and in the browser.
 
-[Guide](https://trogonengine.github.io/guide/#gpu) · [All modules](https://trogonengine.github.io/#modules) · Fork of [gogpu/wgpu](https://github.com/gogpu/wgpu)
+[Documentation](https://trogonengine.github.io/docs/gpu/) · [All modules](https://trogonengine.github.io/docs/#modules) · Fork of [gogpu/wgpu](https://github.com/gogpu/wgpu)
 
 ## Install
 
