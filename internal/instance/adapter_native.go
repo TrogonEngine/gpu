@@ -179,7 +179,11 @@ func (a *Adapter) requestDeviceHAL(desc *DeviceDescriptor) (*device.Device, *que
 	// (queue.rs:1373).
 	pool := encoder.NewPool(openDevice.Device)
 
-	q := queue.New(openDevice.Queue, pendingwrites.New(openDevice.Device, openDevice.Queue, pool, coreDevice.Tracker()))
+	var alignments hal.Alignments
+	if caps := a.core.Capabilities(); caps != nil {
+		alignments = caps.AlignmentsMask
+	}
+	q := queue.New(openDevice.Queue, pendingwrites.New(openDevice.Device, openDevice.Queue, pool, coreDevice.Tracker(), alignments))
 
 	coreDevice.SetAssociatedQueue(&core.Queue{Label: label + " Queue"})
 

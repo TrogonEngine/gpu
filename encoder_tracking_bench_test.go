@@ -173,7 +173,7 @@ func newNoopComputeDevice(b testing.TB) *Device {
 	coreAdapter := &core.Adapter{Limits: caps.Limits, DownlevelCapabilities: caps.DownlevelCapabilities}
 	coreDevice := core.NewDevice(open.Device, coreAdapter, 0, caps.Limits, "bench-noop")
 	pool := encoder.NewPool(open.Device)
-	q := newQueue(open.Queue, pendingwrites.New(open.Device, open.Queue, pool, coreDevice.Tracker()))
+	q := newQueue(open.Queue, pendingwrites.New(open.Device, open.Queue, pool, coreDevice.Tracker(), hal.Alignments{}))
 	coreDevice.SetAssociatedQueue(&core.Queue{Label: "bench-noop Queue"})
 	dev := &Device{impl: device.New(coreDevice, q.impl, pool), queue: q}
 	q.impl.SetDevice(dev.impl)

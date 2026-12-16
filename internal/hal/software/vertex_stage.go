@@ -6,6 +6,7 @@
 package software
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -250,6 +251,17 @@ func shadeVertex(
 		vals := readVertexAttribute(in.data, in.offset+uint64(idx)*in.stride, in.format)
 		if vals == nil {
 			continue
+		}
+		// A shader input wider than its format takes the
+		// components the format lacks from (0, 0, 0, 1), as
+		// WebGPU's vertex processing fills them.
+		if len(vals) < 4 {
+			fill := [4]float32{0, 0, 0, 1}
+			if _, ok := intVertexFormats[in.format]; ok {
+				fill[3] = math.Float32frombits(1)
+			}
+			copy(fill[:], vals)
+			vals = fill[:]
 		}
 		// Converted by the input variable's type: an integer
 		// attribute's lanes are its words' bits.
