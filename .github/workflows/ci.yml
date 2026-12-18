@@ -656,7 +656,7 @@ jobs:
         [ $WARNINGS -gt 0 ] && echo "::warning::$WARNINGS ecosystem dep(s) outdated"
         exit 0
 
-  # The root and encoder packages' js/wasm tests actually EXECUTE here (node runs the
+  # The root, browser and encoder packages' js/wasm tests actually EXECUTE here (node runs the
   # wasm binary): browser-context contract tests are otherwise compiled and
   # vetted but never run (P2-INFRA-014).
   wasm-test:
@@ -676,7 +676,7 @@ jobs:
     - name: Download dependencies
       run: go mod download
 
-    - name: Run the root and encoder test suites on js/wasm
+    - name: Run the root, browser and encoder test suites on js/wasm
       env:
         GOOS: js
         GOARCH: wasm
@@ -686,7 +686,7 @@ jobs:
         # PATH the runner tries to exec the wasm binary itself and fails with
         # "exec format error" (the first real run of this job, 2026-11-16).
         export PATH="$(go env GOROOT)/lib/wasm:$PATH"
-        go test -count=1 -v . ./internal/encoder/
+        go test -count=1 -v . ./internal/encoder/ ./internal/browser/
 
   # The floor: the exact `go` line from go.mod (the standard's test-minimum).
   test-minimum:

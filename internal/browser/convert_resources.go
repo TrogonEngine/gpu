@@ -8,14 +8,34 @@ import (
 	"github.com/gogpu/gputypes"
 )
 
+// Keep the small, fixed WebGPU vocabulary alive. Converting the same
+// strings on each attachment or indexed draw creates a Go finalizer
+// per reference, even when the JS engine interns the string itself.
+var (
+	objectCtor = js.Global().Get("Object")
+	arrayCtor  = js.Global().Get("Array")
+	passValues = map[string]js.Value{
+		"load": js.ValueOf("load"), "clear": js.ValueOf("clear"),
+		"store": js.ValueOf("store"), "discard": js.ValueOf("discard"),
+		"uint16": js.ValueOf("uint16"), "uint32": js.ValueOf("uint32"),
+	}
+)
+
+func passValue(s string) js.Value {
+	if v, ok := passValues[s]; ok {
+		return v
+	}
+	return js.ValueOf(s)
+}
+
 // newJSObject creates a new empty JavaScript object.
 func newJSObject() js.Value {
-	return js.Global().Get("Object").New()
+	return objectCtor.New()
 }
 
 // newJSArray creates a new empty JavaScript array.
 func newJSArray() js.Value {
-	return js.Global().Get("Array").New()
+	return arrayCtor.New()
 }
 
 // --- Buffer descriptor ---
@@ -769,8 +789,8 @@ func BuildRenderPassDescriptor(
 	for _, ca := range colorAttachments {
 		att := newJSObject()
 		att.Set("view", ca.View)
-		att.Set("loadOp", ca.LoadOp)
-		att.Set("storeOp", ca.StoreOp)
+		att.Set("loadOp", passValue(ca.LoadOp))
+		att.Set("storeOp", passValue(ca.StoreOp))
 
 		// Set clear value when loadOp is "clear".
 		if ca.LoadOp == "clear" {
@@ -807,8 +827,8 @@ func BuildRenderPassDescriptor(
 		ds.Set("view", depthStencil.View)
 
 		if !depthStencil.DepthReadOnly && depthStencil.DepthLoadOp != "" {
-			ds.Set("depthLoadOp", depthStencil.DepthLoadOp)
-			ds.Set("depthStoreOp", depthStencil.DepthStoreOp)
+			ds.Set("depthLoadOp", passValue(depthStencil.DepthLoadOp))
+			ds.Set("depthStoreOp", passValue(depthStencil.DepthStoreOp))
 			if depthStencil.DepthLoadOp == "clear" {
 				ds.Set("depthClearValue", depthStencil.DepthClearValue)
 			}
@@ -816,8 +836,8 @@ func BuildRenderPassDescriptor(
 		ds.Set("depthReadOnly", depthStencil.DepthReadOnly)
 
 		if !depthStencil.StencilReadOnly && depthStencil.StencilLoadOp != "" {
-			ds.Set("stencilLoadOp", depthStencil.StencilLoadOp)
-			ds.Set("stencilStoreOp", depthStencil.StencilStoreOp)
+			ds.Set("stencilLoadOp", passValue(depthStencil.StencilLoadOp))
+			ds.Set("stencilStoreOp", passValue(depthStencil.StencilStoreOp))
 			if depthStencil.StencilLoadOp == "clear" {
 				ds.Set("stencilClearValue", depthStencil.StencilClearValue)
 			}
