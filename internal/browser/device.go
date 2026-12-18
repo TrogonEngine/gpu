@@ -20,7 +20,8 @@ type Device struct {
 	ref_ js.Value
 
 	// queue is the device's command queue (GPUQueue).
-	queue *Queue
+	queue  *Queue
+	passes passScratch
 
 	// features is the device's GPUSupportedFeatures.
 	features js.Value
