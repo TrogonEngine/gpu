@@ -200,7 +200,7 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 	}
 	jsDesc := browser.BuildCommandEncoderDescriptor(label)
 	jsEncoder := d.browser.CreateCommandEncoder().Invoke(jsDesc)
-	be := browser.NewCommandEncoder(jsEncoder)
+	be := d.browser.WrapCommandEncoder(jsEncoder)
 	return encoder.NewCommandEncoder(be), nil
 }
 

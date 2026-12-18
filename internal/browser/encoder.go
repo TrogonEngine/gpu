@@ -6,7 +6,8 @@ import "syscall/js"
 
 // CommandEncoder wraps a browser GPUCommandEncoder.
 type CommandEncoder struct {
-	ref_ js.Value
+	ref_   js.Value
+	passes *passScratch
 }
 
 // NewCommandEncoder keeps just the receiver. Binding every method on a

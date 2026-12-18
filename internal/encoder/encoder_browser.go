@@ -29,8 +29,7 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 	if e.released {
 		return nil, resource.ErrReleased
 	}
-	jsDesc := buildRenderPassDescriptorJS(desc)
-	return &RenderPassEncoder{browser: e.browser.BeginRenderPass(jsDesc)}, nil
+	return &RenderPassEncoder{browser: e.beginRenderPass(desc)}, nil
 }
 
 // BeginComputePass begins a compute pass and returns the browser pass object
@@ -188,10 +187,14 @@ func (cb *CommandBuffer) MarkSubmitted() { cb.released = true }
 
 // --- Render pass descriptor conversion ---
 
-// buildRenderPassDescriptorJS converts a Go RenderPassDescriptor to a JS object
-// via the internal/browser conversion helpers.
-func buildRenderPassDescriptorJS(desc *RenderPassDescriptor) js.Value {
-	colorAttachments := make([]browser.RenderPassColorAttachmentJS, len(desc.ColorAttachments))
+func (e *CommandEncoder) beginRenderPass(desc *RenderPassDescriptor) *browser.RenderPassEncoder {
+	var one [1]browser.RenderPassColorAttachmentJS
+	var colorAttachments []browser.RenderPassColorAttachmentJS
+	if len(desc.ColorAttachments) > 1 {
+		colorAttachments = make([]browser.RenderPassColorAttachmentJS, len(desc.ColorAttachments))
+	} else {
+		colorAttachments = one[:len(desc.ColorAttachments)]
+	}
 	for i, ca := range desc.ColorAttachments {
 		att := browser.RenderPassColorAttachmentJS{
 			LoadOp:  browser.LoadOpToJS(ca.LoadOp),
@@ -245,5 +248,5 @@ func buildRenderPassDescriptorJS(desc *RenderPassDescriptor) js.Value {
 		depthStencil = ds
 	}
 
-	return browser.BuildRenderPassDescriptor(desc.Label, colorAttachments, depthStencil)
+	return e.browser.BeginPass(desc.Label, colorAttachments, depthStencil)
 }
