@@ -337,16 +337,16 @@ func (d *Device) PopErrorScope() (*GPUError, error) {
 }
 
 // WaitIdle waits for all GPU work to complete.
-// On browser, the GPU is polled automatically. This is a no-op.
+// Call from an independent goroutine. A synchronous JS callback cannot wait.
 func (d *Device) WaitIdle() error {
 	return d.impl.WaitIdle()
 }
 
 // Poll drives the per-device pending-map triage loop.
 // On browser, the GPU is polled automatically by the browser event loop.
-// Returns true (devices are always considered polled in browser).
+// PollWait waits for the queue barrier and reports failures.
 func (d *Device) Poll(pollType PollType) bool {
-	return true
+	return pollType != PollWait || d.WaitIdle() == nil
 }
 
 // FreeCommandBuffer is a no-op on browser — JS GC handles GPU resource cleanup.

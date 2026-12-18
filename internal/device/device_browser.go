@@ -225,9 +225,12 @@ func (d *Device) WaitForFence(_ *resource.Fence, _ uint64, _ time.Duration) (boo
 	return true, nil
 }
 
-// WaitIdle is a no-op on the browser build: the GPU is polled automatically.
+// WaitIdle waits for all previous browser queue work.
 func (d *Device) WaitIdle() error {
-	return nil
+	if d == nil || d.released || d.browser == nil || d.browser.Queue() == nil {
+		return resource.ErrReleased
+	}
+	return d.browser.Queue().WaitIdle()
 }
 
 // FreeCommandBuffer is a no-op on the browser build: JS GC handles GPU
