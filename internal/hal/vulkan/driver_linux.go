@@ -34,7 +34,7 @@ func tlsName(info gputypes.AdapterInfo) string {
 		return ""
 	}
 	for _, p := range parts {
-		if len(p) == 0 || len(p) > 5 || strings.Trim(p, "0123456789") != "" {
+		if p == "" || len(p) > 5 || strings.Trim(p, "0123456789") != "" {
 			return ""
 		}
 	}
