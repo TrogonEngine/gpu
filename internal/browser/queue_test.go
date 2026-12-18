@@ -59,3 +59,86 @@ func TestWriteBufferNestedUpload(t *testing.T) {
 	q.fnWriteBuffer = write.Value
 	q.WriteBuffer(js.Undefined(), 0, []byte{1, 2, 3, 4})
 }
+
+func TestQueueSubmissionOrder(t *testing.T) {
+	type fence struct{ resolve, reject js.Value }
+	var pending []fence
+	submits := 0
+	submit := js.FuncOf(func(js.Value, []js.Value) any {
+		submits++
+		return nil
+	})
+	defer submit.Release()
+	executor := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		pending = append(pending, fence{args[0], args[1]})
+		return nil
+	})
+	defer executor.Release()
+	promise := js.Global().Get("Promise")
+	done := js.FuncOf(func(js.Value, []js.Value) any {
+		return promise.New(executor)
+	})
+	defer done.Release()
+	ref := js.Global().Get("Object").New()
+	ref.Set("submit", submit)
+	ref.Set("onSubmittedWorkDone", done)
+	q := NewQueue(ref)
+	for i := uint64(1); i <= 3; i++ {
+		idx, err := q.Submit(nil)
+		if err != nil || idx != i || q.LastSubmissionIndex() != i || q.Poll() != 0 {
+			t.Fatalf("submit %d returned %d, %v, poll %d", i, idx, err, q.Poll())
+		}
+	}
+	if submits != 3 || len(pending) != 3 {
+		t.Fatalf("submits %d, fences %d", submits, len(pending))
+	}
+	flush := func() {
+		if _, err := AwaitPromise(promise.Call("resolve")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending[1].resolve.Invoke()
+	flush()
+	if q.Poll() != 2 {
+		t.Fatal("second submission did not complete")
+	}
+	pending[0].resolve.Invoke()
+	pending[2].reject.Invoke("failed")
+	flush()
+	if q.Poll() != 2 {
+		t.Fatal("delayed or rejected fence changed completed index")
+	}
+}
+
+func TestQueueWaitIdle(t *testing.T) {
+	promise := js.Global().Get("Promise")
+	fail := true
+	done := js.FuncOf(func(js.Value, []js.Value) any {
+		if fail {
+			return promise.Call("reject", "device lost")
+		}
+		return promise.Call("resolve")
+	})
+	defer done.Release()
+	q := &Queue{fnDone: done.Value}
+	q.submitted.Store(42)
+	if err := q.WaitIdle(); err == nil || q.Poll() != 0 {
+		t.Fatalf("failed barrier: %v, completed %d", err, q.Poll())
+	}
+	fail = false
+	if err := q.WaitIdle(); err != nil || q.Poll() != 42 {
+		t.Fatalf("successful barrier: %v, completed %d", err, q.Poll())
+	}
+	var nested func(int) bool
+	nested = func(n int) bool {
+		if n == 0 {
+			return q.WaitIdle() != nil
+		}
+		return nested(n - 1)
+	}
+	cb := js.FuncOf(func(js.Value, []js.Value) any { return nested(70) })
+	defer cb.Release()
+	if !cb.Invoke().Bool() {
+		t.Fatal("direct JS callback unexpectedly blocked on a promise")
+	}
+}

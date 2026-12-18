@@ -22,7 +22,7 @@ type Queue struct {
 }
 
 // Submit submits command buffers for execution.
-// Returns 0 for the submission index (browser does not track indices).
+// Returns a monotonically increasing submission index on success.
 // Matches Rust wgpu WebQueue::submit which collects into js_sys::Array.
 func (q *Queue) Submit(commandBuffers ...*CommandBuffer) (uint64, error) {
 	jsBuffers := make([]js.Value, 0, len(commandBuffers))
@@ -37,7 +37,6 @@ func (q *Queue) Submit(commandBuffers ...*CommandBuffer) (uint64, error) {
 }
 
 // Poll returns the last completed submission index.
-// On browser, the GPU is polled automatically. Returns 0.
 func (q *Queue) Poll() uint64 {
 	return q.impl.Poll()
 }
@@ -61,7 +60,6 @@ func (q *Queue) WriteTexture(dst *ImageCopyTexture, data []byte, layout *ImageDa
 func (q *Queue) SetSwapchainSuppressed(_ bool) {}
 
 // LastSubmissionIndex returns the most recent submission index.
-// On browser, submission indices are not tracked. Returns 0.
 func (q *Queue) LastSubmissionIndex() uint64 {
 	return q.impl.LastSubmissionIndex()
 }
