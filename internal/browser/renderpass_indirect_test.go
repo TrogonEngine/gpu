@@ -15,7 +15,7 @@ func TestDrawIndexedIndirectOverflowDelegatesOneValidationCall(t *testing.T) {
 	})
 	defer draw.Release()
 
-	pass := &RenderPassEncoder{fnDrawIndexedIndirect: draw.Value}
+	pass := NewRenderPassEncoder(js.ValueOf(map[string]any{"drawIndexedIndirect": draw.Value}))
 	pass.DrawIndexedIndirect(js.Undefined(), ^uint64(0)-3)
 
 	if len(offsets) != 1 {
@@ -31,7 +31,7 @@ func TestDrawIndexedIndirectCountOnePreservesOffset(t *testing.T) {
 	})
 	defer draw.Release()
 
-	pass := &RenderPassEncoder{fnDrawIndexedIndirect: draw.Value}
+	pass := NewRenderPassEncoder(js.ValueOf(map[string]any{"drawIndexedIndirect": draw.Value}))
 	pass.DrawIndexedIndirect(js.Undefined(), 8)
 
 	if len(offsets) != 1 || offsets[0] != 8 {
@@ -47,7 +47,7 @@ func TestDrawIndexedIndirectSingleRecordCallsOnce(t *testing.T) {
 	})
 	defer draw.Release()
 
-	pass := &RenderPassEncoder{fnDrawIndexedIndirect: draw.Value}
+	pass := NewRenderPassEncoder(js.ValueOf(map[string]any{"drawIndexedIndirect": draw.Value}))
 	pass.DrawIndexedIndirect(js.Undefined(), 8)
 
 	if calls != 1 {
