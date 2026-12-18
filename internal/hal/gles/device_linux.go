@@ -35,7 +35,8 @@ type Device struct {
 	// from the adapter's GL_SHADING_LANGUAGE_VERSION at Open time.
 	// Propagated to naga GLSL writer for correct #version directive and
 	// version-gated features (layout(binding=N) needs GLSL >= 420).
-	glslVersion glsl.Version
+	glslVersion          glsl.Version
+	singlePositionOutput bool
 
 	// shaderBindingLayout is true when the driver supports layout(binding=N)
 	// in shaders (GLSL >= 420 desktop or >= 310 ES). When false, bindings must
@@ -618,6 +619,9 @@ func (d *Device) CreateRenderPipeline(desc *RenderPipelineDescriptor) (hal.Rende
 		return nil, fmt.Errorf("gles: vertex shader: %w", err)
 	}
 
+	if d.singlePositionOutput {
+		vertexGLSL = mergePositionWrites(vertexGLSL)
+	}
 	vertexID := glCtx.CreateShader(gl.VERTEX_SHADER)
 	glCtx.ShaderSource(vertexID, vertexGLSL)
 	glCtx.CompileShader(vertexID)
