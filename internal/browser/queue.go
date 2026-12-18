@@ -2,7 +2,11 @@
 
 package browser
 
-import "syscall/js"
+import (
+	"math/bits"
+	"sync"
+	"syscall/js"
+)
 
 // Queue wraps a browser GPUQueue with pre-bound submission and write methods.
 //
@@ -16,6 +20,9 @@ type Queue struct {
 	fnSubmit       js.Value
 	fnWriteBuffer  js.Value
 	fnWriteTexture js.Value
+
+	uploadMu sync.Mutex
+	upload   uploadBuffer
 }
 
 // NewQueue constructs a Queue from a GPUQueue js.Value.
@@ -44,15 +51,48 @@ func (q *Queue) Submit(commandBuffers []js.Value) {
 	q.fnSubmit.Invoke(arr)
 }
 
-// WriteBuffer writes Go byte data to a GPU buffer.
-//
-// Rust wgpu creates a Uint8Array from the data, then passes its .buffer() (ArrayBuffer)
-// to writeBuffer. We use js.CopyBytesToJS for the Go-to-JS data transfer, which is the
-// standard Go WASM pattern (equivalent to Rust's Uint8Array::from(data)).
-//
-// Signature: queue.writeBuffer(buffer, bufferOffset, data, dataOffset, size)
+// Keep one staging array per queue. Large one-off mesh uploads should not
+// determine the retained size for every subsequent frame.
+const maxUploadBytes = 4 << 20
+
+type uploadBuffer struct {
+	array js.Value
+	size  int
+}
+
+func (q *Queue) takeUpload(n int) uploadBuffer {
+	q.uploadMu.Lock()
+	b := q.upload
+	q.upload = uploadBuffer{}
+	q.uploadMu.Unlock()
+	if b.size < n {
+		size := 1 << bits.Len(uint(n-1))
+		b = uploadBuffer{js.Global().Get("Uint8Array").New(size), size}
+	}
+	return b
+}
+
+func (q *Queue) putUpload(b uploadBuffer) {
+	q.uploadMu.Lock()
+	if b.size > q.upload.size {
+		q.upload = b
+	}
+	q.uploadMu.Unlock()
+}
+
+// WriteBuffer writes Go byte data to a GPU buffer. WebGPU snapshots the
+// specified range during writeBuffer, so the array can be reused on return.
+// Keep it checked out across both the copy and the call, without holding a
+// mutex while calling into JavaScript.
 func (q *Queue) WriteBuffer(buffer js.Value, bufferOffset uint64, data []byte) {
-	jsArray := js.Global().Get("Uint8Array").New(len(data))
+	var jsArray js.Value
+	if n := len(data); n > 0 && n <= maxUploadBytes {
+		b := q.takeUpload(n)
+		defer q.putUpload(b)
+		jsArray = b.array
+	} else {
+		jsArray = js.Global().Get("Uint8Array").New(n)
+	}
 	js.CopyBytesToJS(jsArray, data)
 	q.fnWriteBuffer.Invoke(
 		buffer,
