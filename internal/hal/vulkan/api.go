@@ -269,6 +269,7 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 
 		driverProps, haveDriver := i.driverProperties(device, adapter.ext)
 		driverName, driverInfo := driverStrings(&driverProps, haveDriver, props.ApiVersion)
+		keepDriverTLS(gputypes.AdapterInfo{Backend: gputypes.BackendVulkan, VendorID: props.VendorID, Driver: driverName, DriverInfo: driverInfo})
 
 		hal.Logger().Info("vulkan: adapter found",
 			"name", deviceName,

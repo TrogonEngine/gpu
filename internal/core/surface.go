@@ -73,7 +73,15 @@ func (s *Surface) Configure(device *Device, config *hal.SurfaceConfiguration) er
 
 	s.invalidateAcquisitionLocked()
 	s.device = device
+	// A compositor can select a different extent while a resize is in
+	// flight. The acquired texture and its resolve validation must describe
+	// the actual image. Never rewrite a configuration retained by the HAL.
 	s.config = &configCopy
+	if w, h := s.raw.ActualExtent(); w != 0 && h != 0 && (w != configCopy.Width || h != configCopy.Height) {
+		effective := configCopy
+		effective.Width, effective.Height = w, h
+		s.config = &effective
+	}
 	s.state = SurfaceStateConfigured
 	return nil
 }
