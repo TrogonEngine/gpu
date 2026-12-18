@@ -95,10 +95,9 @@ backend trait.
 
 That wrapper method belongs in canonical
 [go-webgpu/webgpu#24](https://github.com/go-webgpu/webgpu/pull/24), not this
-repository; it was released in go-webgpu/webgpu v0.5.4. The Rust-tag Android CI
-lane also tests the exact #24 merge commit
-`a801aed7399042e5564ef76fc9f075da5cb70081`. WGPU does not vendor the ABI struct
-or add a local `replace`.
+repository; it was released in go-webgpu/webgpu v0.5.4. CI does not build it:
+this fork does not support the `rust` backend. WGPU does not vendor the ABI
+struct or add a local `replace`.
 
 Like Rust `wgpu`, the native implementation attempts surface creation for
 every enabled backend and succeeds when at least one backend succeeds. It keeps

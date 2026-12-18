@@ -330,6 +330,9 @@ func (s *Surface) Unconfigure() {
 
 // GetCurrentTexture acquires the next texture for rendering.
 // Returns the surface texture and whether the surface is suboptimal.
+//
+// On Vulkan it waits up to a second for an image and then returns ErrTimeout;
+// see there for how to go on.
 func (s *Surface) GetCurrentTexture() (*SurfaceTexture, bool, error) {
 	impl, suboptimal, err := s.impl.GetCurrentTexture()
 	if err != nil {

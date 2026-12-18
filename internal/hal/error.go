@@ -39,12 +39,12 @@ var (
 
 	// ErrTimeout indicates an operation timed out.
 	// This is typically returned by Wait operations.
+	// For AcquireTexture, this means no image became available in time. The
+	// surface is still usable: skip this frame and acquire again next frame,
+	// without reconfiguring it.
 	ErrTimeout = errors.New("hal: timeout")
 
 	// ErrNotReady indicates the resource is not ready yet.
-	// For AcquireTexture, this means no image is available right now.
-	// The caller should skip this frame and try again next frame.
-	// This is NOT an error - it's a normal condition for non-blocking acquire.
 	ErrNotReady = errors.New("hal: not ready")
 
 	// ErrZeroArea indicates that both surface width and height must be non-zero.

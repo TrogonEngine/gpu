@@ -480,7 +480,8 @@ func (s *Surface) Unconfigure(_ hal.Device) {
 }
 
 // AcquireTexture acquires the next surface texture for rendering.
-// Returns hal.ErrNotReady if no image is available (non-blocking mode).
+// Returns hal.ErrTimeout if no image became available in time; the swapchain is
+// still usable, so the caller skips the frame and acquires again.
 func (s *Surface) AcquireTexture(_ hal.Fence) (*hal.AcquiredSurfaceTexture, error) {
 	if s == nil {
 		return nil, fmt.Errorf("vulkan: surface is nil")
@@ -492,11 +493,6 @@ func (s *Surface) AcquireTexture(_ hal.Fence) (*hal.AcquiredSurfaceTexture, erro
 	texture, suboptimal, err := s.swapchain.acquireNextImage()
 	if err != nil {
 		return nil, err
-	}
-
-	// No image available right now - skip this frame
-	if texture == nil {
-		return nil, hal.ErrNotReady
 	}
 
 	// Register swapchain with queue for proper synchronization in Submit.

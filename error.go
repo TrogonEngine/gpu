@@ -16,7 +16,12 @@ var (
 	ErrOutOfMemory     = hal.ErrDeviceOutOfMemory
 	ErrSurfaceLost     = hal.ErrSurfaceLost
 	ErrSurfaceOutdated = hal.ErrSurfaceOutdated
-	ErrTimeout         = hal.ErrTimeout
+
+	// ErrTimeout is returned when an operation times out. From
+	// Surface.GetCurrentTexture it means no image came free in time: the
+	// surface is still usable, so skip the frame and try again on the next one
+	// without calling Configure.
+	ErrTimeout = hal.ErrTimeout
 
 	// ErrSurfaceZeroArea is returned by Surface.Configure when the surface's
 	// width or height is zero, or when the backend sees the window at zero

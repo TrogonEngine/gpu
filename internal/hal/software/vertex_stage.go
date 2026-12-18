@@ -6,6 +6,11 @@
 package software
 
 import (
+	"math"
+	"runtime"
+	"sync"
+	"sync/atomic"
+
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/software/raster"
@@ -147,7 +152,7 @@ func (r *RenderPassEncoder) newVaryingLayout(vs *vertexStage) varyingLayout {
 	}
 	var vl varyingLayout
 	for _, li := range fi.locationInputs {
-		slot := varyingSlot{width: fi.inputWidth(li.varID)}
+		slot := varyingSlot{width: li.width}
 		for _, out := range vs.outputs {
 			if out.location == li.location {
 				slot.outVar, slot.fed = out.varID, true
@@ -197,13 +202,99 @@ func (vl *varyingLayout) attributes(outputs map[uint32]shader.Value) []float32 {
 	return attrs
 }
 
+// vertexShadeWorkers returns the most goroutines the vertex stage of a draw
+// runs on, and minWorkerVertices is the fewest vertices worth a goroutine
+// of their own: draws of fewer than twice as many vertices stay serial.
+// Tests change both.
+var (
+	vertexShadeWorkers = func() int { return runtime.GOMAXPROCS(0) }
+	minWorkerVertices  = uint64(128)
+)
+
+// shadeWorkers returns how many goroutines shade total vertices of the
+// vertex stage vs: at most vertexShadeWorkers, one per minWorkerVertices
+// vertices, and 1 for an entry point that may write memory other
+// invocations see (WGSL vertex shaders cannot; a SPIR-V module might).
+func shadeWorkers(vs *vertexStage, total uint64) int {
+	n := uint64(vertexShadeWorkers())
+	if minWorkerVertices > 0 {
+		n = min(n, total/minWorkerVertices)
+	}
+	if n <= 1 || vs.parsed.WritesSharedMemory(vs.entry) {
+		return 1
+	}
+	return int(n)
+}
+
+// shadeVertex runs the vertex shader of vs for vertex vertexID of instance
+// instanceID with context ctx and maps inputs and outputs, which it reuses:
+// a caller shading vertices concurrently gives each goroutine its own
+// context (ExecutionContext.Fork) and maps. ok is false when the shader
+// fails, with its error, or writes no position.
+func shadeVertex(
+	vs *vertexStage, vl *varyingLayout, ctx *shader.ExecutionContext, inputs, outputs map[uint32]shader.Value,
+	vertexID, instanceID uint32,
+) (v raster.ClipSpaceVertex, ok bool, err error) {
+	clear(inputs)
+	if vs.hasVertexIndex {
+		inputs[vs.vertexIndexVar] = shader.ValUint(vertexID)
+	}
+	if vs.hasInstanceIndex {
+		inputs[vs.instanceIndexVar] = shader.ValUint(instanceID)
+	}
+	for i := range vs.inputs {
+		in := &vs.inputs[i]
+		idx := vertexID
+		if in.perInstance {
+			idx = instanceID
+		}
+		vals := readVertexAttribute(in.data, in.offset+uint64(idx)*in.stride, in.format)
+		if vals == nil {
+			continue
+		}
+		// A shader input wider than its format takes the
+		// components the format lacks from (0, 0, 0, 1), as
+		// WebGPU's vertex processing fills them.
+		if len(vals) < 4 {
+			fill := [4]float32{0, 0, 0, 1}
+			if _, ok := intVertexFormats[in.format]; ok {
+				fill[3] = math.Float32frombits(1)
+			}
+			copy(fill[:], vals)
+			vals = fill[:]
+		}
+		// Converted by the input variable's type: an integer
+		// attribute's lanes are its words' bits.
+		inputs[in.varID] = vs.parsed.InterfaceValue(in.varID, vals)
+	}
+
+	ctx.Inputs = inputs
+	if err := vs.parsed.ExecuteInto(vs.entry, ctx, outputs); err != nil {
+		return raster.ClipSpaceVertex{}, false, err
+	}
+	posVal, posOK := outputs[vs.positionVar]
+	if !posOK {
+		return raster.ClipSpaceVertex{}, false, nil
+	}
+	return raster.ClipSpaceVertex{
+		Position:   shader.Vec4ToFloat32(posVal),
+		Attributes: vl.attributes(outputs),
+	}, true, nil
+}
+
 // shadeVertices runs the vertex stage for every vertex of every instance of
 // a draw and assembles the primitives. ok is false when the shader fails.
+// A draw of enough vertices is shaded on several goroutines
+// (shadeVerticesParallel); primitives are assembled in draw order either
+// way.
 func (r *RenderPassEncoder) shadeVertices(
 	vs *vertexStage, asm *primitiveAssembler, vl *varyingLayout,
 	vertexCount, instanceCount, firstVertex, firstInstance uint32,
 ) (triangles []raster.Triangle, ok bool) {
 	ctx := r.buildExecutionContext()
+	if workers := shadeWorkers(vs, uint64(vertexCount)*uint64(instanceCount)); workers > 1 {
+		return r.shadeVerticesParallel(vs, asm, *vl, ctx, workers, vertexCount, instanceCount, firstVertex, firstInstance)
+	}
 	// Each vertex consumes the previous invocation's maps before reuse.
 	inputs := make(map[uint32]shader.Value, len(vs.inputs)+2)
 	outputs := make(map[uint32]shader.Value, len(vs.outputs)+1)
@@ -219,48 +310,93 @@ func (r *RenderPassEncoder) shadeVertices(
 				continue
 			}
 			vertexID := r.drawVertexIndex(firstVertex, vert)
-
-			clear(inputs)
-			if vs.hasVertexIndex {
-				inputs[vs.vertexIndexVar] = shader.ValUint(vertexID)
-			}
-			if vs.hasInstanceIndex {
-				inputs[vs.instanceIndexVar] = shader.ValUint(instanceID)
-			}
-			for i := range vs.inputs {
-				in := &vs.inputs[i]
-				idx := vertexID
-				if in.perInstance {
-					idx = instanceID
-				}
-				vals := readVertexAttribute(in.data, in.offset+uint64(idx)*in.stride, in.format)
-				if vals == nil {
-					continue
-				}
-				// Converted by the input variable's type: an integer
-				// attribute's lanes are its words' bits.
-				inputs[in.varID] = vs.parsed.InterfaceValue(in.varID, vals)
-			}
-
-			ctx.Inputs = inputs
-			err := vs.parsed.ExecuteInto(vs.entry, ctx, outputs)
-			if err != nil {
-				hal.Logger().Debug("software: vertex shader failed",
-					"vertex", vertexID, "instance", instanceID, "error", err)
+			v, ok, err := shadeVertex(vs, vl, ctx, inputs, outputs, vertexID, instanceID)
+			if !ok {
+				logVertexFailure(vertexID, instanceID, err)
 				return nil, false
 			}
-			posVal, posOK := outputs[vs.positionVar]
-			if !posOK {
-				return nil, false
-			}
-			vertices = append(vertices, raster.ClipSpaceVertex{
-				Position:   shader.Vec4ToFloat32(posVal),
-				Attributes: vl.attributes(outputs),
-			})
+			vertices = append(vertices, v)
 		}
 		triangles = asm.assemble(triangles, vertices)
 	}
 	return triangles, true
+}
+
+// shadeVerticesParallel is shadeVertices on workers goroutines. The draw's
+// vertices, instance after instance, are cut into workers contiguous bands;
+// each goroutine shades its band with a fork of ctx and maps of its own,
+// into its slots of one slice. Vertex invocations are independent (the
+// entry point writes no memory other invocations see, shadeWorkers), so
+// the vertices are those the serial loop computes. After a vertex fails, no
+// goroutine shades a vertex after it, and the draw reports the first
+// failing vertex in draw order, as the serial loop does. The primitives are
+// then assembled serially, in draw order, restarts included. vl is a copy,
+// so only this path moves it to the heap for its goroutines.
+func (r *RenderPassEncoder) shadeVerticesParallel(
+	vs *vertexStage, asm *primitiveAssembler, vl varyingLayout, ctx *shader.ExecutionContext,
+	workers int, vertexCount, instanceCount, firstVertex, firstInstance uint32,
+) (triangles []raster.Triangle, ok bool) {
+	total := uint64(vertexCount) * uint64(instanceCount)
+	shaded := make([]raster.ClipSpaceVertex, total)
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		firstErr error
+		failed   atomic.Uint64 // the first failing position, total if none
+	)
+	failed.Store(total)
+	for w := range uint64(workers) {
+		lo, hi := total*w/uint64(workers), total*(w+1)/uint64(workers)
+		wctx := ctx.Fork()
+		wg.Go(func() {
+			inputs := make(map[uint32]shader.Value, len(vs.inputs)+2)
+			outputs := make(map[uint32]shader.Value, len(vs.outputs)+1)
+			for i := lo; i < hi && i < failed.Load(); i++ {
+				inst, vert := uint32(i/uint64(vertexCount)), uint32(i%uint64(vertexCount))
+				if r.isRestart(vert) {
+					continue
+				}
+				v, ok, err := shadeVertex(vs, &vl, wctx, inputs, outputs, r.drawVertexIndex(firstVertex, vert), firstInstance+inst)
+				if !ok {
+					mu.Lock()
+					if i < failed.Load() {
+						failed.Store(i)
+						firstErr = err
+					}
+					mu.Unlock()
+					return
+				}
+				shaded[i] = v
+			}
+		})
+	}
+	wg.Wait()
+	if i := failed.Load(); i < total {
+		logVertexFailure(r.drawVertexIndex(firstVertex, uint32(i%uint64(vertexCount))), firstInstance+uint32(i/uint64(vertexCount)), firstErr)
+		return nil, false
+	}
+
+	for inst := range uint64(instanceCount) {
+		vertices := shaded[inst*uint64(vertexCount) : (inst+1)*uint64(vertexCount)]
+		start := 0
+		for vert := range vertexCount {
+			if r.isRestart(vert) {
+				triangles = asm.assemble(triangles, vertices[start:vert])
+				start = int(vert) + 1
+			}
+		}
+		triangles = asm.assemble(triangles, vertices[start:])
+	}
+	return triangles, true
+}
+
+// logVertexFailure logs a vertex shader error; a vertex without a position
+// output (err nil) fails silently.
+func logVertexFailure(vertexID, instanceID uint32, err error) {
+	if err != nil {
+		hal.Logger().Debug("software: vertex shader failed",
+			"vertex", vertexID, "instance", instanceID, "error", err)
+	}
 }
 
 // executeShaderDraw draws with the pipeline's vertex stage: vertex fetch

@@ -434,19 +434,21 @@ func (r *RenderPassEncoder) executeVertexDraw(target *Texture, w, h int, vertexC
 		}
 	}
 
-	switch {
-	case hasAttrs:
-		// Try per-pixel fragment shader first; fall back to direct attribute interpolation.
-		if fragFunc, mayDiscard := r.buildFragmentShaderFunc(); fragFunc != nil {
-			pipe.DrawTrianglesWithFragmentShader(triangles, fragFunc, mayDiscard)
-		} else {
-			pipe.DrawTrianglesInterpolated(triangles)
+	// As in executeSPIRVDraw: a fragment shader that reads any per-fragment
+	// input runs per pixel, one that reads none once for the draw, whether or
+	// not the vertex shader writes @location outputs. Only a pipeline without
+	// a fragment shader takes its color from the vertices or a uniform.
+	switch fragFunc, mayDiscard := r.buildFragmentShaderFunc(); {
+	case fragFunc != nil:
+		pipe.DrawTrianglesWithFragmentShader(triangles, fragFunc, mayDiscard)
+	case r.pipeline.fragment != nil:
+		if color, discard := r.executeSPIRVFragment(); !discard {
+			pipe.DrawTriangles(triangles, color)
 		}
-	case r.hasVertexColors(layouts):
+	case hasAttrs, r.hasVertexColors(layouts):
 		pipe.DrawTrianglesInterpolated(triangles)
 	default:
-		color := r.resolveFragmentColor()
-		pipe.DrawTriangles(triangles, color)
+		pipe.DrawTriangles(triangles, r.resolveFragmentColor())
 	}
 }
 
@@ -539,7 +541,7 @@ func (r *RenderPassEncoder) interpolationMasks() varyingMasks {
 	}
 	offset := 0
 	for _, li := range fi.locationInputs {
-		width := fi.inputWidth(li.varID)
+		width := li.width
 		if offset < 64 {
 			lanes := uint64(1<<width-1) << offset
 			switch {
@@ -1087,6 +1089,11 @@ type fragmentInterface struct {
 type fragmentLocationVar struct {
 	varID    uint32
 	location int
+	// width and typ are resolved once per draw for @location inputs: the
+	// number of attribute lanes the input takes (inputWidth) and the type
+	// its lanes convert by. Outputs leave them zero.
+	width int
+	typ   shader.InterfaceType
 }
 
 // fragmentInterfaceOf returns the classified interface of the pipeline's
@@ -1111,7 +1118,12 @@ func (r *RenderPassEncoder) fragmentInterfaceOf() (fragmentInterface, bool) {
 		case shader.StorageClassInput:
 			fi.hasInputs = true
 			if loc >= 0 {
-				fi.locationInputs = append(fi.locationInputs, fragmentLocationVar{varID: varID, location: loc})
+				fi.locationInputs = append(fi.locationInputs, fragmentLocationVar{
+					varID:    varID,
+					location: loc,
+					width:    fi.inputWidth(varID),
+					typ:      parsed.InterfaceTypeOf(varID),
+				})
 			} else if parsed.GetBuiltIn(varID) == shader.BuiltInFragCoord {
 				fi.fragCoordVar = varID
 			}
@@ -1142,8 +1154,9 @@ func (fi *fragmentInterface) inputWidth(varID uint32) int {
 // inputs, which it creates when nil, and returns it. Interpolated attributes
 // are the flat concatenation of the fragment @location inputs in location
 // order; they are handed back by component count and converted by each
-// input's type (shader.Module.InterfaceValue). The position builtin is the
-// pixel center in framebuffer coordinates, the depth and 1/w. Every
+// input's type (shader.InterfaceType), both resolved once per draw by
+// fragmentInterfaceOf. The position builtin is the pixel center in
+// framebuffer coordinates, the depth and 1/w. Every
 // fragment path reuses its maps (one per draw, or one per quad lane), so it
 // allocates no map per fragment.
 func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32]shader.Value) map[uint32]shader.Value {
@@ -1156,8 +1169,8 @@ func (fi *fragmentInterface) fillInputs(frag *raster.Fragment, inputs map[uint32
 		if offset >= len(attrs) {
 			break
 		}
-		end := min(offset+fi.inputWidth(li.varID), len(attrs))
-		inputs[li.varID] = fi.parsed.InterfaceValue(li.varID, attrs[offset:end])
+		end := min(offset+li.width, len(attrs))
+		inputs[li.varID] = li.typ.Value(attrs[offset:end])
 		offset = end
 	}
 	if fi.fragCoordVar != 0 {

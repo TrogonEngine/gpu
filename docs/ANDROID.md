@@ -15,9 +15,10 @@ from [go-webgpu/goffi#62](https://github.com/go-webgpu/goffi/pull/62)). The
 `rust` build-tag path also uses the Android surface helper from
 [go-webgpu/webgpu#24](https://github.com/go-webgpu/webgpu/pull/24), released in
 go-webgpu/webgpu v0.5.4. Both are declared in `go.mod` and verified by `go.sum`.
-There is no forked module path, `replace` directive, or committed `go.work`.
-The Android CI lane still checks out the #24 merge commit
-`a801aed7399042e5564ef76fc9f075da5cb70081` to test that exact helper source.
+There is no `replace` directive or committed `go.work`. This fork does not
+support the `rust` backend: its bindings use upstream goffi, which cannot link
+next to the TrogonEngine one. The Android CI lane checks the default backend
+only.
 
 API 29 is the native symbol and application install floor. API 36 is the
 downstream Java compile/Play target and the newest runtime-observer endpoint;
@@ -101,13 +102,9 @@ should be added.
 
 ## Reproducing deterministic proof
 
-Use Android NDK r29 and clean checkouts of this branch and the canonical merged
-`go-webgpu/webgpu` helper:
+Use Android NDK r29 and a clean checkout of this branch:
 
 ```bash
-WEBGPU_DIR=/path/to/go-webgpu-webgpu \
-WEBGPU_EXPECTED_HEAD=a801aed7399042e5564ef76fc9f075da5cb70081 \
-WEBGPU_EXPECTED_PATCH=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 \
 ANDROID_NDK_HOME=/path/to/android-ndk-r29 \
 GOTOOLCHAIN=go1.26.5 \
 ./scripts/check-android-arm64-preview.sh
@@ -115,13 +112,13 @@ GOTOOLCHAIN=go1.26.5 \
 
 The script first asserts that the module graph selects the goffi release go.mod requires.
 It then verifies Android-only source selection; compiles every package and test
-for both the default and `rust` implementations in cgo0 and cgo1 modes; builds
-each headless example; checks the generated Go and NDK C ABI layouts; and
-audits both ELF dependency sets. It requires Bionic `libc.so`/`libdl.so`,
-confirms `libvulkan.so` for the default backend and `libwgpu_native.so` for the
-Rust backend, and rejects glibc sonames, standalone `libpthread`, desktop WSI,
-GLES, and software fallback. Current CI repeats both lanes with Go 1.25.12 and
-Go 1.26.5 against that goffi release and the exact clean webgpu#24 head.
+for the default implementation in cgo0 and cgo1 modes; builds the headless
+example; checks the generated Go and NDK C ABI layouts; and audits its ELF
+dependencies. It requires Bionic `libc.so`/`libdl.so`, confirms `libvulkan.so`,
+and rejects glibc sonames, standalone `libpthread`, desktop WSI, GLES, and
+software fallback. CI runs it with Go 1.25.12 and Go 1.26.5 against that goffi
+release. With `WEBGPU_DIR` set, the script also checks the `rust` backend,
+which does not link in this fork.
 
 These are deterministic cross-build and binary-shape checks. They do not prove
 process startup, adapter enumeration, surface creation, rendering,

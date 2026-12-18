@@ -366,7 +366,7 @@ func (m *Module) sharedPointer(id uint32) bool {
 	if vi, ok := m.Variables[id]; ok {
 		typeID = vi.TypeID
 	}
-	ti := m.Types[typeID]
+	ti := m.typeInfo(typeID)
 	if ti == nil || ti.Kind != TypePointer {
 		return true
 	}

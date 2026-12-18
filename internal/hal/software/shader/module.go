@@ -70,6 +70,12 @@ type Module struct {
 	// for IDs nothing can name.
 	valueSlots uint32
 
+	// typeTab is Types as a table indexed by type ID, built once at the end
+	// of ParseModule, so an invocation finds a type, its shape and a
+	// pointer's pointee without a map lookup. It is nil for a module built
+	// by hand (and while parsing), which looks Types up instead.
+	typeTab []typeEntry
+
 	// invocationBytes is what one invocation may hold live (checkLive).
 	invocationBytes uint64
 
@@ -196,6 +202,53 @@ type Function struct {
 	// to avoid rebuilding on every Execute call. OpBranch and OpBranchConditional
 	// use this for control flow.
 	Labels map[uint32]int
+
+	// blockLabel[i] is the label of the block instruction i is in (0 before
+	// the first label), and branchTo[i] the instruction indexes of the
+	// labels an OpBranch (first) or OpBranchConditional (true, false) at i
+	// goes to, -1 for a label not in the function. Built by ParseModule
+	// with Labels; nil for a Function built by hand, which looks Labels up
+	// and scans back for the block's label instead.
+	blockLabel []uint32
+	branchTo   [][2]int32
+}
+
+// buildBranchTables fills fn.blockLabel and fn.branchTo from fn.Labels.
+func (fn *Function) buildBranchTables() {
+	fn.blockLabel = make([]uint32, len(fn.Instructions))
+	fn.branchTo = make([][2]int32, len(fn.Instructions))
+	target := func(label uint32) int32 {
+		if idx, ok := fn.Labels[label]; ok {
+			return int32(idx)
+		}
+		return -1
+	}
+	var block uint32
+	for i, inst := range fn.Instructions {
+		if inst.Opcode == OpLabel {
+			block = inst.ResultID
+		}
+		fn.blockLabel[i] = block
+		fn.branchTo[i] = [2]int32{-1, -1}
+		switch {
+		case inst.Opcode == OpBranch && len(inst.Operands) >= 1:
+			fn.branchTo[i][0] = target(inst.Operands[0])
+		case inst.Opcode == OpBranchConditional && len(inst.Operands) >= 3:
+			fn.branchTo[i] = [2]int32{target(inst.Operands[1]), target(inst.Operands[2])}
+		}
+	}
+}
+
+// branchTarget returns the instruction index of label, the target number
+// which (0 or 1, see branchTo) of the branch at pc, and whether the
+// function has the label.
+func (fn *Function) branchTarget(pc, which int, label uint32) (int, bool) {
+	if fn.branchTo != nil {
+		t := fn.branchTo[pc][which]
+		return int(t), t >= 0
+	}
+	idx, ok := fn.Labels[label]
+	return idx, ok
 }
 
 // VariableInfo describes an OpVariable.
@@ -526,7 +579,7 @@ func ParseModuleLimits(words []uint32, limits Limits) (*Module, error) {
 			if err := budget.chargeConstant(typeID); err != nil {
 				return nil, err
 			}
-			m.Constants[resultID] = zeroValue(m.Types, typeID)
+			m.Constants[resultID] = m.zeroValue(typeID)
 			m.ResultTypes[resultID] = typeID
 
 		case OpEntryPoint:
@@ -737,6 +790,8 @@ func ParseModuleLimits(words []uint32, limits Limits) (*Module, error) {
 		return nil, err
 	}
 
+	m.buildTypeTable()
+
 	// Pre-build label indexes for all functions. This avoids rebuilding
 	// the label map on every Execute call (saves one map alloc per call).
 	for _, fn := range funcsByID {
@@ -746,6 +801,7 @@ func ParseModuleLimits(words []uint32, limits Limits) (*Module, error) {
 				fn.Labels[inst.ResultID] = i
 			}
 		}
+		fn.buildBranchTables()
 	}
 
 	return m, nil
@@ -915,6 +971,12 @@ func (m *Module) GetTypeComponentCount(varID uint32) int {
 
 // PointeeType dereferences a pointer type, returning the type it points to.
 func (m *Module) PointeeType(ptrTypeID uint32) *TypeInfo {
+	if m.typeTab != nil {
+		if ptrTypeID < uint32(len(m.typeTab)) {
+			return m.typeTab[ptrTypeID].pointee
+		}
+		return nil
+	}
 	ptrType, ok := m.Types[ptrTypeID]
 	if !ok || ptrType.Kind != TypePointer {
 		return nil
@@ -929,7 +991,51 @@ func (m *Module) typeShape(typeID uint32) shape {
 	if m == nil {
 		return 0
 	}
+	if m.typeTab != nil {
+		if typeID < uint32(len(m.typeTab)) {
+			return m.typeTab[typeID].shape
+		}
+		return 0
+	}
 	return typesShape(m.Types, typeID)
+}
+
+// typeEntry is one type of Module.typeTab: the type (nil for an ID that is
+// not a type), its shape, and for a pointer type its pointee.
+type typeEntry struct {
+	ti      *TypeInfo
+	pointee *TypeInfo
+	shape   shape
+}
+
+// buildTypeTable builds m.typeTab from m.Types. Types do not change after
+// ParseModule.
+func (m *Module) buildTypeTable() {
+	var maxID uint32
+	for id := range m.Types {
+		maxID = max(maxID, id)
+	}
+	tab := make([]typeEntry, maxID+1)
+	for id, ti := range m.Types {
+		e := &tab[id]
+		e.ti = ti
+		e.shape = typesShape(m.Types, id)
+		if ti.Kind == TypePointer {
+			e.pointee = m.Types[ti.ElemType]
+		}
+	}
+	m.typeTab = tab
+}
+
+// typeInfo returns the type typeID names, or nil.
+func (m *Module) typeInfo(typeID uint32) *TypeInfo {
+	if m.typeTab != nil {
+		if typeID < uint32(len(m.typeTab)) {
+			return m.typeTab[typeID].ti
+		}
+		return nil
+	}
+	return m.Types[typeID]
 }
 
 // typesShape is typeShape over a type table.

@@ -72,6 +72,7 @@
 //   - ErrDeviceLost - GPU disconnected or driver reset
 //   - ErrSurfaceLost - Window destroyed or surface invalidated
 //   - ErrSurfaceOutdated - Window resized, need reconfiguration
+//   - ErrTimeout - No surface image in time, skip the frame
 //
 // Validation errors (invalid descriptors, incorrect usage) are the core layer's
 // responsibility and are not checked by the HAL. HAL nil checks are defense-in-depth

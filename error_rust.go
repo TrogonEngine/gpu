@@ -57,7 +57,10 @@ var (
 	// height. This build never returns it.
 	ErrSurfaceZeroArea = errors.New("wgpu: surface width and height must be non-zero")
 
-	// ErrTimeout is returned when an operation times out.
+	// ErrTimeout is returned when an operation times out. From
+	// Surface.GetCurrentTexture it means no image came free in time: the
+	// surface is still usable, so skip the frame and try again on the next one
+	// without calling Configure.
 	ErrTimeout = errors.New("wgpu: timeout")
 
 	// ErrWorkgroupBarrierUnsupported is no longer returned since v0.34.8 and

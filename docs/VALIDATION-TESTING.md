@@ -173,9 +173,19 @@ Count-buffer indirect draw APIs are split across three layers; each layer has fo
 | **Core encoder** | [`internal/core/command_indirect_count.go`](../internal/core/command_indirect_count.go) — `indirectCountInactive`, `DrawIndirectCount` forwarding | [`internal/core/indirect_count_test.go`](../internal/core/indirect_count_test.go) |
 | **Render pass** | [`internal/encoder/renderpass_indirect_count.go`](../internal/encoder/renderpass_indirect_count.go) — feature gate, buffer validation, HAL record | [`internal/encoder/renderpass_indirect_count_test.go`](../internal/encoder/renderpass_indirect_count_test.go) |
 
-### Test buffers
+### Run the validation tests without a GPU
 
-In the root package, [`NewTestBuffer`](../export_test.go) creates a public `*Buffer` with core state only. The pass validators live in `internal/encoder` and take `*resource.Buffer` instead. In an encoder test, use the local test device and buffers as in `TestValidateIndirectCountBuffers`:
+Run these tests from the module root. They cover the HAL helper, core
+encoder and render pass, including the indexed path.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -run 'Indirect.*Count' ./internal/hal ./internal/core ./internal/encoder
+```
+
+The render pass tests live in `package encoder` so they can call private
+validation methods. Use the [local test device and buffer helpers](../internal/encoder/testsupport_test.go)
+to create the two buffers. Each draw reads an indirect record and the
+count occupies four bytes.
 
 ```go
 device, view := newTestCoreDevice(t)
@@ -187,13 +197,16 @@ if err := pass.validateIndirectCountBuffers(args, 0, count, 0, 2, indirect.DrawI
 }
 ```
 
+The root package's [`NewTestBuffer`](../export_test.go) is for tests
+that only need core buffer state. Encoder tests use their own fixtures.
+
 ### What each test file covers
 
 - **`internal/hal/indirect_count_test.go`** — `RecordIndirectCountMax` forwards `maxDrawCount`, zero count is a no-op, count buffer is not passed to the record callback.
 - **`internal/core/indirect_count_test.go`** — `indirectCountInactive` (ended pass / zero count); core `DrawIndirectCount` / `DrawIndexedIndirectCount` forward to HAL once and skip nil buffer, ended pass, or zero count.
 - **`internal/encoder/renderpass_indirect_count_test.go`** — table-driven `validateIndirectCountBuffers` (alignment, usage, span overrun); `validateIndexedIndirectCountPreconditions` (missing index buffer, strip format mismatch).
 
-Tier-2 smoke for the feature gate: `TestFeatureGate_MultiDrawIndirectCount` in [`wgpu_feature_gate_test.go`](../wgpu_feature_gate_test.go) (encode → `Finish()` → `*core.FeatureError`).
+Tier-2 smoke for the feature gate: `TestFeatureGate_MultiDrawIndirectCount_NoFeature` in [`wgpu_feature_gate_test.go`](../wgpu_feature_gate_test.go) (encode → `Finish()` → `*core.FeatureError`).
 
 ```bash
 go test ./internal/hal ./internal/core ./internal/encoder -run IndirectCount -count=1

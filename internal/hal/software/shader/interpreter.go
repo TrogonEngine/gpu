@@ -227,6 +227,16 @@ type interpreter struct {
 	// that builds composites without bound stays bounded.
 	inv    *invState
 	ownInv invState
+
+	// callee is the frame this interpreter runs the functions it calls in,
+	// kept for its next call (it has one callee at a time: SPIR-V has no
+	// recursion). A frame shares its caller's values slice, so a call needs
+	// no clearing, constant seeding or copying of module-scope variables:
+	// SPIR-V result IDs are unique in the module, so the callee's results
+	// never overwrite the caller's. frame marks such a callee frame, which
+	// belongs to its caller and never goes to the module's pool.
+	callee *interpreter
+	frame  bool
 }
 
 // Per-invocation scratch arena sizes: room for a typical fragment, vertex or
@@ -391,7 +401,9 @@ func (m *Module) getInterpreter() *interpreter {
 	}
 }
 
-// putInterpreter returns an interpreter to the pool for reuse.
+// putInterpreter returns an interpreter to the pool for reuse. A callee
+// frame stays with its caller (see interpreter.callee) and only lets go of
+// the caller's values slice.
 func (m *Module) putInterpreter(interp *interpreter) {
 	// Clear references to help GC, but keep the values slice.
 	interp.ep = nil
@@ -410,6 +422,10 @@ func (m *Module) putInterpreter(interp *interpreter) {
 	interp.demoted = false
 	interp.parent = nil
 	interp.inv = nil
+	if interp.frame {
+		interp.values = nil
+		return
+	}
 	m.interpPool.Put(interp)
 }
 
@@ -546,9 +562,9 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 		return ValBool(bits != 0)
 
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
-			return zeroValue(m.Types, ti.ElemType)
+			return m.zeroValue(ti.ElemType)
 		}
 		elemSize := typeByteSize(m, elemType)
 		if k := scalarKind(elemType); k != kindNone && ti.Components >= 2 && ti.Components <= 4 {
@@ -594,7 +610,7 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 
 	case TypeMatrix:
 		// Matrix is stored as an array of column vectors, matStride apart.
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		if colType == nil || ti.Components == 0 {
 			return ValArray(nil)
 		}
@@ -606,7 +622,7 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 		return ValArray(cols)
 
 	case TypeArray:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil || ti.Length == 0 {
 			return ValArray(nil)
 		}
@@ -654,7 +670,7 @@ func (interp *interpreter) writeValueToBufferTyped(data []byte, offset uint32, v
 	}
 	switch ti.Kind {
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
 			writeValueToBuffer(data, offset, val)
 			return
@@ -682,14 +698,14 @@ func (interp *interpreter) writeCompositeToBuffer(data []byte, offset uint32, el
 	m := interp.module
 	switch ti.Kind {
 	case TypeMatrix:
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		stride := matrixColumnStride(m, ti, matStride)
 		for i := uint32(0); i < ti.Components && int(i) < len(elems); i++ {
 			interp.writeValueToBufferTyped(data, offset+i*stride, elems[i], colType, 0)
 		}
 
 	case TypeArray:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		stride := arrayStride(m, ti)
 		for i, elem := range elems {
 			if ti.Length != 0 && uint32(i) >= ti.Length {
@@ -717,7 +733,7 @@ func arrayStride(m *Module, ti *TypeInfo) uint32 {
 	if ti.ArrayStride != 0 {
 		return ti.ArrayStride
 	}
-	elemType := m.Types[ti.ElemType]
+	elemType := m.typeInfo(ti.ElemType)
 	if elemType == nil {
 		return 0
 	}
@@ -732,7 +748,7 @@ func matrixColumnStride(m *Module, ti *TypeInfo, matStride uint32) uint32 {
 	if matStride != 0 {
 		return matStride
 	}
-	colType := m.Types[ti.ElemType]
+	colType := m.typeInfo(ti.ElemType)
 	if colType == nil {
 		return 0
 	}
@@ -749,14 +765,14 @@ func typeByteSize(m *Module, ti *TypeInfo) uint32 {
 	case TypeBool:
 		return 4 // SPIR-V bools are 32-bit in buffers.
 	case TypeVector:
-		elemType := m.Types[ti.ElemType]
+		elemType := m.typeInfo(ti.ElemType)
 		if elemType == nil {
 			return 4 * ti.Components
 		}
 		return typeByteSize(m, elemType) * ti.Components
 	case TypeMatrix:
 		// Matrix = columns * columnByteSize. Each column is a vector.
-		colType := m.Types[ti.ElemType]
+		colType := m.typeInfo(ti.ElemType)
 		if colType == nil {
 			return 0
 		}
@@ -770,7 +786,7 @@ func typeByteSize(m *Module, ti *TypeInfo) uint32 {
 
 		var maxEnd uint32
 		for i, memberTypeID := range ti.MemberIDs {
-			memberType := m.Types[memberTypeID]
+			memberType := m.typeInfo(memberTypeID)
 			if memberType == nil {
 				continue
 			}
@@ -1032,21 +1048,38 @@ func (interp *interpreter) run() error {
 
 		case OpFAdd:
 			if len(inst.Operands) >= 2 {
+				// Two f32 scalars: no copies of the operands and no closure.
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] + b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a + b })
 			}
 
 		case OpFSub:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] - b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a - b })
 			}
 
 		case OpFMul:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] * b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a * b })
 			}
 
 		case OpFDiv:
 			if len(inst.Operands) >= 2 {
+				if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+					interp.values[inst.ResultID] = ValFloat(a.F[0] / b.F[0])
+					break
+				}
 				interp.values[inst.ResultID] = floatBinOp(interp.values[inst.Operands[0]], interp.values[inst.Operands[1]], func(a, b float32) float32 { return a / b })
 			}
 
@@ -1058,6 +1091,14 @@ func (interp *interpreter) run() error {
 		case OpIAdd, OpISub, OpIMul, OpBitwiseAnd, OpBitwiseOr, OpBitwiseXor,
 			OpShiftLeftLogical, OpShiftRightLogical, OpShiftRightArithmetic:
 			if len(inst.Operands) >= 2 {
+				// A u32 or i32 result of two integer scalars: their words
+				// directly, not the 4-lane path of intBinary.
+				if s := inst.resShape; s == shapeU32 || s == shapeI32 {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; isIntScalar(a.Tag) && isIntScalar(b.Tag) {
+						interp.values[inst.ResultID] = scalarOfKind(s.kind(), intBinaryWord(inst.Opcode, a.U[0], b.U[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = intBinary(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
@@ -1078,7 +1119,7 @@ func (interp *interpreter) run() error {
 				break
 			}
 			targetLabel := inst.Operands[0]
-			if idx, ok := interp.fn.Labels[targetLabel]; ok {
+			if idx, ok := interp.fn.branchTarget(pc-1, 0, targetLabel); ok {
 				// Track predecessor block for OpPhi.
 				interp.prevBlock = interp.currentBlockLabel(pc - 1)
 				// Detect backward branches (loops) and enforce iteration limit.
@@ -1106,11 +1147,11 @@ func (interp *interpreter) run() error {
 				cond := interp.values[inst.Operands[0]]
 				trueLabel := inst.Operands[1]
 				falseLabel := inst.Operands[2]
-				target := falseLabel
+				target, which := falseLabel, 1
 				if toBool(cond) {
-					target = trueLabel
+					target, which = trueLabel, 0
 				}
-				if idx, ok := interp.fn.Labels[target]; ok {
+				if idx, ok := interp.fn.branchTarget(pc-1, which, target); ok {
 					interp.prevBlock = interp.currentBlockLabel(pc - 1)
 					if idx < pc {
 						interp.iterationCount++
@@ -1131,12 +1172,24 @@ func (interp *interpreter) run() error {
 		case OpIEqual, OpINotEqual, OpULessThan, OpUGreaterThan, OpULessThanEqual, OpUGreaterThanEqual,
 			OpSLessThan, OpSGreaterThan, OpSLessThanEqual, OpSGreaterThanEqual:
 			if len(inst.Operands) >= 2 {
+				if inst.resShape == shapeBool {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; isIntScalar(a.Tag) && isIntScalar(b.Tag) {
+						interp.values[inst.ResultID] = ValBool(compareWord(inst.Opcode, a.U[0], b.U[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = intCompare(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
 		case OpFOrdEqual, OpFOrdLessThan, OpFOrdGreaterThan, OpFOrdLessThanEqual, OpFOrdGreaterThanEqual,
 			OpFOrdNotEqual, OpFUnordNotEqual:
 			if len(inst.Operands) >= 2 {
+				if inst.resShape == shapeBool {
+					if a, b := &interp.values[inst.Operands[0]], &interp.values[inst.Operands[1]]; a.Tag == TagFloat32 && b.Tag == TagFloat32 {
+						interp.values[inst.ResultID] = ValBool(compareFloat(inst.Opcode, a.F[0], b.F[0]))
+						break
+					}
+				}
 				interp.values[inst.ResultID] = floatCompare(inst.Opcode, inst.resShape, interp.values[inst.Operands[0]], interp.values[inst.Operands[1]])
 			}
 
@@ -1384,7 +1437,7 @@ func (interp *interpreter) run() error {
 		case OpUndef:
 			// An undefined value may be anything; it is the zero of its type,
 			// so it has the type's shape.
-			interp.values[inst.ResultID] = zeroValue(interp.module.Types, inst.TypeID)
+			interp.values[inst.ResultID] = interp.module.zeroValue(inst.TypeID)
 
 		case OpExtInst:
 			// OpExtInst: type resultID setID instructionNumber operands...
@@ -1604,6 +1657,9 @@ func (interp *interpreter) run() error {
 // currentBlockLabel returns the label ID of the basic block containing the
 // instruction at the given index. This is used for OpPhi predecessor tracking.
 func (interp *interpreter) currentBlockLabel(instIdx int) uint32 {
+	if bl := interp.fn.blockLabel; bl != nil {
+		return bl[instIdx]
+	}
 	// Walk backward from instIdx to find the most recent OpLabel.
 	for i := instIdx; i >= 0; i-- {
 		if interp.fn.Instructions[i].Opcode == OpLabel {
@@ -1617,9 +1673,15 @@ func (interp *interpreter) currentBlockLabel(instIdx int) uint32 {
 const maxCallDepth = 64
 
 // callFunction invokes a non-entry-point function by ID with the given arguments.
-// Each call creates a fresh value scope (local variables) while sharing the
-// module-level constants and context. Uses the interpreter pool to avoid
-// allocating a new values slice per call.
+// The callee runs in the caller's callee frame (interpreter.callee) over the
+// caller's values slice, so it sees the module's constants and the
+// invocation's module-scope variables as they are. SPIR-V result IDs are
+// unique in the module and functions are not recursive, so the callee's
+// results never overwrite a live value of a caller, and every value the
+// callee reads in a call it has defined earlier in that call (dominance):
+// what an earlier call left in its IDs is never read. Its Function
+// variables are new at every call, since OpVariable allocates a fresh
+// Pointer holding the initializer or zero each time it executes.
 //
 // If the callee stops at a workgroup barrier (syncBarriers), it is returned
 // as callee, still holding its state: the caller suspends with it and
@@ -1636,8 +1698,13 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 		return Value{}, nil, fmt.Errorf("spirv: function %d not found", funcID)
 	}
 
-	// Acquire a pooled child interpreter to avoid allocating per call.
-	child := m.getInterpreter()
+	child := interp.callee
+	if child == nil {
+		child = &interpreter{module: m, ptrPool: make([]Pointer, ptrPoolSize), frame: true}
+		interp.callee = child
+	}
+	child.values = interp.values
+	child.ptrPoolIdx = 0
 	child.inv = interp.inv
 	child.ep = interp.ep
 	child.fn = fn
@@ -1652,8 +1719,6 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 	child.demoted = interp.demoted
 	child.parent = interp
 
-	child.seedConstants()
-
 	// Bind parameters: find OpFunctionParameter instructions and assign argument values.
 	paramIdx := 0
 	for _, inst := range fn.Instructions {
@@ -1662,19 +1727,6 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 				child.values[inst.ResultID] = interp.values[argIDs[paramIdx]]
 			}
 			paramIdx++
-		}
-	}
-
-	// The callee sees the invocation's module-scope variables: the resource
-	// bindings, and the Private and Workgroup variables, whose pointers are
-	// shared so its stores reach the caller (and, for Workgroup memory, the
-	// other invocations).
-	prep := m.prepared()
-	for _, ids := range [...][]uint32{prep.resources, prep.private, prep.workgroup} {
-		for _, varID := range ids {
-			if v := interp.values[varID]; !v.IsNone() {
-				child.values[varID] = v
-			}
 		}
 	}
 
@@ -1792,7 +1844,7 @@ func (interp *interpreter) arrayLength(ptr Value, member uint32) uint32 {
 	if st == nil || st.Kind != TypeStruct || int(member) >= len(st.MemberIDs) {
 		return 0
 	}
-	arr := m.Types[st.MemberIDs[member]]
+	arr := m.typeInfo(st.MemberIDs[member])
 	if arr == nil || arr.Kind != TypeArray {
 		return 0
 	}
@@ -1840,17 +1892,17 @@ func (interp *interpreter) bufferAccessChain(bp *BufferPointer, indexes []uint32
 
 		case TypeArray:
 			offset += idx * arrayStride(m, currentType)
-			currentType = m.Types[currentType.ElemType]
+			currentType = m.typeInfo(currentType.ElemType)
 
 		case TypeMatrix:
 			// Indexing into a matrix selects a column vector.
 			offset += idx * matrixColumnStride(m, currentType, matStride)
 			matStride = 0
-			currentType = m.Types[currentType.ElemType]
+			currentType = m.typeInfo(currentType.ElemType)
 
 		case TypeVector:
 			// Indexing into a vector component.
-			elemType := m.Types[currentType.ElemType]
+			elemType := m.typeInfo(currentType.ElemType)
 			if elemType != nil {
 				elemSize := typeByteSize(m, elemType)
 				offset += idx * elemSize
@@ -1904,8 +1956,8 @@ func (interp *interpreter) compositeConstruct(s shape, typeID uint32, constituen
 		}
 		return wordsValue(s, [4]uint32(p.w[:4]))
 	}
-	ti, ok := interp.module.Types[typeID]
-	if !ok {
+	ti := interp.module.typeInfo(typeID)
+	if ti == nil {
 		return ValVec4(0, 0, 0, 0)
 	}
 
@@ -2352,7 +2404,7 @@ func (interp *interpreter) typeInfo(typeID uint32) *TypeInfo {
 	if interp.module == nil {
 		return nil
 	}
-	return interp.module.Types[typeID]
+	return interp.module.typeInfo(typeID)
 }
 
 // applyWrapMode wraps a texture coordinate according to the specified mode.

@@ -7,6 +7,7 @@ package dx12
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"os"
@@ -285,9 +286,23 @@ func newDevice(instance *Instance, adapterPtr unsafe.Pointer, adapterDesc *dxgi.
 		readbackHeap: rawDevice.GetCustomHeapProperties(0, d3d12.D3D12_HEAP_TYPE_READBACK),
 	}
 
+	// Query InfoQueue for debug messages (only available when debug layer is on).
+	if instance.flags&gputypes.InstanceFlagsDebug != 0 {
+		if iq := rawDevice.QueryInfoQueue(); iq != nil {
+			// D3D12 has one device per adapter in a process, so the queue can
+			// hold messages about an earlier Device on this adapter that ran
+			// without the debug flag and never read them.
+			iq.ClearStoredMessages()
+			dev.infoQueue = iq
+			hal.Logger().Info("dx12: InfoQueue attached, debug messages enabled")
+		} else {
+			hal.Logger().Debug("dx12: InfoQueue not available, debug layer may not be active")
+		}
+	}
+
 	// Create the direct (graphics) command queue
 	if err := dev.createCommandQueue(); err != nil {
-		rawDevice.Release()
+		dev.cleanup()
 		return nil, err
 	}
 
@@ -301,16 +316,6 @@ func newDevice(instance *Instance, adapterPtr unsafe.Pointer, adapterDesc *dxgi.
 	if err := dev.createFence(); err != nil {
 		dev.cleanup()
 		return nil, err
-	}
-
-	// Query InfoQueue for debug messages (only available when debug layer is on).
-	if instance.flags&gputypes.InstanceFlagsDebug != 0 {
-		if iq := rawDevice.QueryInfoQueue(); iq != nil {
-			dev.infoQueue = iq
-			hal.Logger().Info("dx12: InfoQueue attached, debug messages enabled")
-		} else {
-			hal.Logger().Debug("dx12: InfoQueue not available, debug layer may not be active")
-		}
 	}
 
 	// Enable DXIL direct compilation if requested via environment variable.
@@ -2204,7 +2209,8 @@ func (d *Device) DestroyPipelineLayout(layout hal.PipelineLayout) {
 // For WGSL source, compilation is deferred to pipeline creation time when the
 // PipelineLayout (with proper naga HLSL options) is available. This matches
 // Rust wgpu-hal which compiles shaders in create_render_pipeline.
-// For pre-compiled SPIR-V, bytecode is stored directly.
+// SPIR-V is lowered to IR and compiled the same way. Other words in
+// Source.SPIRV are taken as pre-compiled bytecode and stored directly.
 func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.ShaderModule, error) {
 	if desc == nil {
 		return nil, fmt.Errorf("BUG: shader module descriptor is nil in DX12.CreateShaderModule — core validation gap")
@@ -2229,6 +2235,13 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 			"source", "WGSL",
 			"overrides", len(irModule.IR.Overrides),
 		)
+	case shaderir.IsSPIRV(desc.Source.SPIRV):
+		irModule, err := shaderir.LowerDescriptor(desc)
+		if err != nil {
+			return nil, fmt.Errorf("dx12: %w", err)
+		}
+		module.wgslSource = spirvCacheSource(desc.Source.SPIRV)
+		module.irModule = &irModule
 	case len(desc.Source.SPIRV) > 0:
 		// Legacy: pre-compiled SPIR-V stored as single entry "main"
 		bytecode := make([]byte, len(desc.Source.SPIRV)*4)
@@ -2247,6 +2260,18 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 		return nil, err
 	}
 	return module, nil
+}
+
+// spirvCacheSource is the shader cache source of a SPIR-V module on the DXIL
+// path, where a WGSL module's is its text: the SPIR-V bytes, after a prefix
+// no WGSL text starts with.
+func spirvCacheSource(words []uint32) string {
+	b := make([]byte, 0, 6+4*len(words))
+	b = append(b, "spirv\x00"...)
+	for _, w := range words {
+		b = binary.LittleEndian.AppendUint32(b, w)
+	}
+	return string(b)
 }
 
 // stageBytecode returns the bytecode of one pipeline stage, compiled with
@@ -2470,7 +2495,9 @@ func (d *Device) compileStageHLSL(irModule *ir.Module, nagaOpts *hlsl.Options, e
 	if frag != nil {
 		opts.FragmentEntryPoint = &hlsl.FragmentEntryPoint{Module: frag.module, Function: frag.fn}
 	}
-	hlslSource, info, err := hlsl.Compile(irModule, opts)
+	// The writer gives every global a register, and the layout has none for a
+	// resource only the module's other entry points use.
+	hlslSource, info, err := hlsl.Compile(shaderir.ForEntryPoint(irModule, ep.Stage, ep.Name), opts)
 	if err != nil {
 		return nil, fmt.Errorf("HLSL generation: %w", shaderir.BackendError(err))
 	}

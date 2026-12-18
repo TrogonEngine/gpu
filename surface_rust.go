@@ -3,8 +3,11 @@
 package wgpu
 
 import (
+	"errors"
 	"fmt"
 	"image"
+
+	rwgpu "github.com/go-webgpu/webgpu/wgpu"
 
 	"github.com/trogonengine/gpu/internal/surface"
 )
@@ -129,10 +132,12 @@ func (s *Surface) Unconfigure() {
 
 // GetCurrentTexture acquires the next texture for rendering.
 // Returns the surface texture and whether the surface is suboptimal.
+//
+// It returns ErrTimeout if no image came free in time.
 func (s *Surface) GetCurrentTexture() (*SurfaceTexture, bool, error) {
 	impl, suboptimal, err := s.impl.GetCurrentTexture()
 	if err != nil {
-		return nil, false, err
+		return nil, false, acquireError(err)
 	}
 	st := &SurfaceTexture{impl: impl}
 	// The rust surface creates one resource texture per acquisition; the public
@@ -143,6 +148,15 @@ func (s *Surface) GetCurrentTexture() (*SurfaceTexture, bool, error) {
 		res.Pub = st.texture
 	}
 	return st, suboptimal, nil
+}
+
+// acquireError gives a wgpu-native acquire timeout this package's identity. The
+// binding has its own sentinel, which callers of this API cannot name.
+func acquireError(err error) error {
+	if errors.Is(err, rwgpu.ErrSurfaceTimeout) {
+		return fmt.Errorf("%w: %w", ErrTimeout, err)
+	}
+	return err
 }
 
 // Present presents a surface texture to the screen.
