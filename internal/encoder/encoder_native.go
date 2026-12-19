@@ -1093,17 +1093,18 @@ type attachmentHALTexture struct {
 // convert creates the core view for v and remembers its parent HAL texture.
 func (c *renderPassConversion) convert(v *resource.TextureView) *core.TextureView {
 	var cv *core.TextureView
-	if c.views != nil && c.usedViews < len(c.views) {
+	switch {
+	case c.views != nil && c.usedViews < len(c.views):
 		cv = &c.views[c.usedViews]
 		c.usedViews++
 		resource.FillCoreTextureView(cv, v)
-	} else if c.views != nil {
+	case c.views != nil:
 		// Growth can move this slice, but earlier views remain reachable
 		// through the current descriptor until the pass ends.
 		c.extraViews = append(c.extraViews, core.TextureView{})
 		cv = &c.extraViews[len(c.extraViews)-1]
 		resource.FillCoreTextureView(cv, v)
-	} else {
+	default:
 		cv = resource.CoreTextureViewFrom(v)
 	}
 	if v.Parent() != nil {
