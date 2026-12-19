@@ -240,7 +240,9 @@ func (l *CmdList) DrawIndexed(cb CommandBuffer, indexCount, instanceCount, first
 		return
 	}
 	r := l.scalarRecord(opDrawIndexed, cb)
-	r.args = [7]uint64{uint64(indexCount), uint64(instanceCount), uint64(firstIndex), uint64(uint32(vertexOffset)), uint64(firstInstance)}
+	r.args[0], r.args[1] = uint64(indexCount), uint64(instanceCount)
+	r.args[2], r.args[3], r.args[4] = uint64(firstIndex), uint64(uint32(vertexOffset)), uint64(firstInstance)
+	clear(r.args[5:])
 }
 
 // BindPipeline calls or records vkCmdBindPipeline.

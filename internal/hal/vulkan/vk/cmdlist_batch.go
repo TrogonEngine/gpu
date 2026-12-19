@@ -48,6 +48,13 @@ func (l *CmdList) prepareBatch() []ffi.BatchCall {
 	return l.batch
 }
 
+// setBatchArgs writes directly into a reused call slot, including trailing
+// zeros. Building an array literal here can force a temporary and a full copy.
+func setBatchArgs(dst *ffi.BatchCall, cb, a, b, c, d, e, f uintptr) {
+	dst.Args[0], dst.Args[1], dst.Args[2], dst.Args[3] = cb, a, b, c
+	dst.Args[4], dst.Args[5], dst.Args[6], dst.Args[7] = d, e, f, 0
+}
+
 // fillCall writes the C call of record r into dst. All pointer arguments
 // refer to the same chunk that owns the record.
 func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool {
@@ -67,7 +74,8 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 		dst.Args[3], dst.Args[4], dst.Args[5] = uintptr(a[2]), uintptr(a[3]), uintptr(a[4])
 		clear(dst.Args[6:])
 	case opBindPipeline:
-		dst.Fn, dst.Args = c.cmdBindPipeline, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn = c.cmdBindPipeline
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
 	case opBindDescriptorSet:
 		var offsets uintptr
 		if a[3] > 0 {
@@ -78,45 +86,62 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 		dst.Args[3], dst.Args[4], dst.Args[5] = uintptr(a[2]), 1, ptr(r.data)
 		dst.Args[6], dst.Args[7] = uintptr(a[3]), offsets
 	case opBindVertexBuffer:
-		dst.Fn, dst.Args = c.cmdBindVertexBuffers, [8]uintptr{cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data + 1)}
+		dst.Fn = c.cmdBindVertexBuffers
+		setBatchArgs(dst, cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data+1), 0, 0)
 	case opBindIndexBuffer:
-		dst.Fn, dst.Args = c.cmdBindIndexBuffer, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn = c.cmdBindIndexBuffer
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
 	case opSetViewport:
-		dst.Fn, dst.Args = c.cmdSetViewport, [8]uintptr{cb, 0, 1, ptr(r.data)}
+		dst.Fn = c.cmdSetViewport
+		setBatchArgs(dst, cb, 0, 1, ptr(r.data), 0, 0, 0)
 	case opSetScissor:
-		dst.Fn, dst.Args = c.cmdSetScissor, [8]uintptr{cb, 0, 1, ptr(r.data)}
+		dst.Fn = c.cmdSetScissor
+		setBatchArgs(dst, cb, 0, 1, ptr(r.data), 0, 0, 0)
 	case opSetBlendConstants:
-		dst.Fn, dst.Args = c.cmdSetBlendConstants, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn = c.cmdSetBlendConstants
+		setBatchArgs(dst, cb, ptr(r.data), 0, 0, 0, 0, 0)
 	case opSetStencilReference:
-		dst.Fn, dst.Args = c.cmdSetStencilReference, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn = c.cmdSetStencilReference
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
 	case opBeginRenderPass:
 		info := at[RenderPassBeginInfo](data, r.data)
 		if info.ClearValueCount > 0 {
 			info.PClearValues = at[ClearValue](data, r.data+uint32(wordsOf[RenderPassBeginInfo]()))
 		}
-		dst.Fn, dst.Args = c.cmdBeginRenderPass, [8]uintptr{cb, ptr(r.data), uintptr(a[0])}
+		dst.Fn = c.cmdBeginRenderPass
+		setBatchArgs(dst, cb, ptr(r.data), uintptr(a[0]), 0, 0, 0, 0)
 	case opEndRenderPass:
-		dst.Fn, dst.Args = c.cmdEndRenderPass, [8]uintptr{cb}
+		dst.Fn = c.cmdEndRenderPass
+		setBatchArgs(dst, cb, 0, 0, 0, 0, 0, 0)
 	case opDrawIndirect:
-		dst.Fn, dst.Args = c.cmdDrawIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn = c.cmdDrawIndirect
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)
 	case opDrawIndexedIndirect:
-		dst.Fn, dst.Args = c.cmdDrawIndexedIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn = c.cmdDrawIndexedIndirect
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)
 	case opDrawIndirectCount:
-		dst.Fn, dst.Args = c.cmdDrawIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
+		dst.Fn = c.cmdDrawIndirectCount
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5]))
 	case opDrawIndexedIndirectCount:
-		dst.Fn, dst.Args = c.cmdDrawIndexedIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
+		dst.Fn = c.cmdDrawIndexedIndirectCount
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5]))
 	case opExecuteCommands:
-		dst.Fn, dst.Args = c.cmdExecuteCommands, [8]uintptr{cb, 1, ptr(r.data)}
+		dst.Fn = c.cmdExecuteCommands
+		setBatchArgs(dst, cb, 1, ptr(r.data), 0, 0, 0, 0)
 	case opWriteTimestamp:
-		dst.Fn, dst.Args = c.cmdWriteTimestamp, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn = c.cmdWriteTimestamp
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
 	case opDispatch:
-		dst.Fn, dst.Args = c.cmdDispatch, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn = c.cmdDispatch
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
 	case opDispatchIndirect:
-		dst.Fn, dst.Args = c.cmdDispatchIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn = c.cmdDispatchIndirect
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
 	case opMemoryBarrier2:
 		info := at[DependencyInfo](data, r.data)
 		info.PMemoryBarriers = at[MemoryBarrier2](data, r.data+uint32(wordsOf[DependencyInfo]()))
-		dst.Fn, dst.Args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn = c.cmdPipelineBarrier2
+		setBatchArgs(dst, cb, ptr(r.data), 0, 0, 0, 0, 0)
 	case opPipelineBarrier2:
 		info := at[DependencyInfo](data, r.data)
 		next := r.data + uint32(wordsOf[DependencyInfo]())
@@ -127,7 +152,8 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 		if info.ImageMemoryBarrierCount > 0 {
 			info.PImageMemoryBarriers = at[ImageMemoryBarrier2](data, next)
 		}
-		dst.Fn, dst.Args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn = c.cmdPipelineBarrier2
+		setBatchArgs(dst, cb, ptr(r.data), 0, 0, 0, 0, 0)
 	default:
 		panic("vk: CmdList record with unknown op")
 	}

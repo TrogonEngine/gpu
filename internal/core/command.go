@@ -1182,13 +1182,23 @@ func copyDepthSlice(slice *uint32) *uint32 {
 
 // convertRenderPassDescriptor converts a core descriptor to HAL descriptor.
 func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescriptor) *hal.RenderPassDescriptor {
-	halDesc := &hal.RenderPassDescriptor{
-		Label: desc.Label,
+	// The HAL can retain the descriptor. Allocate the common single color
+	// attachment alongside it so each pass still owns its backing storage.
+	var halDesc *hal.RenderPassDescriptor
+	if n := len(desc.ColorAttachments); n == 1 {
+		one := new(struct {
+			desc  hal.RenderPassDescriptor
+			color [1]hal.RenderPassColorAttachment
+		})
+		halDesc = &one.desc
+		halDesc.ColorAttachments = one.color[:]
+	} else {
+		halDesc = &hal.RenderPassDescriptor{}
+		if n > 0 {
+			halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
+		}
 	}
-
-	if n := len(desc.ColorAttachments); n > 0 {
-		halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
-	}
+	halDesc.Label = desc.Label
 	for i, ca := range desc.ColorAttachments {
 		halCA := hal.RenderPassColorAttachment{
 			LoadOp:     ca.LoadOp,

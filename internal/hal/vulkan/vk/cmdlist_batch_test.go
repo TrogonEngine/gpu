@@ -10,7 +10,12 @@ import (
 )
 
 func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
+	// Simulate a slot left behind by a longer command. Every call must
+	// overwrite its arguments and clear the rest before reaching the driver.
 	var call ffi.BatchCall
+	for i := range call.Args {
+		call.Args[i] = ^uintptr(0)
+	}
 	ok := l.fillCall(&call, r, data)
 	return call, ok
 }
@@ -418,5 +423,62 @@ func TestPrepareBatchReusesDynamicBindings(t *testing.T) {
 	set := &l.chunks[0].data[0]
 	if *set != 6 || calls[2].Args != [8]uintptr{10, 0, 4, 2, 1, uintptr(unsafe.Pointer(set))} {
 		t.Fatalf("static binding after reuse = %+v", calls[2])
+	}
+}
+
+func BenchmarkPrepareIndirectBatch(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{
+		cmdDrawIndirect: p, cmdDrawIndexedIndirect: p,
+		cmdDrawIndirectCount: p, cmdDrawIndexedIndirectCount: p,
+	})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for i := range 256 {
+			offset := DeviceSize(i * 20)
+			l.DrawIndirect(1, 2, offset, 1, 16)
+			l.DrawIndexedIndirect(1, 2, offset, 1, 20)
+			l.DrawIndirectCount(1, 2, offset, 3, 4, 8, 16)
+			l.DrawIndexedIndirectCount(1, 2, offset, 3, 4, 8, 20)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
+	}
+}
+
+func BenchmarkPrepareShortPasses(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{
+		cmdBeginRenderPass: p, cmdBindPipeline: p, cmdBindIndexBuffer: p,
+		cmdDrawIndexed: p, cmdEndRenderPass: p,
+	})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for range 16 {
+			l.BeginRenderPass(1, &RenderPassBeginInfo{RenderPass: 2, Framebuffer: 3}, 0)
+			l.BindPipeline(1, PipelineBindPointGraphics, 4)
+			l.BindIndexBuffer(1, 5, 0, 1)
+			l.DrawIndexed(1, 6, 1, 0, 0, 0)
+			l.EndRenderPass(1)
+			clear(l.prepareBatch())
+			l.Discard()
+		}
+	}
+}
+
+func BenchmarkPrepareIndexedBatch(b *testing.B) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDrawIndexed: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for b.Loop() {
+		for i := range 1024 {
+			l.DrawIndexed(1, 3, 1, uint32(i*3), -1, 0)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
 	}
 }

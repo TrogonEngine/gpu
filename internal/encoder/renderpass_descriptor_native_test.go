@@ -149,3 +149,51 @@ func BenchmarkConvertPassColors(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkConvertRepeatedPassViews(b *testing.B) {
+	for _, n := range []int{1, 2, 4, 8} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			c := renderPassConversion{views: new([3]core.TextureView)}
+			desc := RenderPassDescriptor{ColorAttachments: make([]RenderPassColorAttachment, n)}
+			for i := range desc.ColorAttachments {
+				desc.ColorAttachments[i].View = new(resource.TextureView)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				c.convertDesc(&desc)
+			}
+		})
+	}
+}
+
+func TestConvertRepeatedPassOverflow(t *testing.T) {
+	device, view := newTestCoreDevice(t)
+	c := &renderPassConversion{views: new([3]core.TextureView)}
+	colors := make([]RenderPassColorAttachment, 0, 8)
+	for i := range 8 {
+		raw := namedHALTexture{name: fmt.Sprint(i)}
+		texture := resource.NewTexture(raw, view, gputypes.TextureFormatRGBA8Unorm, nil, nil)
+		colors = append(colors, RenderPassColorAttachment{View: newTestTextureView(t, device, view, texture)})
+	}
+	for _, n := range []int{1, 8, 4, 8, 1, 0} {
+		desc := c.convertDesc(&RenderPassDescriptor{ColorAttachments: colors[:n]})
+		if len(desc.ColorAttachments) != n || len(c.textures) != n {
+			t.Fatalf("want %d colors, got %d colors and %d textures", n, len(desc.ColorAttachments), len(c.textures))
+		}
+		for i, ca := range desc.ColorAttachments {
+			if desc.ResolveAttachmentTexture(ca.View) != (namedHALTexture{name: fmt.Sprint(i)}) {
+				t.Fatalf("pass with %d colors resolved wrong texture at %d", n, i)
+			}
+		}
+	}
+	for _, entry := range c.texturesBuf {
+		if entry.view != nil || entry.texture != nil {
+			t.Fatal("stale inline texture reference")
+		}
+	}
+	for _, entry := range c.textures[:cap(c.textures)] {
+		if entry.view != nil || entry.texture != nil {
+			t.Fatal("stale overflow texture reference")
+		}
+	}
+}
