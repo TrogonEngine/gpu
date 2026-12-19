@@ -220,11 +220,7 @@ func (e *CoreCommandEncoder) scopeBarriersLocked(
 		if len(scope.bufferTransitions) >= 128 {
 			bufferBarriers = scope.appendSortedBufferBarriers(bufferBarriers, guard)
 		} else {
-			for _, transition := range scope.bufferTransitions {
-				if raw := scope.resolveBuffer(transition.Index, guard); raw != nil {
-					bufferBarriers = append(bufferBarriers, transition.IntoHAL(raw))
-				}
-			}
+			bufferBarriers = scope.appendLinearBufferBarriers(bufferBarriers, guard)
 		}
 	}
 	scope.bufferBarriers = bufferBarriers
@@ -246,6 +242,15 @@ func (e *CoreCommandEncoder) scopeBarriersLocked(
 	}
 	scope.textureBarriers = textureBarriers
 	return bufferBarriers, textureBarriers
+}
+
+func (s *passUsageScope) appendLinearBufferBarriers(out []hal.BufferBarrier, guard SnatchGuard) []hal.BufferBarrier {
+	for _, transition := range s.bufferTransitions {
+		if raw := s.resolveBuffer(transition.Index, guard); raw != nil {
+			out = append(out, transition.IntoHAL(raw))
+		}
+	}
+	return out
 }
 
 // For many transitions, scanning all references per barrier is quadratic.
