@@ -22,8 +22,6 @@ import (
 
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
-
-	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
 const numParticles = 1024

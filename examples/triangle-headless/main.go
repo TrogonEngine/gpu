@@ -28,8 +28,6 @@ import (
 
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
-
-	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
 // Shader bisection table.
