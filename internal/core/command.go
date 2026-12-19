@@ -736,7 +736,7 @@ func (e *CoreCommandEncoder) BeginComputePass(desc *CoreComputePassDescriptor) (
 		raw:           halPass,
 		encoder:       e,
 		device:        e.device,
-		dispatchScope: newPassUsageScope(),
+		dispatchScope: dispatchScopePool.Get().(*passUsageScope),
 	}
 	e.mutable.activePass = pass
 
@@ -760,7 +760,12 @@ func (e *CoreCommandEncoder) EndComputePass(pass *CoreComputePassEncoder) error 
 		return fmt.Errorf("wrong pass being ended")
 	}
 
-	// End HAL compute pass (already called by CoreComputePassEncoder.End())
+	// No resource from this pass may be kept alive by the pool.
+	if scope := pass.dispatchScope; scope != nil {
+		pass.dispatchScope = nil
+		scope.release()
+		dispatchScopePool.Put(scope)
+	}
 
 	// Return to recording state
 	e.status.Store(int32(CommandEncoderStatusRecording))

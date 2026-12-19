@@ -55,3 +55,7 @@ func (m *CommandBufferMutable) recycleTrackers() {
 		encoderBufferTrackerPool.Put(t)
 	}
 }
+
+// Dispatch scratch is private to one compute pass. Only a successfully
+// ended pass returns it, after detaching it and dropping all resource refs.
+var dispatchScopePool = sync.Pool{New: func() any { return newPassUsageScope() }}

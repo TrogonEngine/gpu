@@ -176,15 +176,18 @@ func encoderRenderPassDescriptor(desc *RenderPassDescriptor) *encoder.RenderPass
 		return nil
 	}
 	out := &encoder.RenderPassDescriptor{Label: desc.Label}
-	for _, ca := range desc.ColorAttachments {
-		out.ColorAttachments = append(out.ColorAttachments, encoder.RenderPassColorAttachment{
+	if n := len(desc.ColorAttachments); n > 0 {
+		out.ColorAttachments = make([]encoder.RenderPassColorAttachment, n)
+	}
+	for i, ca := range desc.ColorAttachments {
+		out.ColorAttachments[i] = encoder.RenderPassColorAttachment{
 			View:          encoderTextureView(ca.View),
 			ResolveTarget: encoderTextureView(ca.ResolveTarget),
 			DepthSlice:    ca.DepthSlice,
 			LoadOp:        ca.LoadOp,
 			StoreOp:       ca.StoreOp,
 			ClearValue:    ca.ClearValue,
-		})
+		}
 	}
 	if ds := desc.DepthStencilAttachment; ds != nil {
 		out.DepthStencilAttachment = &encoder.RenderPassDepthStencilAttachment{

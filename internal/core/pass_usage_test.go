@@ -539,3 +539,33 @@ func TestRenderPassUsageScopeResolvesManyAttachments(t *testing.T) {
 		t.Errorf("a texture that is no attachment resolves to %v, want nil", got)
 	}
 }
+
+func TestComputePassReleasesDispatchScope(t *testing.T) {
+	enc, rec, device := newPassUsageTestEncoder(t)
+	storage := newPassUsageTestTexture(device, "shared")
+	for i, usage := range []track.TextureUses{track.TextureUsesStorageWrite, track.TextureUsesResource} {
+		pass, err := enc.BeginComputePass(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pass.dispatchScope == nil || len(pass.dispatchScope.textureRefs) != 0 || len(pass.dispatchScope.bufferRefs) != 0 {
+			t.Fatal("expected fresh dispatch scope")
+		}
+		if err := pass.FlushDispatch([]*BindGroupUsages{textureUses(storage, usage)}, nil, track.BufferUsesNone); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+		if pass.dispatchScope != nil {
+			t.Fatalf("pass %d kept returned scratch", i)
+		}
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(rec.texture[0]); got != 1 {
+		t.Fatalf("got %d cross-pass transitions, want 1", got)
+	}
+}
