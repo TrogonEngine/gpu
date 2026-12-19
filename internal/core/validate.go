@@ -1063,7 +1063,7 @@ func ValidateBindGroupDescriptor(
 	}
 
 	// VAL-C21: Float32 filterable textures at bind time.
-	return validateFloat32FilterableBindings(layoutEntries, samplerInfos, textureInfos, features)
+	return validateFloat32FilterableBindings(layoutByBinding, samplerInfos, textureInfos, features)
 }
 
 // linearBindingSearchMax is the largest bind group, in entries, whose

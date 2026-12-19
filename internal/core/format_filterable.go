@@ -46,7 +46,7 @@ type BindGroupTextureInfo struct {
 // validateFloat32FilterableBindings checks VAL-C21: filtering unfilterable
 // 32-bit float textures requires FeatureFloat32Filterable.
 func validateFloat32FilterableBindings(
-	layoutEntries []gputypes.BindGroupLayoutEntry,
+	layoutByBinding layoutEntryFinder,
 	samplerInfos []BindGroupSamplerInfo,
 	textureInfos []BindGroupTextureInfo,
 	features gputypes.Features,
@@ -54,8 +54,6 @@ func validateFloat32FilterableBindings(
 	if len(textureInfos) == 0 {
 		return nil
 	}
-
-	layoutByBinding := newLayoutEntryFinder(layoutEntries)
 
 	filteringSampler := false
 	for _, info := range samplerInfos {

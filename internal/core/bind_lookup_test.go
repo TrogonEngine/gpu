@@ -31,6 +31,15 @@ func TestValidateBindGroupDescriptorLookupSizes(t *testing.T) {
 			if err := validate(entries); err != nil {
 				t.Fatalf("valid group: %v", err)
 			}
+			// Float filtering must use the same binding lookup on both sides
+			// of the linear search threshold, even with a reordered layout.
+			layout[0].Texture = &gputypes.TextureBindingLayout{SampleType: gputypes.TextureSampleTypeFloat}
+			desc := &hal.BindGroupDescriptor{Layout: mockBindGroupLayout{}, Entries: entries}
+			textures := []BindGroupTextureInfo{{Binding: layout[0].Binding, Format: gputypes.TextureFormatR32Float}}
+			err := ValidateBindGroupDescriptor(desc, layout, nil, nil, textures, gputypes.Limits{}, 0)
+			if !IsFeatureError(err) {
+				t.Fatalf("missing float filtering feature error, got %v", err)
+			}
 			duplicate := append([]gputypes.BindGroupEntry(nil), entries...)
 			duplicate[n-1].Binding = duplicate[n-2].Binding
 			requireBindGroupError(t, validate(duplicate), CreateBindGroupErrorDuplicateBinding, duplicate[n-1].Binding)
@@ -70,5 +79,25 @@ func TestLayoutEntryFinder(t *testing.T) {
 		if got := f.find(uint32(n)); got != nil {
 			t.Fatalf("%d entries: find(%d) = %+v, want nil", n, n, got)
 		}
+	}
+}
+
+func BenchmarkTextureGroupValidation(b *testing.B) {
+	for _, n := range []int{4, linearBindingSearchMax, linearBindingSearchMax + 1, 96} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			layout := make([]gputypes.BindGroupLayoutEntry, n)
+			desc := &hal.BindGroupDescriptor{Layout: mockBindGroupLayout{}, Entries: make([]gputypes.BindGroupEntry, n)}
+			for i := range layout {
+				layout[i].Binding = uint32(n - 1 - i)
+				desc.Entries[i].Binding = uint32(i)
+			}
+			layout[0].Texture = &gputypes.TextureBindingLayout{SampleType: gputypes.TextureSampleTypeUnfilterableFloat}
+			textures := []BindGroupTextureInfo{{Binding: layout[0].Binding, Format: gputypes.TextureFormatR32Float}}
+			for b.Loop() {
+				if err := ValidateBindGroupDescriptor(desc, layout, nil, nil, textures, gputypes.Limits{}, 0); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

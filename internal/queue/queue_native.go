@@ -936,6 +936,7 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 		return nil, nil //nolint:nilnil // no pool = cannot create barrier CB
 	}
 
+	// Keep the maps local to this call so small tables can stay on the stack.
 	// Build resolvers that map TrackerIndex -> hal resource for the indices
 	// that have a transition, looked up among the resources referenced by the
 	// submitted command buffers. Only the barrier recording reads them, so a
@@ -943,25 +944,27 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 	// build them. They read the resources' own HAL handles and tracker
 	// indices, which the merges above do not change, so building them after
 	// the merges resolves the same handles.
-	texResolver := buildTrackerIndexResolver(commandBuffers, texTransitions)
-	bufResolver := buildBufferTrackerIndexResolver(commandBuffers, bufTransitions)
+	texResolver := make(map[track.TrackerIndex]hal.Texture, len(texTransitions))
+	resolveTrackedTextures(texResolver, commandBuffers, texTransitions)
+	bufResolver := make(map[track.TrackerIndex]hal.Buffer, len(bufTransitions))
+	resolveTrackedBuffers(bufResolver, commandBuffers, bufTransitions)
 	return q.recordAndTrackAllBarriers(texTransitions, bufTransitions, texResolver, bufResolver)
 }
 
-// buildTrackerIndexResolver maps the TrackerIndex of every transitioned
+// resolveTrackedTextures maps the TrackerIndex of every transitioned
 // texture to its hal.Texture, looking among the textures the submitted command
 // buffers reference, directly or through bind groups. A frame usually has a
 // handful of transitions but may reference many resources, so only the
 // transitioned indices are resolved, and the walk stops once all are found.
-func buildTrackerIndexResolver(
+func resolveTrackedTextures(
+	resolver map[track.TrackerIndex]hal.Texture,
 	commandBuffers []*encoder.CommandBuffer,
 	transitions []track.TexturePendingTransition,
-) map[track.TrackerIndex]hal.Texture {
+) {
 	if len(transitions) == 0 {
-		return nil
+		return
 	}
 	// A wanted index maps to nil until a texture with a HAL handle is found.
-	resolver := make(map[track.TrackerIndex]hal.Texture, len(transitions))
 	for _, t := range transitions {
 		resolver[t.Index] = nil
 	}
@@ -972,7 +975,7 @@ func buildTrackerIndexResolver(
 		}
 		for tex := range cb.UsedTextures() {
 			if missing = addTrackedTexture(resolver, missing, tex); missing == 0 {
-				return resolver
+				return
 			}
 		}
 		for bg := range cb.UsedBindGroups() {
@@ -981,12 +984,11 @@ func buildTrackerIndexResolver(
 			}
 			for _, tex := range bg.BoundTextures() {
 				if missing = addTrackedTexture(resolver, missing, tex); missing == 0 {
-					return resolver
+					return
 				}
 			}
 		}
 	}
-	return resolver
 }
 
 // addTrackedTexture resolves tex in the resolver if its TrackerIndex is
@@ -1060,20 +1062,20 @@ func mergeBufferScopes(tracker *core.DeviceTracker, commandBuffers []*encoder.Co
 	return allTransitions
 }
 
-// buildBufferTrackerIndexResolver maps the TrackerIndex of every
+// resolveTrackedBuffers maps the TrackerIndex of every
 // transitioned buffer to its hal.Buffer, looking among the buffers the
 // submitted command buffers reference, directly or through bind groups. As
 // with textures, only the transitioned indices are resolved, and the walk
 // stops once all are found.
-func buildBufferTrackerIndexResolver(
+func resolveTrackedBuffers(
+	resolver map[track.TrackerIndex]hal.Buffer,
 	commandBuffers []*encoder.CommandBuffer,
 	transitions []track.PendingTransition,
-) map[track.TrackerIndex]hal.Buffer {
+) {
 	if len(transitions) == 0 {
-		return nil
+		return
 	}
 	// A wanted index maps to nil until a buffer with a HAL handle is found.
-	resolver := make(map[track.TrackerIndex]hal.Buffer, len(transitions))
 	for _, t := range transitions {
 		resolver[t.Index] = nil
 	}
@@ -1084,7 +1086,7 @@ func buildBufferTrackerIndexResolver(
 		}
 		for buf := range cb.UsedBuffers() {
 			if missing = addTrackedBuffer(resolver, missing, buf); missing == 0 {
-				return resolver
+				return
 			}
 		}
 		for bg := range cb.UsedBindGroups() {
@@ -1093,12 +1095,11 @@ func buildBufferTrackerIndexResolver(
 			}
 			for _, buf := range bg.BoundBuffers() {
 				if missing = addTrackedBuffer(resolver, missing, buf); missing == 0 {
-					return resolver
+					return
 				}
 			}
 		}
 	}
-	return resolver
 }
 
 // addTrackedBuffer resolves buf in the resolver if its TrackerIndex is wanted

@@ -181,7 +181,7 @@ func newTestQueue(host DeviceHost) *Queue {
 
 // newTestTrackedTexture builds a texture with a valid core texture and tracker
 // index, the state the barrier and submit paths read.
-func newTestTrackedTexture(t *testing.T, device *core.Device, view core.DeviceView, label string) *resource.Texture {
+func newTestTrackedTexture(t testing.TB, device *core.Device, view core.DeviceView, label string) *resource.Texture {
 	t.Helper()
 	coreTex := core.NewTexture(
 		testHALTexture{}, device,

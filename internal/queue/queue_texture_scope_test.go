@@ -137,3 +137,29 @@ func TestMergeCommandScopeOrder(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkInjectTextureBarrier(b *testing.B) {
+	host, device := newTestHost(b, true)
+	q := newTestQueue(host)
+	tex := newTestTrackedTexture(b, device, host, "copy")
+	idx := tex.CoreTexture().TrackingData().Index()
+	enc, err := device.CreateCommandEncoder("copy")
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb, err := enc.Finish()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb.TextureScope().AppendSingle(nil, idx, track.TextureSelector{}, track.TextureUsesCopySrc)
+	cmd := encoder.NewTestCommandBuffer(cb, host)
+	cmd.SetUsedSetsForTest(nil, map[*resource.Texture]struct{}{tex: {}}, nil)
+	cmds := []*encoder.CommandBuffer{cmd}
+	for b.Loop() {
+		device.Tracker().InsertTexture(idx, track.TextureUsesCopyDst)
+		if barrier, err := q.injectBarriers(cmds); err != nil || barrier == nil {
+			b.Fatalf("barrier = %v, err = %v", barrier, err)
+		}
+		q.transits = q.transits[:0]
+	}
+}

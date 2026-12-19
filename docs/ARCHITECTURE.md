@@ -354,13 +354,16 @@ surface, _ := instance.CreateSurface(displayHandle, windowHandle)
 
 See [SURFACE-TARGETS.md](SURFACE-TARGETS.md) for the exhaustive API mapping.
 
+## Ownership of temporary lookup tables
+
+- **Bind group validation.** `ValidateBindGroupDescriptor` prepares one layout lookup per descriptor. Buffer and float texture checks share it. Small layouts use a linear search. Larger layouts build one index. Entries refer to caller-owned descriptors, so the lookup stays within validation.
+- **Queue submission.** `Queue.injectBarriers` merges usages before resolving handles. It owns both resolver maps through synchronous barrier recording. The helpers only fill requested indices, including resources referenced through bind groups. A released texture may still need its recorded handle. The queue retains the encoded commands for GPU completion and discards the lookup maps after recording.
+
 ## Backend Registration
 
-Backends register via `init()` functions. Importing the root package registers the platform backends by default (ADR-083), and since v0.35.0 the Pure Go software backend is part of that default registration, outside the default adapter set; applications need no blank import. `internal/hal/allbackends` auto-registers the platform-appropriate set for the repository's own examples and tests:
+Applications and public API examples import `github.com/trogonengine/gpu`. Its build tags select the implementation. Native builds register platform backends through `backends_*.go` (ADR-083). The software backend has been registered by default since v0.35.0. Select it with `ForceFallbackAdapter` or a software backend mask.
 
-```go
-import _ "github.com/trogonengine/gpu/internal/hal/allbackends"
-```
+Keep direct backend imports in HAL-specific tools and tests. A blank import of `internal/hal/allbackends` in a public API example bypasses the root package’s backend exclusions. On Linux it can link the native drivers’ goffi implementation alongside the Rust bindings’ goffi implementation, which export overlapping assembly symbols. Check changes to these imports with both `go build ./...` and `go build -tags rust ./...` so the linker sees the example executables.
 
 Platform selection (`internal/hal/allbackends/`):
 
