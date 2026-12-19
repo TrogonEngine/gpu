@@ -440,6 +440,20 @@ func (p *CoreComputePassEncoder) FlushDispatch(groups []*BindGroupUsages, indire
 	if err := scope.addBuffer(indirect, indirectUsage); err != nil {
 		return err
 	}
+	return p.applyDispatchScope(scope)
+}
+
+// RepeatDispatch reuses the last successful direct dispatch's usage set.
+// The caller must have kept the pipeline and all bind groups unchanged.
+// Apply the scope every time, including write-after-write barriers.
+func (p *CoreComputePassEncoder) RepeatDispatch() error {
+	if p.ended || p.dispatchScope == nil {
+		return nil
+	}
+	return p.applyDispatchScope(p.dispatchScope)
+}
+
+func (p *CoreComputePassEncoder) applyDispatchScope(scope *passUsageScope) error {
 	// A dispatch without tracked resources cannot change any usage.
 	if len(scope.bufferRefs) == 0 && len(scope.textureRefs) == 0 {
 		return nil

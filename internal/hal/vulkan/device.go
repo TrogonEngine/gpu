@@ -6,7 +6,9 @@
 package vulkan
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"sync"
 	"time"
@@ -541,14 +543,16 @@ func (d *Device) MapBuffer(buffer hal.Buffer, offset, size uint64) (hal.BufferMa
 	}
 
 	// Diagnostic logging for debugging mapped pointer issues (BUG-VK-009 Fix 6).
-	hal.Logger().Debug("vulkan: MapBuffer",
-		"basePtr", fmt.Sprintf("%#x", buf.memory.MappedPtr),
-		"offset", offset,
-		"size", size,
-		"blockOffset", buf.memory.Offset,
-		"blockSize", buf.memory.Size,
-		"isCoherent", buf.memory.IsCoherent,
-	)
+	if logger := hal.Logger(); logger.Enabled(context.Background(), slog.LevelDebug) {
+		logger.Debug("vulkan: MapBuffer",
+			"basePtr", fmt.Sprintf("%#x", buf.memory.MappedPtr),
+			"offset", offset,
+			"size", size,
+			"blockOffset", buf.memory.Offset,
+			"blockSize", buf.memory.Size,
+			"isCoherent", buf.memory.IsCoherent,
+		)
+	}
 
 	// Invalidate host caches so CPU reads see GPU writes. Only needed for
 	// non-coherent memory on MAP_READ. Coherent memory is automatically
@@ -1750,6 +1754,26 @@ func (d *Device) CreateCommandEncoder(desc *hal.CommandEncoderDescriptor) (hal.C
 	e.free = e.free[:0]
 	e.discarded = e.discarded[:0]
 	return e, nil
+}
+
+// TryWaitSubmission waits only for the timeline value captured at map
+// registration. Leave the queue's completion watermark to PollCompleted.
+func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) bool {
+	if timeout <= 0 || !d.life.TryRLock() {
+		return false
+	}
+	defer d.life.RUnlock()
+	f := d.timelineFence
+	if f == nil || !f.isTimeline || f.timelineSemaphore == 0 {
+		return false
+	}
+	info := vk.SemaphoreWaitInfo{
+		SType:          vk.StructureTypeSemaphoreWaitInfo,
+		SemaphoreCount: 1,
+		PSemaphores:    &f.timelineSemaphore,
+		PValues:        &index,
+	}
+	return d.cmds.WaitSemaphores(d.handle, &info, uint64(timeout)) == vk.Success
 }
 
 // WaitIdle waits for all GPU operations to complete.

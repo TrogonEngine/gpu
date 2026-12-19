@@ -217,6 +217,9 @@ func trackBuffer(e *CommandEncoder, buffer *resource.Buffer) {
 // flushBindGroups binds the bind groups whose backend binding is stale, right
 // before a draw that passed validation (Rust wgpu-core State::flush_bindings).
 func (p *RenderPassEncoder) flushBindGroups() {
+	if p.binder.rebindStart == core.MaxBindGroups {
+		return
+	}
 	if raw := p.core.RawPass(); raw != nil {
 		p.binder.Flush(raw)
 	}

@@ -571,12 +571,34 @@ func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
 	e.transitionBuffers(barriers)
 }
 
+func storageOnlyBarriers(barriers []hal.BufferBarrier) bool {
+	for _, b := range barriers {
+		if b.Usage.OldUsage != gputypes.BufferUsageStorage || b.Usage.NewUsage != gputypes.BufferUsageStorage {
+			return false
+		}
+		if buf, ok := b.Buffer.(*Buffer); !ok || buf == nil || buf.handle == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // transitionBuffers records buffer barriers directly, ahead of anything the
 // command list still holds, or, in a batched compute pass (computeBatch),
 // into the list as a vkCmdPipelineBarrier2, so that the barriers core
 // records between dispatches do not end the batch.
 func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 	if e.active == 0 || len(barriers) == 0 {
+		return
+	}
+
+	// A compute dispatch already ends with a global memory barrier. When
+	// the next command fences storage against storage, widen that barrier
+	// to cover the same stages and accesses as every buffer dependency.
+	// There is no ownership transfer or layout change in this case.
+	if e.computeBatch && storageOnlyBarriers(barriers) && e.held.ExtendMemoryBarrier2(e.active,
+		vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
+		vk.AccessFlags2(vk.Access2ShaderReadBit|vk.Access2ShaderWriteBit)) {
 		return
 	}
 

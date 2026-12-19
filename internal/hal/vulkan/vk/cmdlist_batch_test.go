@@ -5,7 +5,15 @@ package vk
 import (
 	"testing"
 	"unsafe"
+
+	"github.com/trogonengine/goffi/ffi"
 )
+
+func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
+	var call ffi.BatchCall
+	ok := l.fillCall(&call, r, data)
+	return call, ok
+}
 
 // Each held command becomes the C call its Commands wrapper makes: the
 // right function, and the arguments in prototype order, pointer arguments
@@ -296,5 +304,69 @@ func TestSynchronization2BarrierLayout(t *testing.T) {
 	var info DependencyInfo
 	if got := unsafe.Offsetof(info.PImageMemoryBarriers); got != 56 {
 		t.Errorf("offsetof(VkDependencyInfo.pImageMemoryBarriers) = %d, want 56", got)
+	}
+}
+
+func TestPrepareBatchCompactsMissingAcrossChunks(t *testing.T) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDraw: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for i := range cmdChunkRecords + 3 {
+		l.Dispatch(5, 8, 9, 10) // not loaded
+		l.Draw(5, uint32(i), 1, 2, 3)
+	}
+	b := l.prepareBatch()
+	if len(b) != cmdChunkRecords+3 {
+		t.Fatalf("batch length = %d", len(b))
+	}
+	for i, call := range b {
+		if call.Fn != unsafe.Pointer(&fn) || call.Args != [8]uintptr{5, uintptr(i), 1, 2, 3} || call.FixedArgs != 0 {
+			t.Fatalf("call %d = %+v", i, call)
+		}
+	}
+	l.Discard()
+	l.Draw(9, 4, 1, 0, 0)
+	b = l.prepareBatch()
+	if len(b) != 1 || b[0].Args != [8]uintptr{9, 4, 1} {
+		t.Fatalf("reused batch = %+v", b)
+	}
+}
+
+func TestExtendMemoryBarrier2Boundaries(t *testing.T) {
+	l := NewCmdList(&Commands{})
+	l.SetHold(true)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended an empty list")
+	}
+	l.MemoryBarrier2(2, MemoryBarrier2{SrcStageMask: 1, DstStageMask: 2, SrcAccessMask: 1, DstAccessMask: 2})
+	if l.ExtendMemoryBarrier2(3, 4, 8) || !l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extension did not respect command buffer identity")
+	}
+	c := l.chunks[0]
+	b := at[MemoryBarrier2](c.data[:], uint32(wordsOf[DependencyInfo]()))
+	if b.SrcStageMask != 5 || b.DstStageMask != 6 || b.SrcAccessMask != 9 || b.DstAccessMask != 10 {
+		t.Fatalf("lost dependency masks: %+v", b)
+	}
+	l.Dispatch(2, 1, 1, 1)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended across a dispatch")
+	}
+	l.MemoryBarrier2(2, MemoryBarrier2{})
+	l.SetHold(false)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended while recording immediate calls")
+	}
+}
+
+func BenchmarkPrepareDrawBatch(b *testing.B) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDraw: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for b.Loop() {
+		for range 1000 {
+			l.Draw(1, 3, 1, 0, 0)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
 	}
 }

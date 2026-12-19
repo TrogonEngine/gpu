@@ -4,6 +4,7 @@ package vk
 
 import (
 	"runtime"
+	"slices"
 	"unsafe"
 
 	"github.com/trogonengine/goffi/ffi"
@@ -16,15 +17,7 @@ import (
 // words, which live in the list's heap chunks until the batch returns. A
 // record whose function was not loaded is skipped, as the wrapper skips it.
 func (l *CmdList) flushBatch() {
-	b := l.batch[:0]
-	for _, c := range l.chunks[:l.cur+1] {
-		for i := range c.recs[:c.n] {
-			if call, ok := l.batchCall(&c.recs[i], c.data[:]); ok {
-				b = append(b, call)
-			}
-		}
-	}
-	l.batch = b
+	b := l.prepareBatch()
 	if len(b) > 0 {
 		// CallBatch fails only on a platform that cannot call C at all,
 		// where no Commands could have been loaded.
@@ -34,68 +27,87 @@ func (l *CmdList) flushBatch() {
 	clear(b) // drop the function pointers until the next flush
 }
 
-// batchCall returns the C call of record r: the function and its arguments,
-// in the order and width the vkCmd* prototype takes them. data is the
-// chunk's data words.
-func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
+// prepareBatch reserves space once for the whole pass. Write directly into
+// the reusable slots, compacting out commands missing on this device.
+func (l *CmdList) prepareBatch() []ffi.BatchCall {
+	chunks := l.chunks[:l.cur+1]
+	total := 0
+	for _, c := range chunks {
+		total += c.n
+	}
+	b := slices.Grow(l.batch[:0], total)[:total]
+	n := 0
+	for _, c := range chunks {
+		for i := range c.recs[:c.n] {
+			if l.fillCall(&b[n], &c.recs[i], c.data[:]) {
+				n++
+			}
+		}
+	}
+	l.batch = b[:n]
+	return l.batch
+}
+
+// fillCall writes the C call of record r into dst. All pointer arguments
+// refer to the same chunk that owns the record.
+func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool {
 	c, a := l.cmds, &r.args
 	ptr := func(i uint32) uintptr { return uintptr(unsafe.Pointer(&data[i])) }
 	cb := uintptr(r.cb)
-	var fn unsafe.Pointer
-	var args [8]uintptr
+	dst.FixedArgs = 0
 	switch r.op {
 	case opDraw:
-		fn, args = c.cmdDraw, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn, dst.Args = c.cmdDraw, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
 	case opDrawIndexed:
-		fn, args = c.cmdDrawIndexed, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4])}
+		dst.Fn, dst.Args = c.cmdDrawIndexed, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4])}
 	case opBindPipeline:
-		fn, args = c.cmdBindPipeline, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn, dst.Args = c.cmdBindPipeline, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
 	case opBindDescriptorSet:
 		var offsets uintptr
 		if a[3] > 0 {
 			offsets = ptr(r.data + 1)
 		}
-		fn, args = c.cmdBindDescriptorSets, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 1, ptr(r.data), uintptr(a[3]), offsets}
+		dst.Fn, dst.Args = c.cmdBindDescriptorSets, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 1, ptr(r.data), uintptr(a[3]), offsets}
 	case opBindVertexBuffer:
-		fn, args = c.cmdBindVertexBuffers, [8]uintptr{cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data + 1)}
+		dst.Fn, dst.Args = c.cmdBindVertexBuffers, [8]uintptr{cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data + 1)}
 	case opBindIndexBuffer:
-		fn, args = c.cmdBindIndexBuffer, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn, dst.Args = c.cmdBindIndexBuffer, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
 	case opSetViewport:
-		fn, args = c.cmdSetViewport, [8]uintptr{cb, 0, 1, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdSetViewport, [8]uintptr{cb, 0, 1, ptr(r.data)}
 	case opSetScissor:
-		fn, args = c.cmdSetScissor, [8]uintptr{cb, 0, 1, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdSetScissor, [8]uintptr{cb, 0, 1, ptr(r.data)}
 	case opSetBlendConstants:
-		fn, args = c.cmdSetBlendConstants, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdSetBlendConstants, [8]uintptr{cb, ptr(r.data)}
 	case opSetStencilReference:
-		fn, args = c.cmdSetStencilReference, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn, dst.Args = c.cmdSetStencilReference, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
 	case opBeginRenderPass:
 		info := at[RenderPassBeginInfo](data, r.data)
 		if info.ClearValueCount > 0 {
 			info.PClearValues = at[ClearValue](data, r.data+uint32(wordsOf[RenderPassBeginInfo]()))
 		}
-		fn, args = c.cmdBeginRenderPass, [8]uintptr{cb, ptr(r.data), uintptr(a[0])}
+		dst.Fn, dst.Args = c.cmdBeginRenderPass, [8]uintptr{cb, ptr(r.data), uintptr(a[0])}
 	case opEndRenderPass:
-		fn, args = c.cmdEndRenderPass, [8]uintptr{cb}
+		dst.Fn, dst.Args = c.cmdEndRenderPass, [8]uintptr{cb}
 	case opDrawIndirect:
-		fn, args = c.cmdDrawIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn, dst.Args = c.cmdDrawIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
 	case opDrawIndexedIndirect:
-		fn, args = c.cmdDrawIndexedIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn, dst.Args = c.cmdDrawIndexedIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
 	case opDrawIndirectCount:
-		fn, args = c.cmdDrawIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
+		dst.Fn, dst.Args = c.cmdDrawIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
 	case opDrawIndexedIndirectCount:
-		fn, args = c.cmdDrawIndexedIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
+		dst.Fn, dst.Args = c.cmdDrawIndexedIndirectCount, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4]), uintptr(a[5])}
 	case opExecuteCommands:
-		fn, args = c.cmdExecuteCommands, [8]uintptr{cb, 1, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdExecuteCommands, [8]uintptr{cb, 1, ptr(r.data)}
 	case opWriteTimestamp:
-		fn, args = c.cmdWriteTimestamp, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn, dst.Args = c.cmdWriteTimestamp, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
 	case opDispatch:
-		fn, args = c.cmdDispatch, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
+		dst.Fn, dst.Args = c.cmdDispatch, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2])}
 	case opDispatchIndirect:
-		fn, args = c.cmdDispatchIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
+		dst.Fn, dst.Args = c.cmdDispatchIndirect, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
 	case opMemoryBarrier2:
 		info := at[DependencyInfo](data, r.data)
 		info.PMemoryBarriers = at[MemoryBarrier2](data, r.data+uint32(wordsOf[DependencyInfo]()))
-		fn, args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
 	case opPipelineBarrier2:
 		info := at[DependencyInfo](data, r.data)
 		next := r.data + uint32(wordsOf[DependencyInfo]())
@@ -106,9 +118,9 @@ func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
 		if info.ImageMemoryBarrierCount > 0 {
 			info.PImageMemoryBarriers = at[ImageMemoryBarrier2](data, next)
 		}
-		fn, args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
+		dst.Fn, dst.Args = c.cmdPipelineBarrier2, [8]uintptr{cb, ptr(r.data)}
 	default:
 		panic("vk: CmdList record with unknown op")
 	}
-	return ffi.BatchCall{Fn: fn, Args: args}, fn != nil
+	return dst.Fn != nil
 }

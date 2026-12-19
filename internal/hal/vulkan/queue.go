@@ -18,14 +18,38 @@ import (
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
-// cmdBufferPool reuses slices of vk.CommandBuffer handles across Submit calls.
-// Without pooling, every Submit allocates a new []vk.CommandBuffer on the heap
-// (1-8 elements per frame at 60+ FPS = 60-480 allocations/second).
-var cmdBufferPool = sync.Pool{
-	New: func() any {
-		s := make([]vk.CommandBuffer, 0, 8)
-		return &s
-	},
+// submitScratch belongs to one queue. The queue lock covers filling the
+// arrays through vkQueueSubmit, which consumes them before returning.
+// Larger submissions spill to ordinary temporary slices.
+type submitScratch struct {
+	commands     [8]vk.CommandBuffer
+	wait         [4]vk.Semaphore
+	stages       [4]vk.PipelineStageFlags
+	signal       [5]vk.Semaphore
+	waitValues   [4]uint64
+	signalValues [5]uint64
+}
+
+func (s *submitScratch) handles(commands []hal.CommandBuffer) ([]vk.CommandBuffer, error) {
+	out := s.commands[:0]
+	for _, cmd := range commands {
+		cb, ok := cmd.(*CommandBuffer)
+		if !ok || cb == nil {
+			return nil, fmt.Errorf("vulkan: command buffer is not a Vulkan command buffer")
+		}
+		out = append(out, cb.handle)
+	}
+	return out, nil
+}
+
+// Binary semaphore values must be zero, including slots used by a timeline
+// semaphore in a shorter preceding submission.
+func (s *submitScratch) values(waits, signals uint32, value uint64) ([]uint64, []uint64) {
+	w := slices.Grow(s.waitValues[:0], int(waits))[:waits]
+	v := slices.Grow(s.signalValues[:0], int(signals))[:signals]
+	clear(v)
+	v[signals-1] = value
+	return w, v
 }
 
 // relaySemaphores enforces GPU-side ordering between consecutive vkQueueSubmit calls.
@@ -122,6 +146,7 @@ func (r *relaySemaphores) destroy(cmds *vk.Commands, device vk.Device) {
 
 // Queue implements hal.Queue for Vulkan.
 type Queue struct {
+	scratch     submitScratch
 	handle      vk.Queue
 	device      *Device
 	familyIndex uint32
@@ -220,9 +245,7 @@ func (q *Queue) submitTimeline(
 	// Binary semaphores get value 0 (ignored); the timeline semaphore, always
 	// last, gets signalValue.
 	waitCount := submitInfo.WaitSemaphoreCount
-	waitValues := make([]uint64, waitCount)
-	signalValues := make([]uint64, signalCount)
-	signalValues[signalCount-1] = signalValue
+	waitValues, signalValues := q.scratch.values(waitCount, signalCount, signalValue)
 	timelineSubmitInfo := vk.TimelineSemaphoreSubmitInfo{
 		SType: vk.StructureTypeTimelineSemaphoreSubmitInfo,
 	}
@@ -257,23 +280,10 @@ func (q *Queue) Submit(commandBuffers []hal.CommandBuffer) (uint64, error) {
 		return 0, nil
 	}
 
-	// Convert command buffers to Vulkan handles.
-	// Use sync.Pool to avoid per-frame heap allocation (VK-PERF-001).
-	pooledSlice := cmdBufferPool.Get().(*[]vk.CommandBuffer)
-	vkCmdBuffers := (*pooledSlice)[:0]
-	for _, cb := range commandBuffers {
-		vkCB, ok := cb.(*CommandBuffer)
-		if !ok {
-			*pooledSlice = vkCmdBuffers
-			cmdBufferPool.Put(pooledSlice)
-			return 0, fmt.Errorf("vulkan: command buffer is not a Vulkan command buffer")
-		}
-		vkCmdBuffers = append(vkCmdBuffers, vkCB.handle)
+	vkCmdBuffers, err := q.scratch.handles(commandBuffers)
+	if err != nil {
+		return 0, err
 	}
-	defer func() {
-		*pooledSlice = vkCmdBuffers[:0]
-		cmdBufferPool.Put(pooledSlice)
-	}()
 	return q.submitLocked(vkCmdBuffers, q.activeSwapchains)
 }
 
@@ -291,15 +301,10 @@ func (q *Queue) submitLocked(vkCmdBuffers []vk.CommandBuffer, swapchains []*Swap
 	// semaphore per swapchain, the relay, and the timeline semaphore that
 	// submitTimeline adds. The backing arrays hold a frame of up to three
 	// windows without allocating.
-	var (
-		waitBacking     [4]vk.Semaphore
-		stageBacking    [4]vk.PipelineStageFlags
-		signalBacking   [5]vk.Semaphore
-		consumedBacking [3]*Swapchain
-	)
-	waitSems := waitBacking[:0]
-	waitStages := stageBacking[:0]
-	signalSems := signalBacking[:0]
+	var consumedBacking [3]*Swapchain
+	waitSems := q.scratch.wait[:0]
+	waitStages := q.scratch.stages[:0]
+	signalSems := q.scratch.signal[:0]
 	consumed := consumedBacking[:0]
 
 	// ADR-058: Acquire wait and present signal are now SEPARATE concerns.
@@ -455,22 +460,10 @@ func (q *Queue) SubmitForPresent(commandBuffers []hal.CommandBuffer, swapchain *
 		return fmt.Errorf("vulkan: swapchain is nil")
 	}
 
-	// Convert command buffers to Vulkan handles.
-	// Use sync.Pool to avoid per-frame heap allocation (VK-PERF-001).
-	pooledSlice := cmdBufferPool.Get().(*[]vk.CommandBuffer)
-	vkCmdBuffers := (*pooledSlice)[:0]
-	defer func() {
-		*pooledSlice = vkCmdBuffers[:0]
-		cmdBufferPool.Put(pooledSlice)
-	}()
-	for _, cb := range commandBuffers {
-		vkCB, ok := cb.(*CommandBuffer)
-		if !ok {
-			return fmt.Errorf("vulkan: command buffer is not a Vulkan command buffer")
-		}
-		vkCmdBuffers = append(vkCmdBuffers, vkCB.handle)
+	vkCmdBuffers, err := q.scratch.handles(commandBuffers)
+	if err != nil {
+		return err
 	}
-
 	// Record the swapchain on the queue only after the submit succeeded: a
 	// rejected swapchain must not poison every later Submit, which validates
 	// every active swapchain.

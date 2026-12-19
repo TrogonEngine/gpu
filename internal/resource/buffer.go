@@ -6,6 +6,7 @@ import (
 	"context"
 	"runtime"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
@@ -118,7 +119,7 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 		return err
 	}
 
-	pending, err := b.MapAsync(mode, offset, size)
+	pending, index, err := b.beginMap(mode, offset, size)
 	if err != nil {
 		return err
 	}
@@ -132,6 +133,15 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 	if done, werr := pending.Status(); done {
 		pending.Release()
 		return werr
+	}
+	// A short queue-specific wait can complete a readback without waiting
+	// for unrelated submissions or starting a device-wide wait worker.
+	if index != 0 && b.tryMapWait(ctx, index) {
+		b.core.Device().PollMaps(index)
+		if done, werr := pending.Status(); done {
+			pending.Release()
+			return werr
+		}
 	}
 	// Wait with the caller's context; a PollWait runs inside Device.Poll
 	// concurrently with Wait so the HAL fence advances even if nobody
@@ -149,6 +159,22 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 	return werr
 }
 
+// tryMapWait is optional. A timeout or unsupported backend keeps the
+// normal cancellation-aware wait path. Never extend the caller's deadline.
+func (b *Buffer) tryMapWait(ctx context.Context, index uint64) bool {
+	waiter, ok := b.device.HALDevice().(interface {
+		TryWaitSubmission(uint64, time.Duration) bool
+	})
+	if !ok || ctx.Err() != nil {
+		return false
+	}
+	budget := 250 * time.Microsecond
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline))
+	}
+	return budget > 0 && waiter.TryWaitSubmission(index, budget)
+}
+
 // MapAsync initiates a buffer map without blocking the caller.
 //
 // Returns a *MapPending handle that resolves once the GPU submission
@@ -161,12 +187,17 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 // always valid; its Status() may resolve as failed later if the buffer
 // is destroyed or the map is canceled.
 func (b *Buffer) MapAsync(mode MapMode, offset, size uint64) (*MapPending, error) {
+	pending, _, err := b.beginMap(mode, offset, size)
+	return pending, err
+}
+
+func (b *Buffer) beginMap(mode MapMode, offset, size uint64) (*MapPending, uint64, error) {
 	if b == nil || b.core == nil {
-		return nil, core.ErrReleased
+		return nil, 0, core.ErrReleased
 	}
 	cerr := b.core.BeginMap(mode.toInternal(), offset, size)
 	if cerr != nil {
-		return nil, coreErrToTyped(cerr)
+		return nil, 0, coreErrToTyped(cerr)
 	}
 	// Register the buffer on the device's pending-map tracker so
 	// Device.Poll eventually calls hal.MapBuffer. Use the latest known
@@ -177,7 +208,7 @@ func (b *Buffer) MapAsync(mode MapMode, offset, size uint64) (*MapPending, error
 		subIdx = b.device.LastSubmissionIndex()
 	}
 	b.core.Device().RegisterPendingMap(subIdx, b.core)
-	return acquireMapPending(b, b.core.Waiter()), nil
+	return acquireMapPending(b, b.core.Waiter()), subIdx, nil
 }
 
 // MappedRange returns a safe view over the mapped region [offset, offset+size).

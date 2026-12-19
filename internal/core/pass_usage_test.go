@@ -587,3 +587,33 @@ func BenchmarkFlushEmptyDispatch(b *testing.B) {
 		b.Fatal(err)
 	}
 }
+
+func TestRepeatDispatchFencesWritesAndReplacesScope(t *testing.T) {
+	enc, rec, device := newPassUsageTestEncoder(t)
+	pass, err := enc.BeginComputePass(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		tex := newPassUsageTestTexture(device, name)
+		group := textureUses(tex, track.TextureUsesStorageWrite)
+		if err := pass.FlushDispatch([]*BindGroupUsages{group}, nil, track.BufferUsesNone); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+		if err := pass.RepeatDispatch(); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+	}
+	if err := pass.End(); err != nil {
+		t.Fatal(err)
+	}
+	if err := pass.RepeatDispatch(); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.texture[0]
+	if len(got) != 2 || got[0].Texture.(namedTexture).name != "first" || got[1].Texture.(namedTexture).name != "second" {
+		t.Fatalf("unexpected storage write barriers: %+v", got)
+	}
+}
