@@ -1184,8 +1184,10 @@ func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescrip
 		Label: desc.Label,
 	}
 
-	// Convert color attachments
-	for _, ca := range desc.ColorAttachments {
+	if n := len(desc.ColorAttachments); n > 0 {
+		halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
+	}
+	for i, ca := range desc.ColorAttachments {
 		halCA := hal.RenderPassColorAttachment{
 			LoadOp:     ca.LoadOp,
 			StoreOp:    ca.StoreOp,
@@ -1198,7 +1200,7 @@ func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescrip
 		if ca.ResolveTarget != nil {
 			halCA.ResolveTarget = ca.ResolveTarget.HAL
 		}
-		halDesc.ColorAttachments = append(halDesc.ColorAttachments, halCA)
+		halDesc.ColorAttachments[i] = halCA
 	}
 
 	// Convert depth/stencil attachment if present

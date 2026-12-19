@@ -88,7 +88,7 @@ type namedTexture struct {
 	name string
 }
 
-func newPassUsageTestEncoder(t *testing.T) (*CoreCommandEncoder, *recordingEncoder, *Device) {
+func newPassUsageTestEncoder(t testing.TB) (*CoreCommandEncoder, *recordingEncoder, *Device) {
 	t.Helper()
 	device := NewDevice(&mockHALDevice{}, transitionsTestAdapter(), gputypes.Features(0), gputypes.DefaultLimits(), "TestDevice")
 	rec := newRecordingEncoder()
@@ -321,6 +321,7 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 	dispatches := [][]*BindGroupUsages{
 		{textureUses(a, track.TextureUsesStorageWrite), textureUses(b, track.TextureUsesResource)},
 		{textureUses(a, track.TextureUsesResource), textureUses(b, track.TextureUsesStorageWrite)},
+		nil, // An empty dispatch must leave the preceding usage intact.
 		{textureUses(a, track.TextureUsesStorageWrite)},
 		{textureUses(a, track.TextureUsesStorageWrite)},
 	}
@@ -334,7 +335,7 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 		t.Fatalf("End: %v", err)
 	}
 
-	wantLog := []string{"compute pass", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch"}
+	wantLog := []string{"compute pass", "dispatch", "texture barrier", "dispatch", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch"}
 	if got := rec.log[0]; len(got) != len(wantLog) {
 		t.Fatalf("log = %v, want %v", got, wantLog)
 	}
@@ -345,8 +346,8 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 	storage, sampled := gputypes.TextureUsageStorageBinding, gputypes.TextureUsageTextureBinding
 	want := []barrier{
 		{"a", storage, sampled}, {"b", sampled, storage}, // dispatch 2
-		{"a", sampled, storage}, // dispatch 3
-		{"a", storage, storage}, // dispatch 4: storage writes are fenced
+		{"a", sampled, storage}, // dispatch 4
+		{"a", storage, storage}, // dispatch 5: storage writes are fenced
 	}
 	got := rec.texture[0]
 	if len(got) != len(want) {
@@ -567,5 +568,22 @@ func TestComputePassReleasesDispatchScope(t *testing.T) {
 	}
 	if got := len(rec.texture[0]); got != 1 {
 		t.Fatalf("got %d cross-pass transitions, want 1", got)
+	}
+}
+
+func BenchmarkFlushEmptyDispatch(b *testing.B) {
+	enc, _, device := newPassUsageTestEncoder(b)
+	defer device.Destroy()
+	pass, err := enc.BeginComputePass(nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if err := pass.FlushDispatch(nil, nil, track.BufferUsesNone); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := pass.End(); err != nil {
+		b.Fatal(err)
 	}
 }

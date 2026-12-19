@@ -152,3 +152,11 @@ func TestBeginRenderPass_DepthSliceReachesHAL(t *testing.T) {
 		}
 	})
 }
+
+func BenchmarkHALPassColors(b *testing.B) {
+	var enc CoreCommandEncoder
+	desc := RenderPassDescriptor{ColorAttachments: make([]RenderPassColorAttachment, 4)}
+	for b.Loop() {
+		enc.convertRenderPassDescriptor(&desc)
+	}
+}

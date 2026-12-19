@@ -440,6 +440,10 @@ func (p *CoreComputePassEncoder) FlushDispatch(groups []*BindGroupUsages, indire
 	if err := scope.addBuffer(indirect, indirectUsage); err != nil {
 		return err
 	}
+	// A dispatch without tracked resources cannot change any usage.
+	if len(scope.bufferRefs) == 0 && len(scope.textureRefs) == 0 {
+		return nil
+	}
 
 	e := p.encoder
 	e.mu.Lock()

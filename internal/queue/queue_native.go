@@ -1024,8 +1024,14 @@ func mergeTextureScopes(tracker *core.DeviceTracker, commandBuffers []*encoder.C
 		if scope == nil || scope.IsEmpty() {
 			continue
 		}
+		// MergeEncoder returns an owned slice. Keep the first batch
+		// directly, since submission normally merges one command at a time.
 		transitions := tracker.MergeTextureScope(scope)
-		allTransitions = append(allTransitions, transitions...)
+		if allTransitions == nil {
+			allTransitions = transitions
+		} else {
+			allTransitions = append(allTransitions, transitions...)
+		}
 	}
 	return allTransitions
 }
@@ -1042,8 +1048,14 @@ func mergeBufferScopes(tracker *core.DeviceTracker, commandBuffers []*encoder.Co
 		if scope == nil {
 			continue
 		}
+		// MergeEncoder returns an owned slice. Keep the first batch
+		// directly, since submission normally merges one command at a time.
 		transitions := tracker.MergeBufferScope(scope)
-		allTransitions = append(allTransitions, transitions...)
+		if allTransitions == nil {
+			allTransitions = transitions
+		} else {
+			allTransitions = append(allTransitions, transitions...)
+		}
 	}
 	return allTransitions
 }

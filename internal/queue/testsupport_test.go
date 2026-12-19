@@ -159,7 +159,7 @@ func (h *testHost) Features() gputypes.Features { return h.features }
 // newTestHost creates a core device over the test HAL device and the host that
 // adapts it. withPool installs the encoder pool the barrier injection acquires
 // from.
-func newTestHost(t *testing.T, withPool bool) (*testHost, *core.Device) {
+func newTestHost(t testing.TB, withPool bool) (*testHost, *core.Device) {
 	t.Helper()
 	raw := testHALDevice{}
 	device := core.NewDevice(raw, nil, 0, gputypes.Limits{}, "queue-test")

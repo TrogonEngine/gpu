@@ -137,3 +137,15 @@ func TestRenderPassConversionReuse(t *testing.T) {
 		t.Errorf("reused conversion did not reuse its view storage")
 	}
 }
+
+func BenchmarkConvertPassColors(b *testing.B) {
+	for _, n := range []int{1, 2, 4, 8} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var c renderPassConversion
+			desc := RenderPassDescriptor{ColorAttachments: make([]RenderPassColorAttachment, n)}
+			for b.Loop() {
+				c.convertDesc(&desc)
+			}
+		})
+	}
+}

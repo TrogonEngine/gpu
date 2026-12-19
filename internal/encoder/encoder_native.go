@@ -1153,10 +1153,12 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 	coreDesc.Label = desc.Label
 	coreDesc.ResolveAttachmentTexture = c.resolveFn
 
-	if len(desc.ColorAttachments) > 0 {
-		coreDesc.ColorAttachments = c.colors[:0]
+	if n := len(desc.ColorAttachments); n > len(c.colors) {
+		coreDesc.ColorAttachments = make([]core.RenderPassColorAttachment, n)
+	} else if n > 0 {
+		coreDesc.ColorAttachments = c.colors[:n]
 	}
-	for _, ca := range desc.ColorAttachments {
+	for i, ca := range desc.ColorAttachments {
 		coreCA := core.RenderPassColorAttachment{
 			DepthSlice: ca.DepthSlice,
 			LoadOp:     ca.LoadOp,
@@ -1169,7 +1171,7 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		if ca.ResolveTarget != nil {
 			coreCA.ResolveTarget = c.convert(ca.ResolveTarget)
 		}
-		coreDesc.ColorAttachments = append(coreDesc.ColorAttachments, coreCA)
+		coreDesc.ColorAttachments[i] = coreCA
 	}
 
 	if desc.DepthStencilAttachment != nil {
