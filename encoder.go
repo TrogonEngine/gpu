@@ -30,22 +30,23 @@ type CommandEncoder struct {
 // The returned RenderPassEncoder records draw commands.
 // Call RenderPassEncoder.End() when done.
 func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
-	start, err := e.impl.BeginRenderPass(encoderRenderPassDescriptor(desc))
+	var converted encoder.RenderPassDescriptor
+	pass, err := e.impl.BeginRenderPass(encoderRenderPassDescriptor(desc, &converted))
 	if err != nil {
 		return nil, err
 	}
-	return newRenderPassEncoder(start, e), nil
+	return &RenderPassEncoder{impl: pass, encoder: e}, nil
 }
 
 // BeginComputePass begins a compute pass.
 // The returned ComputePassEncoder records dispatch commands.
 // Call ComputePassEncoder.End() when done.
 func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassEncoder, error) {
-	start, err := e.impl.BeginComputePass(encoderComputePassDescriptor(desc))
+	pass, err := e.impl.BeginComputePass(encoderComputePassDescriptor(desc))
 	if err != nil {
 		return nil, err
 	}
-	return newComputePassEncoder(start, e), nil
+	return &ComputePassEncoder{impl: pass}, nil
 }
 
 // CopyBufferToBuffer copies data between buffers.
@@ -171,11 +172,11 @@ func encoderQuerySet(qs *QuerySet) *resource.QuerySet {
 
 // encoderRenderPassDescriptor converts a public render pass descriptor to the
 // encoder's handle types, field by field.
-func encoderRenderPassDescriptor(desc *RenderPassDescriptor) *encoder.RenderPassDescriptor {
+func encoderRenderPassDescriptor(desc *RenderPassDescriptor, out *encoder.RenderPassDescriptor) *encoder.RenderPassDescriptor {
 	if desc == nil {
 		return nil
 	}
-	out := &encoder.RenderPassDescriptor{Label: desc.Label}
+	*out = encoder.RenderPassDescriptor{Label: desc.Label}
 	if n := len(desc.ColorAttachments); n > 0 {
 		out.ColorAttachments = make([]encoder.RenderPassColorAttachment, n)
 	}

@@ -228,12 +228,12 @@ func (p *RenderPipeline) BlendConstantRequired() bool {
 }
 
 // LateSizedBufferGroups returns the shader-required minimum sizes for buffer
-// bindings whose layout has MinBindingSize == 0.
-func (p *RenderPipeline) LateSizedBufferGroups() [core.MaxBindGroups]LateSizedBufferGroup {
+// bindings whose layout has MinBindingSize == 0. The returned array is read-only.
+func (p *RenderPipeline) LateSizedBufferGroups() *[core.MaxBindGroups]LateSizedBufferGroup {
 	if p == nil {
-		return [core.MaxBindGroups]LateSizedBufferGroup{}
+		return nil
 	}
-	return p.lateSizedBufferGroups
+	return &p.lateSizedBufferGroups
 }
 
 // PassContext returns the target formats and sample count the pipeline renders to.
@@ -372,12 +372,12 @@ func (p *ComputePipeline) BindGroupLayouts() []*resource.BindGroupLayout {
 }
 
 // LateSizedBufferGroups returns the shader-required minimum sizes for buffer
-// bindings whose layout has MinBindingSize == 0.
-func (p *ComputePipeline) LateSizedBufferGroups() [core.MaxBindGroups]LateSizedBufferGroup {
+// bindings whose layout has MinBindingSize == 0. The returned array is read-only.
+func (p *ComputePipeline) LateSizedBufferGroups() *[core.MaxBindGroups]LateSizedBufferGroup {
 	if p == nil {
-		return [core.MaxBindGroups]LateSizedBufferGroup{}
+		return nil
 	}
-	return p.lateSizedBufferGroups
+	return &p.lateSizedBufferGroups
 }
 
 // Ref returns the GPU-aware reference counter, or nil.

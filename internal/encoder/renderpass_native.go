@@ -34,7 +34,11 @@ import (
 // replay — cannot stay behind the type whose resolved state it reads.
 type RenderPassEncoder struct {
 	lastIndirect *resource.Buffer
-	passID       uint64
+	// A small cache of groups already merged into this pass. The encoder's
+	// map still owns lifetime tracking across passes.
+	merged    [16]*resource.BindGroup
+	passID    uint64
+	collision bool
 
 	core    *core.CoreRenderPassEncoder
 	encoder *CommandEncoder
@@ -92,22 +96,6 @@ type RenderPassEncoder struct {
 	stencilReadOnly bool
 }
 
-// NewRenderPassEncoder builds the pass encoder BeginRenderPass describes. The
-// root declaration layer calls it with the start value and the encoder; the
-// pass holds the read-only flags and the core pass the bundle checks read.
-func NewRenderPassEncoder(start *RenderPassStart, e *CommandEncoder) *RenderPassEncoder {
-	e.renderPassID++
-	return &RenderPassEncoder{
-		passID:          e.renderPassID,
-		core:            start.Core,
-		encoder:         e,
-		test:            start.Test,
-		testPass:        start.TestPass,
-		depthReadOnly:   start.DepthReadOnly,
-		stencilReadOnly: start.StencilReadOnly,
-	}
-}
-
 // SetPipeline sets the active render pipeline.
 //
 // A nil pipeline is the zero-value public pipeline's implementation: the reads
@@ -162,7 +150,7 @@ func (p *RenderPassEncoder) SetBindGroup(index uint32, group *resource.BindGroup
 	// merged into the pass's usage scope when it was set, and its backend
 	// binding stays current: the binder reports no change and the rest is
 	// skipped. The validation above still runs for every call.
-	if p.binder.setGroup(index, group, offsets) == groupChanged && trackBindGroup(p.encoder, group, p.passID) {
+	if p.binder.setGroup(index, group, offsets) == groupChanged && p.needsMerge(group) {
 		// A render pass is one usage scope: every bind group set in it counts.
 		if err := p.core.MergeBindGroup(group.Usages()); err != nil {
 			p.encoder.SetError(fmt.Errorf("wgpu: RenderPass.SetBindGroup: index %d: %w", index, err))
@@ -171,6 +159,32 @@ func (p *RenderPassEncoder) SetBindGroup(index uint32, group *resource.BindGroup
 	if p.test != nil {
 		p.test.BindGroupBound(p.testPass, index, offsets)
 	}
+}
+
+// A render pass is one usage scope even across bundles. Repeated material
+// switches can skip the encoder map lookup after a successful merge.
+// The first buffer's index only selects a slot. On any collision, use
+// the encoder map for the rest of the pass.
+func (p *RenderPassEncoder) needsMerge(group *resource.BindGroup) bool {
+	if !p.collision {
+		slot := p.mergeSlot(group)
+		if p.merged[slot] == group {
+			return false
+		}
+		p.collision = p.merged[slot] != nil
+		p.merged[slot] = group
+	}
+	return trackBindGroup(p.encoder, group, p.passID)
+}
+
+func (p *RenderPassEncoder) mergeSlot(group *resource.BindGroup) int {
+	slot := 0
+	if uses := group.Usages(); uses != nil && len(uses.Buffers) != 0 && uses.Buffers[0].Buffer != nil {
+		if td := uses.Buffers[0].Buffer.TrackingData(); td != nil {
+			slot = int(td.Index()) & (len(p.merged) - 1)
+		}
+	}
+	return slot
 }
 
 // trackBindGroup keeps a bind group used in a pass and its buffers alive
@@ -630,6 +644,7 @@ func (p *RenderPassEncoder) validateIndirectCountBuffers(
 // End ends the render pass.
 // After this call, the encoder cannot be used again.
 func (p *RenderPassEncoder) End() error {
+	clear(p.merged[:])
 	p.lastIndirect = nil
 	p.vertexBuffer = nil
 	return p.core.End()

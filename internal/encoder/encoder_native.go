@@ -393,22 +393,8 @@ func (e *CommandEncoder) transitionCopyBuffers(raw hal.CommandEncoder, requests 
 	e.copyScratch.bufferBarriers = barriers[:0]
 }
 
-// RenderPassStart is what BeginRenderPass hands to the public pass wrapper:
-// the core pass over which the wrapper records, the wgputest recorder and the
-// pass's dense index when one is installed, and the depth/stencil read-only
-// flags a bundle executed in the pass is validated against.
-type RenderPassStart struct {
-	Core            *core.CoreRenderPassEncoder
-	Test            core.TestHooks
-	TestPass        int
-	DepthReadOnly   bool
-	StencilReadOnly bool
-}
-
-// BeginRenderPass begins a render pass.
-// The returned RenderPassStart carries the core pass the public
-// RenderPassEncoder records through.
-func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassStart, error) {
+// BeginRenderPass starts recording a render pass on this encoder.
+func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
 	if e.released {
 		return nil, core.ErrReleased
 	}
@@ -427,9 +413,9 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 		return nil, err
 	}
 
-	start := &RenderPassStart{Core: corePass}
+	e.renderPassID++
+	pass := &RenderPassEncoder{core: corePass, encoder: e, test: e.test, passID: e.renderPassID}
 	if e.test != nil {
-		start.Test = e.test
 		label := ""
 		var loadOps []gputypes.LoadOp
 		var clears []gputypes.Color
@@ -444,29 +430,20 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 				}
 			}
 		}
-		start.TestPass = e.test.PassBegan(e.testEncoder, false, label, loadOps, clears)
+		pass.testPass = e.test.PassBegan(e.testEncoder, false, label, loadOps, clears)
 	}
 	if desc != nil && desc.DepthStencilAttachment != nil {
 		ds := desc.DepthStencilAttachment
-		start.DepthReadOnly, start.StencilReadOnly = ds.DepthReadOnly, ds.StencilReadOnly
+		pass.depthReadOnly, pass.stencilReadOnly = ds.DepthReadOnly, ds.StencilReadOnly
 	}
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	return start, nil
+	return pass, nil
 }
 
-// ComputePassStart is RenderPassStart for a compute pass.
-type ComputePassStart struct {
-	Core     *core.CoreComputePassEncoder
-	Test     core.TestHooks
-	TestPass int
-}
-
-// BeginComputePass begins a compute pass.
-// The returned ComputePassStart carries the core pass the public
-// ComputePassEncoder records through.
-func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassStart, error) {
+// BeginComputePass starts recording a compute pass on this encoder.
+func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassEncoder, error) {
 	if e.released {
 		return nil, core.ErrReleased
 	}
@@ -495,16 +472,15 @@ func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*Compute
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	start := &ComputePassStart{Core: corePass}
+	pass := &ComputePassEncoder{core: corePass, encoder: e, test: e.test}
 	if e.test != nil {
-		start.Test = e.test
 		label := ""
 		if desc != nil {
 			label = desc.Label
 		}
-		start.TestPass = e.test.PassBegan(e.testEncoder, true, label, nil, nil)
+		pass.testPass = e.test.PassBegan(e.testEncoder, true, label, nil, nil)
 	}
-	return start, nil
+	return pass, nil
 }
 
 // CopyBufferToBuffer copies data between buffers.

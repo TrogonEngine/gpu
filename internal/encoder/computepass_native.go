@@ -50,17 +50,6 @@ type ComputePassEncoder struct {
 	scopeUsage    track.BufferUses
 }
 
-// NewComputePassEncoder builds the pass encoder BeginComputePass describes.
-// The root declaration layer calls it with the start value and the encoder.
-func NewComputePassEncoder(start *ComputePassStart, e *CommandEncoder) *ComputePassEncoder {
-	return &ComputePassEncoder{
-		core:     start.Core,
-		encoder:  e,
-		test:     start.Test,
-		testPass: start.TestPass,
-	}
-}
-
 // SetPipeline sets the active compute pipeline.
 func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 	if pl == nil {

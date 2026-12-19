@@ -166,11 +166,11 @@ func TestBindGroupUsageDoesNotLeakAcrossPasses(t *testing.T) {
 	trackBindGroup(owner, group, 0)
 	for i := range 2 {
 		if i != 0 {
-			start, err := owner.BeginRenderPass(&RenderPassDescriptor{})
+			var err error
+			pass, err = owner.BeginRenderPass(&RenderPassDescriptor{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			pass = NewRenderPassEncoder(start, owner)
 		}
 		pass.SetBindGroup(0, group, nil)
 		pass.SetBindGroup(0, other, nil)
@@ -184,5 +184,45 @@ func TestBindGroupUsageDoesNotLeakAcrossPasses(t *testing.T) {
 	}
 	if got := buf.CoreBuffer().Ref.RefCount(); got != 2 {
 		t.Fatalf("got %d references, want client and encoder", got)
+	}
+}
+
+// Two materials share the first buffer, but only one binds the second.
+// Matching the lookup slot must never hide the second buffer's lifetime
+// reference or its conflict with a later storage write.
+func TestMaterialCollisionTracksDistinctBindings(t *testing.T) {
+	rig := newBundleTestRig(t)
+	owner, pass := rig.beginPass(t, false)
+	defer owner.DiscardEncoding()
+	makeBuffer := func(label string) *resource.Buffer {
+		return newTestResourceBuffer(t, rig.device, rig.view, 64, gputypes.BufferUsageUniform|gputypes.BufferUsageStorage, label)
+	}
+	shared, extra := makeBuffer("shared"), makeBuffer("extra")
+	group := func(buffers ...*resource.Buffer) *resource.BindGroup {
+		uses := &core.BindGroupUsages{}
+		for _, buf := range buffers {
+			uses.Buffers = append(uses.Buffers, core.BindGroupBufferUse{Buffer: buf.CoreBuffer(), Usage: track.BufferUsesUniform})
+		}
+		return resource.NewBindGroup(&resource.BindGroupInit{Layout: rebindLayout(false), BoundBuffers: buffers, Usages: uses})
+	}
+	a, b := group(shared), group(shared, extra)
+	for range 8 {
+		pass.SetBindGroup(0, a, nil)
+		pass.SetBindGroup(0, b, nil)
+	}
+	if got := extra.CoreBuffer().Ref.RefCount(); got != 2 {
+		t.Fatalf("extra buffer references = %d, want 2", got)
+	}
+	write := &core.BindGroupUsages{Buffers: []core.BindGroupBufferUse{{Buffer: extra.CoreBuffer(), Usage: track.BufferUsesStorageWrite}}}
+	if err := pass.core.MergeBindGroup(write); err == nil {
+		t.Fatal("colliding material skipped the extra uniform read")
+	}
+	if err := pass.End(); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range pass.merged {
+		if g != nil {
+			t.Fatal("ended pass retained a cached material")
+		}
 	}
 }
