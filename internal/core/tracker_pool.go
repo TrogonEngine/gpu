@@ -12,10 +12,10 @@ import (
 // used to allocate a texture and a buffer tracker (eight allocations), and
 // grow them up to the tracker index of every resource it touched; a reused
 // tracker keeps that storage. A tracker goes back to the pool only from
-// CoreCommandBuffer.ReleaseTrackers, after the queue has merged it into the
-// device trackers and the spent command buffer has dropped it; Reset empties
+// CoreCommandBuffer.ReleaseTrackers, after submit or explicit release
+// of an unsubmitted command buffer; Reset empties
 // it in time proportional to the resources it tracked. Trackers of command
-// buffers that are never submitted are left to the garbage collector.
+// buffers that are neither submitted nor released are left to the garbage collector.
 //
 // Reference: wgpu-core keeps no such pool (its trackers are rebuilt per
 // command buffer); this mirrors how the HAL encoders themselves are pooled.

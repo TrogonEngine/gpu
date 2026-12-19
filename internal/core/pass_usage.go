@@ -445,8 +445,8 @@ func (p *CoreComputePassEncoder) FlushDispatch(groups []*BindGroupUsages, indire
 	return p.applyDispatchScope(scope)
 }
 
-// RepeatDispatch reuses the last successful direct dispatch's usage set.
-// The caller must have kept the pipeline and all bind groups unchanged.
+// RepeatDispatch reuses the last successful dispatch's usage set.
+// The caller must have kept the pipeline, bind groups and indirect buffer usage unchanged.
 // Apply the scope every time, including write-after-write barriers.
 func (p *CoreComputePassEncoder) RepeatDispatch() error {
 	if p.ended || p.dispatchScope == nil {

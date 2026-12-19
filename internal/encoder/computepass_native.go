@@ -43,9 +43,11 @@ type ComputePassEncoder struct {
 	// offsets, validates them at dispatch time and binds them to the backend
 	// before each dispatch, matching Rust wgpu-core's Binder.
 	binder Binder
-	// Only a successful direct dispatch with unchanged bindings can reuse
-	// its merged usages. Indirect dispatches add a separate buffer.
-	directScopeReady bool
+	// Offsets do not affect resource usage. A different argument buffer,
+	// validation mode, pipeline or group requires a fresh scope.
+	scopeReady    bool
+	scopeIndirect *resource.Buffer
+	scopeUsage    track.BufferUses
 }
 
 // NewComputePassEncoder builds the pass encoder BeginComputePass describes.
@@ -82,7 +84,7 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 		return
 	}
 	p.pipelineSet = true
-	p.directScopeReady = false
+	p.scopeReady = false
 	p.currentPipeline = pl
 	// A zero-value pipeline has no implementation: the reads below are
 	// nil-safe and yield the zero values the pre-move type carried.
@@ -108,11 +110,10 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *resource.BindGrou
 		p.encoder.SetError(err)
 		return
 	}
-	if p.binder.SetGroup(index, group, offsets) {
-		p.directScopeReady = false
+	if p.binder.setGroup(index, group, offsets) == groupChanged {
+		p.scopeReady = false
+		trackBindGroup(p.encoder, group)
 	}
-	// The group's references are taken once per encoder (trackBindGroup).
-	trackBindGroup(p.encoder, group)
 	if p.test != nil {
 		p.test.BindGroupBound(p.testPass, index, offsets)
 	}
@@ -193,14 +194,14 @@ func (p *ComputePassEncoder) Dispatch(x, y, z uint32) {
 // Matches Rust wgpu-core compute.rs State::flush_bindings, which merges only
 // the bind groups the pipeline uses (binder.list_active).
 func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buffer, indirectUsage track.BufferUses) bool {
-	if indirect == nil && p.directScopeReady {
+	if p.scopeReady && indirect == p.scopeIndirect && indirectUsage == p.scopeUsage {
 		if err := p.core.RepeatDispatch(); err != nil {
 			p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
 			return false
 		}
 		return true
 	}
-	p.directScopeReady = false
+	p.scopeReady = false
 	var groups [core.MaxBindGroups]*core.BindGroupUsages
 	active := groups[:0]
 	for i := uint32(0); i < core.MaxBindGroups; i++ {
@@ -216,7 +217,8 @@ func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buf
 		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
 		return false
 	}
-	p.directScopeReady = indirect == nil
+	p.scopeIndirect, p.scopeUsage = indirect, indirectUsage
+	p.scopeReady = true
 	return true
 }
 
@@ -260,7 +262,9 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 			offset, buffer.Size(), core.ErrDispatchIndirectBufferOverrun))
 		return
 	}
-	trackBuffer(p.encoder, buffer)
+	if buffer != p.scopeIndirect {
+		trackBuffer(p.encoder, buffer)
+	}
 
 	// FEAT-COMPUTE-004: GPU-side indirect dispatch validation.
 	// If the device has an IndirectValidation pipeline, run a pre-dispatch
@@ -399,5 +403,7 @@ func (p *ComputePassEncoder) restoreComputeState(raw hal.ComputePassEncoder) {
 
 // End ends the compute pass.
 func (p *ComputePassEncoder) End() error {
+	p.scopeIndirect = nil
+	p.scopeReady = false
 	return p.core.End()
 }

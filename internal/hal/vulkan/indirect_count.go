@@ -55,7 +55,7 @@ func (e *RenderPassEncoder) drawIndirectCount(
 	if !indirect.RangeFits(bufs.indirect.size, offset, uint64(recordStride), maxDrawCount) {
 		return
 	}
-	if countOffset+4 > bufs.count.size {
+	if !indirect.RangeFits(bufs.count.size, countOffset, 4, 1) {
 		return
 	}
 	// Without the entry point nothing is drawn. Drawing maxDrawCount records

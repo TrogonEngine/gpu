@@ -1359,6 +1359,7 @@ func (cb *CommandBuffer) Release() {
 	core.RecycleRefList(cb.trackedRefs)
 	cb.trackedRefs = nil
 	cb.dropUsedSets()
+	cb.DropTrackers()
 	cb.ReleaseInternal()
 }
 
@@ -1387,8 +1388,8 @@ func (cb *CommandBuffer) MarkSubmitted() {
 // IsSubmitted reports whether the command buffer has been submitted.
 func (cb *CommandBuffer) IsSubmitted() bool { return cb.submitted }
 
-// DropTrackers releases the command buffer's encoding-time usage trackers once
-// the queue has merged them into the device trackers (Queue.Submit's
+// DropTrackers releases the command buffer's encoding-time usage trackers on
+// release or once the queue has merged them into the device trackers (Queue.Submit's
 // postSubmit). A submitted command buffer cannot be resubmitted, so nothing
 // reads them again; keeping the reference would let a retained submitted handle
 // pin the encoder's two trackers (P1-CORE-046).

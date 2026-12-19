@@ -209,6 +209,10 @@ func TestDispatchIndirectRestoresState(t *testing.T) {
 		r := newIndirectRig(t, device)
 		counter, staging, bg := r.newCounter(t)
 		defer bg.Release()
+		other := newPublicBuffer(t, device, 16, wgpu.BufferUsageIndirect|wgpu.BufferUsageCopyDst)
+		if err := device.Queue().WriteBuffer(other, 0, []byte{2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
 		enc, pass := r.begin(t, bg)
 		const rounds = 96
 		for range rounds {
@@ -216,6 +220,7 @@ func TestDispatchIndirectRestoresState(t *testing.T) {
 			pass.DispatchIndirect(r.args, 280) // rejected
 			pass.Dispatch(3, 1, 1)
 			pass.DispatchIndirect(r.args, 12) // 4 invocations
+			pass.DispatchIndirect(other, 0)   // 2 invocations
 		}
 		if err := pass.End(); err != nil {
 			t.Fatal(err)
@@ -228,7 +233,7 @@ func TestDispatchIndirectRestoresState(t *testing.T) {
 		if _, err := device.Queue().Submit(cmd); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := readPublicBuffer(t, staging, 1)[0], uint32(rounds*(6+3+4)); got != want {
+		if got, want := readPublicBuffer(t, staging, 1)[0], uint32(rounds*(6+3+4+2)); got != want {
 			t.Errorf("mixed dispatches: %d invocations, want %d", got, want)
 		}
 	})

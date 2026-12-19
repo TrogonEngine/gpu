@@ -33,6 +33,8 @@ import (
 // 56e4471 pinned holds in both directions: a method — here a check or a
 // replay — cannot stay behind the type whose resolved state it reads.
 type RenderPassEncoder struct {
+	lastIndirect *resource.Buffer
+
 	core    *core.CoreRenderPassEncoder
 	encoder *CommandEncoder
 
@@ -158,7 +160,7 @@ func (p *RenderPassEncoder) SetBindGroup(index uint32, group *resource.BindGroup
 	// merged into the pass's usage scope when it was set, and its backend
 	// binding stays current: the binder reports no change and the rest is
 	// skipped. The validation above still runs for every call.
-	if p.binder.SetGroup(index, group, offsets) {
+	if p.binder.setGroup(index, group, offsets) == groupChanged {
 		trackBindGroup(p.encoder, group)
 		// A render pass is one usage scope: every bind group set in it counts.
 		if err := p.core.MergeBindGroup(group.Usages()); err != nil {
@@ -375,6 +377,15 @@ func (p *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 	}
 }
 
+// A run of indirect draws commonly walks records in one argument buffer.
+// Its reference and submit-time validation entry are held for the encoder.
+func (p *RenderPassEncoder) trackIndirect(buffer *resource.Buffer) {
+	if p.lastIndirect != buffer {
+		trackBuffer(p.encoder, buffer)
+		p.lastIndirect = buffer
+	}
+}
+
 // DrawIndirect draws primitives with GPU-generated parameters.
 func (p *RenderPassEncoder) DrawIndirect(buffer *resource.Buffer, offset uint64) {
 	p.MultiDrawIndirect(buffer, offset, 1)
@@ -429,7 +440,7 @@ func (p *RenderPassEncoder) MultiDrawIndirect(buffer *resource.Buffer, offset ui
 			offset, drawCount, buffer.Size(), core.ErrDrawIndirectBufferOverrun))
 		return
 	}
-	trackBuffer(p.encoder, buffer)
+	p.trackIndirect(buffer)
 	p.flushBindGroups()
 	p.core.MultiDrawIndirect(buffer.CoreBuffer(), offset, drawCount)
 }
@@ -501,7 +512,7 @@ func (p *RenderPassEncoder) MultiDrawIndexedIndirect(buffer *resource.Buffer, of
 			offset, drawCount, buffer.Size(), core.ErrDrawIndirectBufferOverrun))
 		return
 	}
-	trackBuffer(p.encoder, buffer)
+	p.trackIndirect(buffer)
 	p.flushBindGroups()
 	p.core.MultiDrawIndexedIndirect(buffer.CoreBuffer(), offset, drawCount)
 }
@@ -587,7 +598,7 @@ func (p *RenderPassEncoder) validateIndirectCountBuffers(
 			"wgpu: RenderPass.DrawIndirect: count offset %d is not 4-byte aligned: %w",
 			countOffset, core.ErrDrawIndirectOffsetAlignment)
 	}
-	if countOffset+4 > countBuffer.Size() {
+	if !indirect.RangeFits(countBuffer.Size(), countOffset, 4, 1) {
 		return fmt.Errorf(
 			"wgpu: RenderPass.DrawIndirect: count offset %d + 4 exceeds count buffer size %d: %w",
 			countOffset, countBuffer.Size(), core.ErrDrawIndirectBufferOverrun)
@@ -609,6 +620,7 @@ func (p *RenderPassEncoder) validateIndirectCountBuffers(
 // End ends the render pass.
 // After this call, the encoder cannot be used again.
 func (p *RenderPassEncoder) End() error {
+	p.lastIndirect = nil
 	return p.core.End()
 }
 

@@ -178,12 +178,31 @@ func (b *Binder) updateRebindStart(index uint32) {
 // BindGroupStateChange check. A group with different offsets, or one set
 // after reset, counts as a change.
 func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uint32) bool {
+	return b.setGroup(index, group, offsets) != bindingUnchanged
+}
+
+type bindingChange uint8
+
+const (
+	bindingUnchanged bindingChange = iota
+	offsetsChanged
+	groupChanged
+)
+
+// An offset change needs a backend rebind, but the group still covers
+// exactly the same buffers and texture subresources for usage tracking.
+func (b *Binder) setGroup(index uint32, group *resource.BindGroup, offsets []uint32) bindingChange {
 	if index >= core.MaxBindGroups {
-		return false
+		return bindingUnchanged
 	}
 	payload := &b.payloads[index]
-	if payload.group == group && b.assigned[index] == group.Layout() && slices.Equal(payload.dynamicOffsets, offsets) {
-		return false
+	if payload.group == group && b.assigned[index] == group.Layout() {
+		if slices.Equal(payload.dynamicOffsets, offsets) {
+			return bindingUnchanged
+		}
+		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+		b.updateRebindStart(index)
+		return offsetsChanged
 	}
 	b.assign(index, group.Layout())
 	if len(group.LateBufferBindingInfos()) != 0 {
@@ -193,7 +212,7 @@ func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uin
 	if len(offsets) != 0 || len(payload.dynamicOffsets) != 0 {
 		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
 	}
-	return true
+	return groupChanged
 }
 
 // isValid reports whether slot i holds a group compatible with the layout

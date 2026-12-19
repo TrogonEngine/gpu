@@ -423,3 +423,19 @@ func TestBinderStaticReplacementDropsOffsets(t *testing.T) {
 	}
 	expectBound(t, "replacement and remaining slot", pass, 0, 1)
 }
+
+func BenchmarkBinderOffsetChanges(b *testing.B) {
+	layout := rebindLayout(true)
+	group := rebindGroup(layout)
+	var binder Binder
+	binder.UpdateExpectations([]*resource.BindGroupLayout{layout})
+	var offset [1]uint32
+	b.ReportAllocs()
+	for b.Loop() {
+		offset[0] ^= 256
+		binder.SetGroup(0, group, offset[:])
+		if binder.TakeRebindStart() != 0 {
+			b.Fatal("offset did not trigger binding")
+		}
+	}
+}
