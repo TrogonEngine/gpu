@@ -137,10 +137,11 @@ func (s *passUsageScope) addBuffer(buffer *Buffer, usage track.BufferUses) error
 	if td == nil || !td.Index().IsValid() {
 		return nil
 	}
-	if !s.buffers.IsUsed(td.Index()) {
+	first, err := s.buffers.MergeUsage(td.Index(), usage)
+	if first {
 		s.bufferRefs = append(s.bufferRefs, buffer)
 	}
-	return s.buffers.SetUsage(td.Index(), usage)
+	return err
 }
 
 // addTexture merges one texture usage into the scope. Textures without valid

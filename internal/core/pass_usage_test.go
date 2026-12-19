@@ -659,3 +659,51 @@ func BenchmarkRenderPassEncoderCycle(b *testing.B) {
 		cb.ReleaseTrackers()
 	}
 }
+
+func BenchmarkPassUniformReuse(b *testing.B) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, 0, gputypes.DefaultLimits(), "TestDevice")
+	var buffers [16]*Buffer
+	for i := range buffers {
+		buffers[i] = NewBuffer(mockBuffer{}, device, gputypes.BufferUsageUniform, 16, "uniform")
+	}
+	scope := newPassUsageScope()
+	b.ReportAllocs()
+	for b.Loop() {
+		scope.clear()
+		for i := range 1024 {
+			if err := scope.addBuffer(buffers[i%len(buffers)], track.BufferUsesUniform); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	if len(scope.bufferRefs) != len(buffers) {
+		b.Fatal("expected one reference per uniform")
+	}
+}
+
+func TestPassBufferMergeAndReuse(t *testing.T) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, 0, gputypes.DefaultLimits(), "TestDevice")
+	buf := NewBuffer(mockBuffer{}, device, gputypes.BufferUsageUniform, 16, "uniform")
+	idx := buf.TrackingData().Index()
+	s := newPassUsageScope()
+	for _, usage := range []track.BufferUses{track.BufferUsesNone, track.BufferUsesUniform, track.BufferUsesUniform, track.BufferUsesVertex} {
+		if err := s.addBuffer(buf, usage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.addBuffer(buf, track.BufferUsesStorageWrite); err == nil {
+		t.Fatal("expected conflicting storage write")
+	}
+	if len(s.bufferRefs) != 1 || s.bufferRefs[0] != buf || s.buffers.GetUsage(idx) != track.BufferUsesUniform|track.BufferUsesVertex {
+		t.Fatal("read-only merge or reference tracking failed")
+	}
+	s.clear()
+	for range 2 {
+		if err := s.addBuffer(buf, track.BufferUsesStorageWrite); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.bufferRefs) != 1 || s.buffers.GetUsage(idx) != track.BufferUsesStorageWrite {
+		t.Fatal("stale state after clearing scope")
+	}
+}

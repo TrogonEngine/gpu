@@ -374,6 +374,10 @@ func (b *Binder) CheckLateBufferBindings() error {
 	if b.lateBindingsChecked {
 		return nil
 	}
+	return b.validateLateBufferBindings()
+}
+
+func (b *Binder) validateLateBufferBindings() error {
 	for groupIndex := uint32(0); groupIndex < b.maxSlots; groupIndex++ {
 		payload := &b.payloads[groupIndex]
 		effectiveCount := payload.lateBindingsEffectiveCount
@@ -420,6 +424,10 @@ func (b *Binder) CheckCompatibility() error {
 	if b.compatible {
 		return nil
 	}
+	return b.validateCompatibility()
+}
+
+func (b *Binder) validateCompatibility() error {
 	for i := uint32(0); i < b.maxSlots; i++ {
 		exp := b.expected[i]
 		if exp == nil {
