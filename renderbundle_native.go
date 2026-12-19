@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 
@@ -7,8 +7,7 @@ import (
 	"github.com/trogonengine/gpu/internal/encoder"
 )
 
-// Render bundles exist in the native context only, exactly as before the
-// ADR-070 S6 move: the browser and rust contexts have no bundle types.
+// Render bundles are available only in the native build (ADR-070 S6).
 //
 // The implementation lives in internal/encoder; these declarations are the
 // public surface. Both types stay comparable, so a value can be a map key

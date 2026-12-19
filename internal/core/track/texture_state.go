@@ -82,9 +82,17 @@ func (s *textureState) split(mipLevelCount, arrayLayerCount uint32) {
 		s.subresources = &subresourceUsageTable{}
 	}
 	s.subresources.arrayLayerCount = arrayLayerCount
-	for range mipLevelCount * arrayLayerCount {
-		s.subresources.usages = append(s.subresources.usages, s.usage)
+	n := mipLevelCount * arrayLayerCount
+	usages := s.subresources.usages
+	if uint64(n) > uint64(cap(usages)) {
+		usages = make([]TextureUses, n)
+	} else {
+		usages = usages[:n]
 	}
+	for i := range usages {
+		usages[i] = s.usage
+	}
+	s.subresources.usages = usages
 }
 
 // collapse makes a split state whole again when every subresource has the

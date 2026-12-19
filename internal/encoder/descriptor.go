@@ -12,12 +12,9 @@ package encoder
 // wrappers are thin handles, so the conversion is the handle itself, never a
 // copy of resource state.
 //
-// The pass descriptors themselves are per context (descriptor_native.go,
-// descriptor_browser.go, descriptor_rust.go): the native one carries
-// timestamp writes over a query set, which the browser and rust contexts have
-// no type for, exactly as their public descriptors differ. The HAL conversion
-// methods are native too (descriptor_hal.go): the browser and rust encoders
-// convert straight to their backend objects.
+// The native pass descriptors in descriptor_native.go carry timestamp writes
+// over a query set. The browser descriptors in descriptor_browser.go omit
+// these fields. Only native builds use the HAL conversions in descriptor_hal.go.
 
 import (
 	"github.com/gogpu/gputypes"

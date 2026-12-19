@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -40,9 +40,8 @@ func TestErrorScopeContractThreeCases(t *testing.T) {
 	}
 }
 
-// TestErrorScopeContractZeroValueDevice pins the native nil-impl parity with
-// the rust build (expert P3-1): a zero-value device answers (nil, nil) and
-// never panics.
+// TestErrorScopeContractZeroValueDevice checks that a zero-value device
+// answers (nil, nil) without panicking.
 func TestErrorScopeContractZeroValueDevice(t *testing.T) {
 	var d wgpu.Device
 	gpuErr, err := d.PopErrorScope()

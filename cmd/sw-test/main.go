@@ -15,7 +15,6 @@ import (
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/gpu/internal/hal"
-	_ "github.com/trogonengine/gpu/internal/hal/software"
 )
 
 const wgslShader = `

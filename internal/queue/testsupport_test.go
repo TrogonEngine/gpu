@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package queue
 
@@ -159,7 +159,7 @@ func (h *testHost) Features() gputypes.Features { return h.features }
 // newTestHost creates a core device over the test HAL device and the host that
 // adapts it. withPool installs the encoder pool the barrier injection acquires
 // from.
-func newTestHost(t *testing.T, withPool bool) (*testHost, *core.Device) {
+func newTestHost(t testing.TB, withPool bool) (*testHost, *core.Device) {
 	t.Helper()
 	raw := testHALDevice{}
 	device := core.NewDevice(raw, nil, 0, gputypes.Limits{}, "queue-test")
@@ -181,7 +181,7 @@ func newTestQueue(host DeviceHost) *Queue {
 
 // newTestTrackedTexture builds a texture with a valid core texture and tracker
 // index, the state the barrier and submit paths read.
-func newTestTrackedTexture(t *testing.T, device *core.Device, view core.DeviceView, label string) *resource.Texture {
+func newTestTrackedTexture(t testing.TB, device *core.Device, view core.DeviceView, label string) *resource.Texture {
 	t.Helper()
 	coreTex := core.NewTexture(
 		testHALTexture{}, device,

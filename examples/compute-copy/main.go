@@ -19,9 +19,6 @@ import (
 
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
-
-	// Register all available GPU backends (Vulkan, DX12, GLES, Metal, etc.)
-	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
 // copyShaderWGSL copies elements from source to destination with a scale factor.

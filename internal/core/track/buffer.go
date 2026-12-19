@@ -275,25 +275,32 @@ func NewBufferUsageScope() *BufferUsageScope {
 // SetUsage sets the usage for a buffer in this scope.
 // Returns error if the buffer already has an incompatible usage.
 func (s *BufferUsageScope) SetUsage(index TrackerIndex, usage BufferUses) error {
-	s.ensureSize(int(index) + 1)
+	_, err := s.MergeUsage(index, usage)
+	return err
+}
 
-	if s.metadata.IsOwned(index) {
-		existing := s.states[index].usage
-		if !existing.IsCompatible(usage) {
-			return &UsageConflictError{
-				Index:    index,
-				Existing: existing,
-				New:      usage,
-			}
-		}
-		// Merge usages if compatible
-		s.states[index].usage = existing | usage
-	} else {
+// MergeUsage adds usage and reports whether the scope acquired the buffer.
+// Ownership is independent of the usage flags, including BufferUsesNone.
+func (s *BufferUsageScope) MergeUsage(index TrackerIndex, usage BufferUses) (bool, error) {
+	if !s.metadata.IsOwned(index) {
+		s.ensureSize(int(index) + 1)
 		s.states[index] = BufferState{usage: usage}
 		s.own(index)
+		return true, nil
 	}
-
-	return nil
+	existing := s.states[index].usage
+	if existing == usage {
+		return false, nil
+	}
+	if !existing.IsCompatible(usage) {
+		return false, &UsageConflictError{
+			Index:    index,
+			Existing: existing,
+			New:      usage,
+		}
+	}
+	s.states[index].usage = existing | usage
+	return false, nil
 }
 
 // ReplaceUsage unconditionally replaces the usage recorded for a buffer. It is

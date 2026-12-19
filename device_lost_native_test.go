@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -135,7 +135,7 @@ func TestUncapturedErrorReachesThePublicCallback(t *testing.T) {
 
 // TestLostDevicePopErrorScopeIsNilNil pins the four-case contract through the
 // public declaration layer: a lost device answers (nil, nil) whatever its scope
-// stack holds, and the rust-matching nil-device answer is unchanged.
+// stack holds, and a nil device returns the same result.
 func TestLostDevicePopErrorScopeIsNilNil(t *testing.T) {
 	dev := lostSubmitDevice(t, fmt.Errorf("dx12: device removed: %w", hal.ErrDeviceLost))
 

@@ -26,9 +26,8 @@ import "github.com/gogpu/gputypes"
 // sampler read only the base level there, and the software backend repeated
 // for an undefined address mode while every GPU backend clamped.
 //
-// Every CreateTexture and CreateSampler path (native, -tags rust, js/wasm)
-// applies these before validation and before the descriptor reaches a
-// backend, wgpu-native or the browser. The HAL takes the values literally.
+// Both builds apply these defaults before validating texture and sampler
+// descriptors. The HAL takes the values literally.
 //
 // They live in the root package with the descriptor types they normalize: the
 // descriptor and its conversion stay public while the resource types move to
@@ -89,10 +88,8 @@ func normalizeAddressMode(m gputypes.AddressMode) gputypes.AddressMode {
 // normalizeLodMaxClamp maps the zero value of SamplerDescriptor.LodMaxClamp to
 // the WebGPU default, so a zero-value descriptor samples the whole mip chain.
 //
-// Every CreateSampler path (native, -tags rust, js/wasm) calls it once before
-// validation and before the value reaches a backend. The HAL, wgpu-native and
-// the browser take the value literally, as the spec and Rust wgpu do, so the
-// rule has to live here: none of them treats 0 as "no clamp" on its own.
+// Both CreateSampler paths call it before validation. The HAL and browser
+// take the value literally, as the spec and Rust wgpu do.
 func normalizeLodMaxClamp(v float32) float32 {
 	if v == 0 {
 		return lodMaxClampDefault
@@ -103,9 +100,7 @@ func normalizeLodMaxClamp(v float32) float32 {
 // normalizeAnisotropy maps the zero value of SamplerDescriptor.Anisotropy to
 // the WebGPU default 1. The spec has no maxAnisotropy 0 (validation requires
 // at least 1), so the Go zero can only mean "not set". Every CreateSampler
-// path calls it, so the backends, wgpu-native and the browser get the same
-// value; it was already the behavior of each path (core validation treated 0
-// as 1, go-webgpu sends 1 to wgpu-native, the browser omits it).
+// path calls it, so native and browser backends receive the same value.
 func normalizeAnisotropy(v uint16) uint16 {
 	if v == 0 {
 		return anisotropyDefault

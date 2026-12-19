@@ -39,3 +39,50 @@ func TestComputeBatchRecordsCoreBarriers(t *testing.T) {
 		t.Error("compute pass End left the list batching or holding calls")
 	}
 }
+
+func TestStorageOnlyBarriers(t *testing.T) {
+	storage := hal.BufferBarrier{Buffer: &Buffer{handle: 2}, Usage: hal.BufferUsageTransition{
+		OldUsage: gputypes.BufferUsageStorage, NewUsage: gputypes.BufferUsageStorage,
+	}}
+	if !storageOnlyBarriers([]hal.BufferBarrier{storage, storage}) {
+		t.Fatal("storage dependencies should qualify")
+	}
+	for _, other := range []hal.BufferBarrier{
+		{Usage: storage.Usage},
+		{Buffer: &Buffer{}, Usage: storage.Usage},
+		{Buffer: storage.Buffer, Usage: hal.BufferUsageTransition{OldUsage: gputypes.BufferUsageCopyDst, NewUsage: gputypes.BufferUsageStorage}},
+		{Buffer: storage.Buffer, Usage: hal.BufferUsageTransition{OldUsage: gputypes.BufferUsageStorage, NewUsage: gputypes.BufferUsageIndirect}},
+	} {
+		if storageOnlyBarriers([]hal.BufferBarrier{storage, other}) {
+			t.Fatalf("unexpected merge for %+v", other)
+		}
+	}
+}
+
+func TestSubmitScratchReusesAndSpills(t *testing.T) {
+	var s submitScratch
+	for _, n := range []uint32{2, 4, 12, 1, 5} {
+		waits, signals := s.values(n-1, n, 42)
+		if len(waits) != int(n-1) || len(signals) != int(n) || signals[n-1] != 42 {
+			t.Fatal("unexpected timeline values")
+		}
+		for i := range waits {
+			if waits[i] != 0 || signals[i] != 0 {
+				t.Fatal("stale timeline signal on a binary semaphore")
+			}
+		}
+		cmds := make([]hal.CommandBuffer, n)
+		for i := range cmds {
+			cmds[i] = &CommandBuffer{handle: vk.CommandBuffer(i + 1)}
+		}
+		got, err := s.handles(cmds)
+		if err != nil || len(got) != len(cmds) {
+			t.Fatalf("handles = %v, err = %v", got, err)
+		}
+		for i, h := range got {
+			if h != vk.CommandBuffer(i+1) {
+				t.Fatal("submission order changed")
+			}
+		}
+	}
+}

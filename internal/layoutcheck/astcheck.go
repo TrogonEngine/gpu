@@ -784,7 +784,7 @@ func layerViolation(n ast.Node, symbol string) (kind, msg string) {
 // package is a failure in every context (§15.1; the A5 acid test).
 func checkPublicGoldens(rep *Report, root string) {
 	dir := filepath.Join(root, "tools", "apigolden", "testdata")
-	for _, name := range []string{"api_windows.txt", "api_rust.txt", "api_wasm.txt"} {
+	for _, name := range []string{"api_windows.txt", "api_wasm.txt"} {
 		rel := "tools/apigolden/testdata/" + name
 		data, err := readTreeFile(filepath.Join(dir, name))
 		if err != nil {

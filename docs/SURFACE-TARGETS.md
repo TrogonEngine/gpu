@@ -27,7 +27,7 @@ and [core surface creation](https://github.com/gfx-rs/wgpu/blob/4cbe6232b2d7c289
 | `SurfaceTarget` | Safe `SurfaceTarget<'window>` | A provider is sampled exactly once; the provider, not merely its raw result, is retained through backend destruction |
 | `SurfaceTarget.SurfaceTarget` | `Into<SurfaceTarget>` followed by raw-handle extraction | May return an application error; its identity is preserved with wrapping; it is never called after instance release |
 | `SurfaceTargetUnsafe` | `SurfaceTargetUnsafe::RawHandle` | Opaque closed value prevents callers from inventing a kind/handle mismatch; retains no ownership source |
-| `HeadlessSurfaceTarget` | Explicit Go software extension; Rust `wgpu` has no windowless `SurfaceTarget` variant | Zero-sized safe target with no handles or external lifetime; accepted by the Pure-Go software backend and rejected by Rust/browser implementations |
+| `HeadlessSurfaceTarget` | Explicit Go software extension; Rust `wgpu` has no windowless `SurfaceTarget` variant | Zero-sized safe target with no handles or external lifetime; accepted by the Pure-Go software backend and rejected by the browser implementation |
 | `SurfaceTargetFromWindowsHWND` | `RawWindowHandle::Win32` plus the optional Windows display/module handle | `HWND` is required at creation; caller owns both handles through release |
 | `SurfaceTargetFromXlibWindow` | `RawDisplayHandle::Xlib` plus `RawWindowHandle::Xlib` | Both `Display*` and `Window` are required and caller-owned |
 | `SurfaceTargetFromWaylandSurface` | `RawDisplayHandle::Wayland` plus `RawWindowHandle::Wayland` | Both `wl_display*` and `wl_surface*` are required and caller-owned |
@@ -42,7 +42,7 @@ and [core surface creation](https://github.com/gfx-rs/wgpu/blob/4cbe6232b2d7c289
 | `(*Surface).Configure` backend selection | Rust core's `surface_per_backend` selection by device backend | Reuses the retained surface for that backend and leaves other backend surfaces owned but inactive |
 | `(*Surface).ReadPixels` | Explicit Go software extension; ordinary WebGPU readback uses texture-to-buffer copies | After present/discard, returns an owned, tightly packed top-left RGBA8 snapshot; unsupported implementations return an error rather than inventing pixels |
 | `(*Surface).Release` | Rust `Surface` drop and `_handle_source` field order | Destroys the active and inactive backend surfaces before clearing the safe provider; idempotent |
-| `(*Instance).Release` documentation | Rust surfaces have independent lifetimes | Native instances retire tracked surfaces; Rust-tag and browser surfaces still require explicit release, now stated without a false cascading promise |
+| `(*Instance).Release` documentation | Rust surfaces have independent lifetimes | Native instances retire tracked surfaces. Browser callers release surfaces explicitly. |
 
 ### Exported integration seams
 
@@ -86,18 +86,6 @@ backend trait.
 | `egl.DefaultContextConfig` | Default Rust EGL instance policy | Leaves `WindowKind` nil, so no native object or environment decision is captured early |
 | `egl.NewContext` | Rust EGL initialization from an explicit display-handle variant | Honors an explicit kind without consulting opposing session variables; otherwise preserves detection; owns only any display connection it opens itself |
 | `egl.GetEGLDisplay` | Existing Go auto-detection entry point | Remains source-compatible and delegates to the private explicit-kind mechanism; errors close any internally opened display owner |
-
-### Canonical Rust-wrapper dependency
-
-| Go symbol | Rust / WebGPU-native analogue | Ownership and error contract |
-|-----------|--------------------------------|------------------------------|
-| `go-webgpu/webgpu/wgpu.(*Instance).CreateSurfaceFromAndroidNativeWindow` | `WGPUSurfaceSourceAndroidNativeWindow` passed to `wgpuInstanceCreateSurface` | Android-only; rejects zero before FFI, keeps the wire descriptor live for the call, retains no `ANativeWindow` reference, and returns `WGPUError` for released instance or null result |
-
-That wrapper method belongs in canonical
-[go-webgpu/webgpu#24](https://github.com/go-webgpu/webgpu/pull/24), not this
-repository; it was released in go-webgpu/webgpu v0.5.4. CI does not build it:
-this fork does not support the `rust` backend. WGPU does not vendor the ABI
-struct or add a local `replace`.
 
 Like Rust `wgpu`, the native implementation attempts surface creation for
 every enabled backend and succeeds when at least one backend succeeds. It keeps
@@ -247,8 +235,8 @@ func main() {
 ```
 
 `ForceFallbackAdapter` makes the all-backends example select the software
-adapter compatible with the headless surface. The Rust and browser builds
-expose the same Go method set, but reject this target with
+adapter compatible with the headless surface. The browser build
+exposes the same Go method set, but rejects this target with
 `ErrUnsupportedSurfaceTarget`; ordinary GPU backends also reject `ReadPixels`
 because surface readback is not part of WebGPU.
 
@@ -272,7 +260,7 @@ surface, err := instance.CreateSurfaceFromTarget(window)
 `CreateSurfaceFromTarget` calls `SurfaceTarget` exactly once. On success it
 retains the provider until backend surface destruction has completed during
 `Surface.Release`. The default native implementation also releases its tracked
-surfaces from `Instance.Release`; Rust-tag and browser callers must release each
+surfaces from `Instance.Release`. Browser callers must release each
 surface explicitly. This keeps the provider's Go ownership graph reachable.
 The provider still must make the underlying native objects valid for that whole
 lifetime; finalizers are not a substitute for an explicit platform lifetime

@@ -13,14 +13,13 @@ import (
 // ErrErrorScopeEmpty is returned by PopErrorScope when no scope is on the
 // stack — the WebGPU spec's OperationError case. It is a defined sentinel so
 // the public root name binds the same value on native builds and errors.Is
-// can answer; identity is per build (native binds this value, rust and browser
-// declare their own), never across builds.
+// can recognize it. The browser build declares its own sentinel.
 var ErrErrorScopeEmpty = errors.New("wgpu: PopErrorScope: error scope stack is empty (no matching PushErrorScope)")
 
 // Error-scope category sentinels (the error-scope reshape): GPUError.Unwrap
-// answers with these, so errors.Is classifies a captured error. The public
-// root names bind these values on the builds that carry core (native and
-// rust); the browser build declares its own in internal/browser.
+// answers with these, so errors.Is classifies a captured error. The native
+// build binds the public root names to these values. The browser build
+// declares its own in internal/browser.
 var (
 	// ErrValidation is the category identity of a captured validation error.
 	ErrValidation = errors.New("wgpu: validation error")
@@ -68,9 +67,7 @@ const (
 
 // errorFilterNames lists the text of each ErrorFilter constant, keyed by the
 // constant it names: the enum's text comes from the enum, never a switch
-// returning literals. The public ErrorFilter in the root package delegates
-// here on both builds that declare it (native and rust), so the two contexts
-// cannot drift apart.
+// returning literals. The public native ErrorFilter delegates here.
 var errorFilterNames = [...]string{
 	ErrorFilterValidation:  "Validation",
 	ErrorFilterOutOfMemory: "OutOfMemory",

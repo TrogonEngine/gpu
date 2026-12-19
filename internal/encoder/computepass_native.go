@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package encoder
 
@@ -43,6 +43,9 @@ type ComputePassEncoder struct {
 	// offsets, validates them at dispatch time and binds them to the backend
 	// before each dispatch, matching Rust wgpu-core's Binder.
 	binder Binder
+	// Only a successful direct dispatch with unchanged bindings can reuse
+	// its merged usages. Indirect dispatches add a separate buffer.
+	directScopeReady bool
 }
 
 // NewComputePassEncoder builds the pass encoder BeginComputePass describes.
@@ -79,6 +82,7 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 		return
 	}
 	p.pipelineSet = true
+	p.directScopeReady = false
 	p.currentPipeline = pl
 	// A zero-value pipeline has no implementation: the reads below are
 	// nil-safe and yield the zero values the pre-move type carried.
@@ -104,7 +108,9 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *resource.BindGrou
 		p.encoder.SetError(err)
 		return
 	}
-	p.binder.SetGroup(index, group, offsets)
+	if p.binder.SetGroup(index, group, offsets) {
+		p.directScopeReady = false
+	}
 	// The group's references are taken once per encoder (trackBindGroup).
 	trackBindGroup(p.encoder, group)
 	if p.test != nil {
@@ -116,6 +122,9 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *resource.BindGrou
 // before a dispatch that passed validation (Rust wgpu-core compute.rs
 // State::flush_bindings).
 func (p *ComputePassEncoder) flushBindGroups() {
+	if p.binder.rebindStart == core.MaxBindGroups {
+		return
+	}
 	if raw := p.core.RawPass(); raw != nil {
 		p.binder.Flush(raw)
 	}
@@ -184,6 +193,14 @@ func (p *ComputePassEncoder) Dispatch(x, y, z uint32) {
 // Matches Rust wgpu-core compute.rs State::flush_bindings, which merges only
 // the bind groups the pipeline uses (binder.list_active).
 func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buffer, indirectUsage track.BufferUses) bool {
+	if indirect == nil && p.directScopeReady {
+		if err := p.core.RepeatDispatch(); err != nil {
+			p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
+			return false
+		}
+		return true
+	}
+	p.directScopeReady = false
 	var groups [core.MaxBindGroups]*core.BindGroupUsages
 	active := groups[:0]
 	for i := uint32(0); i < core.MaxBindGroups; i++ {
@@ -199,6 +216,7 @@ func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buf
 		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
 		return false
 	}
+	p.directScopeReady = indirect == nil
 	return true
 }
 

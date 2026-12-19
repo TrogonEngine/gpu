@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the architecture of `wgpu` — the unified Go WebGPU package with three independent implementations (ADR-038).
+This document describes the architecture of `wgpu` — the Go WebGPU package for native and browser applications.
 
 ## Design Principle
 
@@ -12,36 +12,21 @@ New implementation code goes into `internal/` sub-packages, where Go's `internal
 
 ## Overview
 
-Like Chrome (Dawn) and Firefox (wgpu) implementing the same W3C WebGPU spec, `wgpu` provides three backend paths selected by build tags:
+The Go build target selects the implementation behind the public WebGPU API.
 
-```
-┌─────────────────────────────────────────────────┐
-│                   User Code                     │
-│   import "github.com/trogonengine/gpu"                │
-│   Same *Device, *Buffer, *Texture on all paths  │
-└──────────┬──────────────────┬──────────────┬────┘
-           │ (default)        │ -tags rust   │ js,wasm
-           │ *_native.go      │ *_rust.go    │ *_browser.go
-┌──────────▼──────────┐ ┌────▼──────────┐ ┌─▼─────────────┐
-│   internal/core/    │ │ go-webgpu/    │ │internal/browser│
-│  Validation, state  │ │ webgpu v0.5+  │ │ syscall/js →   │
-│  tracking, scopes   │ │ → wgpu-native │ │ navigator.gpu  │
-└──────────┬──────────┘ │   v29 (Rust)  │ └────────────────┘
-           │            └───────────────┘
-┌──────────▼──────────────────────────────────────┐
-│                  internal/hal/                  │
-│     Hardware Abstraction Layer (interfaces)     │
-└──────┬────────┬────────┬────────┬────────┬──────┘
-       │        │        │        │        │
-┌──────▼──┐┌───▼────┐┌──▼───┐┌────▼───┐┌───▼──────┐
-│ vulkan/ ││ metal/ ││ dx12/││ gles/  ││software/ │
-│ Vulkan  ││ Metal  ││ DX12 ││OpenGLES││  CPU     │
-│1.0+ API ││ macOS  ││ Win  ││ 3.0+   ││rasterizer│
-└─────────┘└────────┘└──────┘└────────┘└──────────┘
-
-Native Go path: internal/core/ → internal/hal/ → GPU drivers (default, zero dependencies)
-Rust FFI path:  go-webgpu/webgpu → wgpu-native (battle-tested drivers)
-Browser path:   syscall/js → Browser WebGPU API (WASM target)
+```text
+github.com/trogonengine/gpu
+├── Native Go
+│   └── internal/core (validation, state tracking and error scopes)
+│       └── internal/hal
+│           ├── Vulkan
+│           ├── Metal
+│           ├── Direct3D 12
+│           ├── OpenGL ES
+│           ├── Software rasterizer
+│           └── No-op test backend
+└── Browser (GOOS=js GOARCH=wasm)
+    └── internal/browser → syscall/js → navigator.gpu
 ```
 
 ## Layers
@@ -244,7 +229,7 @@ orchestration (the user's encoder for a copy; an internal encoder and submit, af
 
 ### `internal/pipeconst/` — Pipeline Constants Checks
 
-The one check of pipeline-overridable constants every build shares (native, `-tags rust`, js/wasm): an empty key,
+The one check of pipeline-overridable constants every build shares (native and js/wasm): an empty key,
 or a NaN or infinite value, is an error on every stage. Matching the keys to a stage's overrides is done before the
 HAL by specializing the stage's entry point with naga.
 
@@ -310,7 +295,7 @@ HAL backend (per-adapter)
 | GLES | Dynamic `queryDownlevelFlags()` (~20 checks) | Rust adapter.rs:387-452 parity |
 | Software | 13 explicit flags | Each verified against implementation code |
 | Noop | `DefaultDownlevelCapabilities()` | Rust noop/mod.rs parity |
-| Browser/Rust | `DefaultDownlevelCapabilities()` | WebGPU/Rust fully compliant |
+| Browser | `DefaultDownlevelCapabilities()` | Browser WebGPU |
 
 **Validation:** `core.Device.RequireDownlevelFlags()` rejects operations when flags are missing. Called in `CreateComputePipeline` (Rust `resource.rs:4367` parity). GLES 3.0 gets clean error instead of HAL crash.
 
@@ -354,13 +339,16 @@ surface, _ := instance.CreateSurface(displayHandle, windowHandle)
 
 See [SURFACE-TARGETS.md](SURFACE-TARGETS.md) for the exhaustive API mapping.
 
+## Ownership of temporary lookup tables
+
+- **Bind group validation.** `ValidateBindGroupDescriptor` prepares one layout lookup per descriptor. Buffer and float texture checks share it. Small layouts use a linear search. Larger layouts build one index. Entries refer to caller-owned descriptors, so the lookup stays within validation.
+- **Queue submission.** `Queue.injectBarriers` merges usages before resolving handles. It owns both resolver maps through synchronous barrier recording. The helpers only fill requested indices, including resources referenced through bind groups. A released texture may still need its recorded handle. The queue retains the encoded commands for GPU completion and discards the lookup maps after recording.
+
 ## Backend Registration
 
-Backends register via `init()` functions. Importing the root package registers the platform backends by default (ADR-083), and since v0.35.0 the Pure Go software backend is part of that default registration, outside the default adapter set; applications need no blank import. `internal/hal/allbackends` auto-registers the platform-appropriate set for the repository's own examples and tests:
+Applications and public API examples import `github.com/trogonengine/gpu`. Its build tags select the implementation. Native builds register platform backends through `backends_*.go` (ADR-083). The software backend has been registered by default since v0.35.0. Select it with `ForceFallbackAdapter` or a software backend mask.
 
-```go
-import _ "github.com/trogonengine/gpu/internal/hal/allbackends"
-```
+Keep direct backend imports in HAL-specific tools and tests. A blank import of `internal/hal/allbackends` in a public API example bypasses the root package’s backend exclusions. Run `go build ./...` to verify that the native examples link.
 
 Platform selection (`internal/hal/allbackends/`):
 
@@ -450,7 +438,7 @@ Resources should be explicitly Released for deterministic cleanup. Buffer, textu
 
 All backends are implemented without CGO:
 
-- **Function loading** — `cgo_import_dynamic` + `go-webgpu/goffi` for symbol resolution
+- **Function loading** — `cgo_import_dynamic` + `github.com/trogonengine/goffi` for symbol resolution
 - **Windows APIs** — `syscall.LazyDLL` for DX12/DXGI COM
 - **Objective-C** — `objc_msgSend` via FFI for Metal
 - **Build** — `CGO_ENABLED=0 go build` works everywhere
@@ -470,7 +458,6 @@ External dependencies (versions: see `go.mod`):
 - `github.com/gogpu/gputypes` — shared WebGPU type definitions
 - `github.com/gogpu/gpucontext` — shared interfaces (DeviceProvider, PlatformProvider)
 - `github.com/trogonengine/goffi` — Pure Go FFI for Vulkan/Metal/GLES/DX12 symbol loading (Android Bionic support)
-- `github.com/go-webgpu/webgpu` — Rust FFI backend (`-tags rust`, wgpu-native v29)
 - `golang.org/x/sys` — platform syscall definitions
 
 `github.com/gogpu/galloc` (O(1) offset allocator) is planned for memory sub-allocation and is not a dependency yet.

@@ -1,13 +1,12 @@
 # AGENTS.md — wgpu
 
-> Unified Go WebGPU implementation. Pure Go + Rust FFI + Browser WASM — same API, build tag selects backend.
+> One Go WebGPU API for native and browser applications.
 
 ## What is wgpu
 
-wgpu is the WebGPU implementation for Go. It provides the full W3C WebGPU API (Device, Queue, Buffer, Texture, RenderPipeline, ComputePipeline, CommandEncoder, etc.) with three interchangeable backends selected by build tags:
+wgpu is the WebGPU implementation for Go. It provides the full W3C WebGPU API (Device, Queue, Buffer, Texture, RenderPipeline, ComputePipeline, CommandEncoder, etc.) through two implementations selected by the build target.
 
 - **Pure Go** (default) — Vulkan, Metal, DX12, OpenGL ES, Software. Zero CGO.
-- **Rust FFI** (`-tags rust`) — wgpu-native via go-webgpu bindings. Battle-tested drivers.
 - **Browser WASM** (`GOOS=js GOARCH=wasm`) — Browser WebGPU API via syscall/js.
 
 Part of the [GoGPU ecosystem](https://github.com/gogpu) — think Flutter or Qt, but Pure Go with zero CGO.
@@ -44,9 +43,8 @@ queue.WriteBuffer(buf, 0, data)
 
 ```
 wgpu (public API — Device, Queue, Buffer, Texture, Pipeline...)
-  ↓ build tags select:
+  ↓ build target
   _native.go  → internal/core/ → internal/hal/ → Vulkan/Metal/DX12/GLES/Software
-  _rust.go    → go-webgpu/webgpu → wgpu-native
   _browser.go → syscall/js → Browser WebGPU
 ```
 
@@ -81,13 +79,12 @@ public path only).
 
 ## Current Version
 
-v0.35.7 | Go 1.25+ | Dependencies: naga v0.22.8, gpucontext v0.32.1, gputypes v0.9.2, goffi v0.6.8, webgpu v0.5.5
+GPU requires Go 1.25 or newer. See [go.mod](go.mod) for pinned dependencies.
 
 ## Build & Test
 
 ```bash
 go build ./...                    # Pure Go (default)
-go build -tags rust ./...         # Rust FFI backend
 GOOS=js GOARCH=wasm go build .    # Browser WASM (root package only, hal excluded)
 
 go test ./...

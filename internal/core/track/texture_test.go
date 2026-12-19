@@ -683,3 +683,41 @@ func BenchmarkTextureTracker_Merge(b *testing.B) {
 		_ = tracker.Merge(scope)
 	}
 }
+
+func BenchmarkSplitTextureState(b *testing.B) {
+	b.Run("fresh", func(b *testing.B) {
+		for b.Loop() {
+			s := textureState{usage: TextureUsesCopyDst}
+			s.split(10, 6)
+		}
+	})
+	b.Run("reuse", func(b *testing.B) {
+		var s textureState
+		for b.Loop() {
+			s.reset(TextureUsesCopyDst)
+			s.split(10, 6)
+		}
+	})
+}
+
+func TestSplitTextureStateReuse(t *testing.T) {
+	var s textureState
+	s.split(10, 6)
+	first := s.at(0, 0)
+	for _, layers := range []uint32{1, 6, 12} {
+		s.reset(TextureUsesCopyDst)
+		s.split(10, layers)
+		if layers <= 6 && s.at(0, 0) != first {
+			t.Fatal("discarded sufficient storage")
+		}
+		if len(s.subresources.usages) != int(10*layers) {
+			t.Fatal("incorrect subresource count")
+		}
+		for i, u := range s.subresources.usages {
+			if u != TextureUsesCopyDst {
+				t.Fatalf("layer count %d, stale usage at %d", layers, i)
+			}
+			s.subresources.usages[i] = TextureUsesResource
+		}
+	}
+}

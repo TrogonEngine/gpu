@@ -221,7 +221,7 @@ func (a *GpuAllocator) Alloc(req AllocationRequest) (*MemoryBlock, error) {
 		return a.allocDedicated(size, memTypeIndex)
 	}
 
-	return a.allocPooled(size, memTypeIndex)
+	return a.allocPooled(size, memTypeIndex, req.Usage)
 }
 
 // allocDedicated creates a dedicated VkDeviceMemory allocation.
@@ -256,8 +256,19 @@ func (a *GpuAllocator) allocDedicated(size uint64, memTypeIndex uint32) (*Memory
 	return block, nil
 }
 
+// Host-visible blocks are mapped in full. Start small for a staging belt
+// or readback buffer, then use the regular block size for sustained demand.
+// A buddy block must be a power of two and fit the aligned request.
+func (p *MemoryPool) nextBlockSize(size uint64, usage UsageFlags) uint64 {
+	const initialHostBlock = 4 << 20
+	if len(p.blocks) != 0 || usage&(UsageHostAccess|UsageUpload|UsageDownload) == 0 || size >= p.blockSize {
+		return p.blockSize
+	}
+	return min(p.blockSize, max(uint64(initialHostBlock), p.minAllocSize, nextPowerOfTwo(size)))
+}
+
 // allocPooled suballocates from a memory pool.
-func (a *GpuAllocator) allocPooled(size uint64, memTypeIndex uint32) (*MemoryBlock, error) {
+func (a *GpuAllocator) allocPooled(size uint64, memTypeIndex uint32, usage UsageFlags) (*MemoryBlock, error) {
 	pool := a.pools[memTypeIndex]
 
 	// Check if this memory type has HOST_COHERENT property (BUG-VK-009 Fix 5).
@@ -297,14 +308,15 @@ func (a *GpuAllocator) allocPooled(size uint64, memTypeIndex uint32) (*MemoryBlo
 		return a.allocDedicated(size, memTypeIndex)
 	}
 
+	blockSize := pool.nextBlockSize(size, usage)
 	// Allocate new Vulkan memory block
-	memory, err := a.vulkanAllocate(pool.blockSize, memTypeIndex)
+	memory, err := a.vulkanAllocate(blockSize, memTypeIndex)
 	if err != nil {
 		return nil, err
 	}
 
 	// Create buddy allocator for the block
-	buddy, err := NewBuddyAllocator(pool.blockSize, pool.minAllocSize)
+	buddy, err := NewBuddyAllocator(blockSize, pool.minAllocSize)
 	if err != nil {
 		a.vulkanFree(memory)
 		return nil, err
@@ -312,13 +324,13 @@ func (a *GpuAllocator) allocPooled(size uint64, memTypeIndex uint32) (*MemoryBlo
 
 	newBlock := &poolBlock{
 		memory: memory,
-		size:   pool.blockSize,
+		size:   blockSize,
 		buddy:  buddy,
 	}
 	pool.blocks = append(pool.blocks, newBlock)
 	pool.stats.BlockCount++
-	pool.stats.TotalSize += pool.blockSize
-	a.stats.TotalAllocated += pool.blockSize
+	pool.stats.TotalSize += blockSize
+	a.stats.TotalAllocated += blockSize
 
 	// Allocate from the new block
 	buddyBlock, err := buddy.Alloc(size)

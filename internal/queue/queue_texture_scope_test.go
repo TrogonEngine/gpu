@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package queue
 
@@ -80,5 +80,86 @@ func TestCopyUsageTransitionDrivesBarriers(t *testing.T) {
 				t.Errorf("tracked usage after injection = %v, want %v", got, tt.copyUsage)
 			}
 		})
+	}
+}
+
+func BenchmarkMergeCommandScopes(b *testing.B) {
+	host, device := newTestHost(b, true)
+	enc, err := device.CreateCommandEncoder("merge")
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb, err := enc.Finish()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb.TextureScope().AppendSingle(nil, 1, track.TextureSelector{}, track.TextureUsesCopySrc)
+	cb.BufferScope().SetSingle(1, track.BufferUsesCopySrc)
+	cmds := []*encoder.CommandBuffer{encoder.NewTestCommandBuffer(cb, host)}
+	tracker := device.Tracker()
+	for b.Loop() {
+		tracker.InsertTexture(1, track.TextureUsesCopyDst)
+		tracker.InsertBuffer(1, track.BufferUsesCopyDst)
+		if len(mergeTextureScopes(tracker, cmds)) != 1 || len(mergeBufferScopes(tracker, cmds)) != 1 {
+			b.Fatal("expected one transition per resource")
+		}
+	}
+}
+
+func TestMergeCommandScopeOrder(t *testing.T) {
+	host, device := newTestHost(t, true)
+	tracker := device.Tracker()
+	indices := []track.TrackerIndex{3, 1, 2}
+	cmds := make([]*encoder.CommandBuffer, 0, 2*len(indices))
+	for _, idx := range indices {
+		enc, err := device.CreateCommandEncoder("merge")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cb, err := enc.Finish()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tracker.InsertTexture(idx, track.TextureUsesCopyDst)
+		tracker.InsertBuffer(idx, track.BufferUsesCopyDst)
+		cb.TextureScope().AppendSingle(nil, idx, track.TextureSelector{}, track.TextureUsesCopySrc)
+		cb.BufferScope().SetSingle(idx, track.BufferUsesCopySrc)
+		cmds = append(cmds, nil, encoder.NewTestCommandBuffer(cb, host))
+	}
+	textures := mergeTextureScopes(tracker, cmds)
+	buffers := mergeBufferScopes(tracker, cmds)
+	if len(textures) != len(indices) || len(buffers) != len(indices) {
+		t.Fatalf("got %d texture and %d buffer transitions", len(textures), len(buffers))
+	}
+	for i, idx := range indices {
+		if textures[i].Index != idx || buffers[i].Index != idx {
+			t.Fatalf("transition %d lost command order", i)
+		}
+	}
+}
+
+func BenchmarkInjectTextureBarrier(b *testing.B) {
+	host, device := newTestHost(b, true)
+	q := newTestQueue(host)
+	tex := newTestTrackedTexture(b, device, host, "copy")
+	idx := tex.CoreTexture().TrackingData().Index()
+	enc, err := device.CreateCommandEncoder("copy")
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb, err := enc.Finish()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cb.TextureScope().AppendSingle(nil, idx, track.TextureSelector{}, track.TextureUsesCopySrc)
+	cmd := encoder.NewTestCommandBuffer(cb, host)
+	cmd.SetUsedSetsForTest(nil, map[*resource.Texture]struct{}{tex: {}}, nil)
+	cmds := []*encoder.CommandBuffer{cmd}
+	for b.Loop() {
+		device.Tracker().InsertTexture(idx, track.TextureUsesCopyDst)
+		if barrier, err := q.injectBarriers(cmds); err != nil || barrier == nil {
+			b.Fatalf("barrier = %v, err = %v", barrier, err)
+		}
+		q.transits = q.transits[:0]
 	}
 }

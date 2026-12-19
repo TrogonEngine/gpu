@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package encoder
 
@@ -1060,7 +1060,7 @@ func (e *CommandEncoder) Finish() (*CommandBuffer, error) {
 // A pass has a few attachments, so the attachments and the view-to-texture
 // list live inline, and the core views of the first attachments share one
 // array: a pass with more attachments grows the slices past the inline arrays
-// and allocates its further views. An encoder keeps one conversion for all
+// and reuses its overflow storage on subsequent passes. An encoder keeps one conversion for all
 // its passes (CommandEncoder.passConversion): core reads it from
 // BeginRenderPass until the pass ends, and one pass is active at a time.
 type renderPassConversion struct {
@@ -1074,8 +1074,9 @@ type renderPassConversion struct {
 	// views holds the core views of the first attachments of the encoder's
 	// second and later passes (a frame of one pass allocates its views as
 	// before); usedViews counts the ones this pass took.
-	views     *[3]core.TextureView
-	usedViews int
+	views      *[3]core.TextureView
+	usedViews  int
+	extraViews []core.TextureView
 
 	// resolveFn is c.resolve, bound once so a reused conversion does not
 	// allocate the method value for every pass.
@@ -1092,11 +1093,18 @@ type attachmentHALTexture struct {
 // convert creates the core view for v and remembers its parent HAL texture.
 func (c *renderPassConversion) convert(v *resource.TextureView) *core.TextureView {
 	var cv *core.TextureView
-	if c.views != nil && c.usedViews < len(c.views) {
+	switch {
+	case c.views != nil && c.usedViews < len(c.views):
 		cv = &c.views[c.usedViews]
 		c.usedViews++
 		resource.FillCoreTextureView(cv, v)
-	} else {
+	case c.views != nil:
+		// Growth can move this slice, but earlier views remain reachable
+		// through the current descriptor until the pass ends.
+		c.extraViews = append(c.extraViews, core.TextureView{})
+		cv = &c.extraViews[len(c.extraViews)-1]
+		resource.FillCoreTextureView(cv, v)
+	default:
 		cv = resource.CoreTextureViewFrom(v)
 	}
 	if v.Parent() != nil {
@@ -1148,15 +1156,13 @@ func (e *CommandEncoder) passConversionFor() *renderPassConversion {
 // convertDesc fills the conversion from desc, dropping what an earlier pass
 // left in it, and returns the core descriptor.
 func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.RenderPassDescriptor {
-	c.reset()
+	previousViews := c.usedViews
+	c.reset(len(desc.ColorAttachments))
 	coreDesc := &c.desc
 	coreDesc.Label = desc.Label
 	coreDesc.ResolveAttachmentTexture = c.resolveFn
 
-	if len(desc.ColorAttachments) > 0 {
-		coreDesc.ColorAttachments = c.colors[:0]
-	}
-	for _, ca := range desc.ColorAttachments {
+	for i, ca := range desc.ColorAttachments {
 		coreCA := core.RenderPassColorAttachment{
 			DepthSlice: ca.DepthSlice,
 			LoadOp:     ca.LoadOp,
@@ -1169,7 +1175,7 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		if ca.ResolveTarget != nil {
 			coreCA.ResolveTarget = c.convert(ca.ResolveTarget)
 		}
-		coreDesc.ColorAttachments = append(coreDesc.ColorAttachments, coreCA)
+		coreDesc.ColorAttachments[i] = coreCA
 	}
 
 	if desc.DepthStencilAttachment != nil {
@@ -1203,20 +1209,58 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		coreDesc.TimestampWrites = &c.writes
 	}
 
+	// FillCoreTextureView overwrites each reused view in full.
+	if c.usedViews < previousViews {
+		clear(c.views[c.usedViews:previousViews])
+	}
 	return coreDesc
 }
 
-// reset empties the conversion for the next pass.
-func (c *renderPassConversion) reset() {
-	resolveFn, views := c.resolveFn, c.views
-	if resolveFn == nil {
-		resolveFn = c.resolve
+// reset prepares the next pass. Every active color is overwritten by
+// convertDesc, so only clear slots the next descriptor will not replace.
+func (c *renderPassConversion) reset(n int) {
+	if c.resolveFn == nil {
+		c.resolveFn = c.resolve
 	}
-	if views != nil {
-		*views = [3]core.TextureView{}
+	c.usedViews = 0
+	if len(c.extraViews) != 0 {
+		clear(c.extraViews)
+		c.extraViews = c.extraViews[:0]
 	}
-	*c = renderPassConversion{resolveFn: resolveFn, views: views}
-	c.textures = c.texturesBuf[:0]
+	if c.textures == nil {
+		c.textures = c.texturesBuf[:0]
+	} else {
+		clear(c.textures)
+		// Growing past the inline array leaves a copy of its references.
+		if len(c.textures) > len(c.texturesBuf) {
+			clear(c.texturesBuf[:])
+		}
+		c.textures = c.textures[:0]
+	}
+	if c.desc.DepthStencilAttachment != nil {
+		c.depth = core.RenderPassDepthStencilAttachment{}
+		c.desc.DepthStencilAttachment = nil
+	}
+	if c.desc.TimestampWrites != nil {
+		c.writes = core.RenderPassTimestampWrites{}
+		c.desc.TimestampWrites = nil
+	}
+	old := c.desc.ColorAttachments
+	switch {
+	case n == 0:
+		clear(old)
+		c.desc.ColorAttachments = nil
+	case n <= cap(old):
+		if n < len(old) {
+			clear(old[n:])
+		}
+		c.desc.ColorAttachments = old[:n]
+	case n <= len(c.colors):
+		c.desc.ColorAttachments = c.colors[:n]
+	default:
+		clear(c.colors[:])
+		c.desc.ColorAttachments = make([]core.RenderPassColorAttachment, n)
+	}
 }
 
 // coreTextureViewFrom lives in internal/resource as CoreTextureViewFrom: the

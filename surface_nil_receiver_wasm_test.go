@@ -10,8 +10,7 @@ import (
 
 // TestSurfaceNilReceiverKeepsPreMoveAnswers pins the browser declaration
 // layer's nil-receiver answers: the three methods that never dereferenced the
-// receiver before the move still answer without a surface. The rust layer
-// carries the same guards; it has no runtime to execute them here.
+// receiver before the move still answer without a surface.
 func TestSurfaceNilReceiverKeepsPreMoveAnswers(t *testing.T) {
 	var s *wgpu.Surface
 

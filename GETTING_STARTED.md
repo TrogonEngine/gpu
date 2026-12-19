@@ -24,7 +24,7 @@ The [headless example](examples/triangle-headless) writes a PNG without opening 
 
 ## Choose a backend
 
-Set `InstanceDescriptor.Backends` to restrict which adapters are used. Build with `GOOS=js GOARCH=wasm` for browser WebGPU. This fork does not support upstream's `-tags rust` backend: its bindings use upstream goffi, which cannot link next to the TrogonEngine one.
+Set `InstanceDescriptor.Backends` to restrict which adapters are used. Build with `GOOS=js GOARCH=wasm` for browser WebGPU.
 
 ## Native GPU roadmap
 

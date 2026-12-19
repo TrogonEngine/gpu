@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -160,6 +160,8 @@ func TestBufferMapReadZeroAlloc(t *testing.T) {
 	assertSteadyStateAllocs(t, "Map+MappedRange", 0, 100, func() error {
 		return mapReadOnce(ctx, buf, size)
 	})
+	dst := make([]byte, size)
+	assertSteadyStateAllocs(t, "ReadInto", 0, 100, func() error { return buf.ReadInto(ctx, 0, dst) })
 }
 
 // TestBufferMapAsyncZeroAlloc gates the MapAsync escape hatch: both the

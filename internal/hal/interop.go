@@ -19,9 +19,8 @@ type NativeHandlesProvider interface {
 //
 // It is the key of the conversion table below and exists because no value the
 // backends already publish can serve as one: gputypes.Backend (Backend.Variant)
-// is lossy — the no-op backend reports BackendEmpty, which is also the zero
-// value, and a "rust"-tagged build reports the API below wgpu-native — so a
-// conversion keyed on it would relabel backends silently.
+// is lossy. The no-op backend reports BackendEmpty, which is also the zero
+// value. A conversion keyed on it would relabel backends silently.
 type BackendID uint8
 
 const (
@@ -48,9 +47,6 @@ const (
 
 	// BackendIDNoop is the no-op test backend.
 	BackendIDNoop BackendID = 7
-
-	// BackendIDWebGPU is the wgpu-native binding backend (rust tag).
-	BackendIDWebGPU BackendID = 8
 )
 
 // backendKinds is the one place where the internal backend identity becomes
@@ -66,7 +62,6 @@ var backendKinds = [...]publichal.BackendKind{
 	BackendIDBrowser:  publichal.KindBrowser,
 	BackendIDSoftware: publichal.KindSoftware,
 	BackendIDNoop:     publichal.KindNoop,
-	BackendIDWebGPU:   publichal.KindWebGPU,
 }
 
 // PublicKind returns the public hal.BackendKind of an internal backend

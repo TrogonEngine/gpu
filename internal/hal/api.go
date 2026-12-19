@@ -79,7 +79,7 @@ type ExposedAdapter struct {
 
 	// Identity is the hardware identity the backend can report for this
 	// adapter; it is the zero value where the API provides none (GLES, the
-	// software and noop backends, the browser and the wgpu-native binding).
+	// software and noop backends, and the browser).
 	// The identifiers have different lifetimes (ADR-084 §2.2): DeviceUUID and
 	// PCIBusID are persistent for the device and the slot, AdapterLUID is
 	// session-local (a reboot, driver update, or adapter disconnect changes

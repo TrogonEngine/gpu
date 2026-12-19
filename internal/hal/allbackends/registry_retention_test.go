@@ -1,4 +1,4 @@
-//go:build !android && !(js && wasm) && !rust
+//go:build !android && !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT

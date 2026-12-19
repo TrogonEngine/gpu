@@ -3,7 +3,7 @@
 #   golden  target|inverted
 #   src     source package (destination path)
 #   dst     destination package (destination path)
-#   context all|native|native+rust|rust|wasm
+#   context all|native|wasm
 #   step    S1..S13
 # Each step's commit adds exactly its own rows; the S13 sweep sets the phase to final.
 # The golden files (target-edges.tsv, inverted-edges.tsv) stay hand-reviewed design intent.
@@ -12,7 +12,7 @@ phase: final
 target	internal/resource	internal/browser	wasm	S1
 target	internal/resource	internal/core	all	S1
 target	internal/resource	internal/hal	all	S1
-inverted	internal/resource	internal/device	native+rust	S1
+inverted	internal/resource	internal/device	native	S1
 target	internal/resource	internal/core/track	native	S2
 target	internal/resource	internal/shaderir	native	S2
 target	internal/pipeline	internal/resource	all	S3
@@ -32,9 +32,9 @@ target	internal/pendingwrites	internal/resource	native	S8
 target	internal/pendingwrites	internal/hal	all	S8
 target	internal/pendingwrites	internal/core	native	S8
 target	internal/pendingwrites	internal/core/track	native	S8
-target	internal/queue	internal/core	native+rust	S9
+target	internal/queue	internal/core	native	S9
 target	internal/queue	internal/core/track	native	S9
-target	internal/queue	internal/encoder	native+rust	S9
+target	internal/queue	internal/encoder	native	S9
 target	internal/queue	internal/hal	all	S9
 target	internal/queue	internal/pendingwrites	native	S9
 target	internal/queue	internal/resource	all	S9
@@ -56,10 +56,9 @@ target	internal/device	internal/surface	native	S11
 target	internal/device	internal/hal	all	S11
 target	internal/device	internal/core	all	S11
 target	internal/device	internal/browser	wasm	S11
-target	internal/device	internal/pipeconst	rust	S11
 target	internal/device	internal/pipeconst	wasm	S11
 target	internal/device	internal/core/track	native	S11
-inverted	internal/device	internal/instance	native+rust	S11
+inverted	internal/device	internal/instance	native	S11
 target	internal/device	internal/stencilblit	native	S11
 target	internal/instance	internal/device	all	S12
 target	internal/instance	internal/surface	all	S12
@@ -70,9 +69,9 @@ target	internal/instance	internal/hal	all	S12
 target	internal/instance	internal/core	all	S12
 target	internal/instance	internal/browser	wasm	S12
 target	internal/instance	hal	all	S12
-inverted	internal/pipeline	internal/device	native+rust	S3
-inverted	internal/encoder	internal/device	native+rust	S4
+inverted	internal/pipeline	internal/device	native	S3
+inverted	internal/encoder	internal/device	native	S4
 inverted	internal/queue	internal/device	native	S9
-target	internal/device	internal/loststate	native+rust	POST
+target	internal/device	internal/loststate	native	POST
 target	internal/queue	internal/loststate	native	POST
 target	internal/surface	internal/loststate	native	POST

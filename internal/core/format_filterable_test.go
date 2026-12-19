@@ -18,7 +18,7 @@ func TestValidateFloat32FilterableBindings_TextureSampleTypeFloat(t *testing.T) 
 		},
 	}
 	textures := []BindGroupTextureInfo{{Binding: 0, Format: gputypes.TextureFormatR32Float}}
-	err := validateFloat32FilterableBindings(layout, nil, textures, gputypes.Features(0))
+	err := validateFloat32FilterableBindings(newLayoutEntryFinder(layout), nil, textures, gputypes.Features(0))
 	if !IsFeatureError(err) {
 		t.Fatalf("expected feature error, got %T: %v", err, err)
 	}
@@ -34,7 +34,7 @@ func TestValidateFloat32FilterableBindings_FilteringSamplerWithUnfilterableFloat
 		{Binding: 1, Desc: &hal.SamplerDescriptor{MagFilter: gputypes.FilterModeLinear}},
 	}
 	textures := []BindGroupTextureInfo{{Binding: 0, Format: gputypes.TextureFormatR32Float}}
-	err := validateFloat32FilterableBindings(layout, samplers, textures, gputypes.Features(0))
+	err := validateFloat32FilterableBindings(newLayoutEntryFinder(layout), samplers, textures, gputypes.Features(0))
 	if !IsFeatureError(err) {
 		t.Fatalf("expected feature error, got %T: %v", err, err)
 	}
@@ -50,14 +50,14 @@ func TestValidateFloat32FilterableBindings_WithFeature(t *testing.T) {
 	}
 	textures := []BindGroupTextureInfo{{Binding: 0, Format: gputypes.TextureFormatR32Float}}
 	features := gputypes.Features(gputypes.FeatureFloat32Filterable)
-	if err := validateFloat32FilterableBindings(layout, nil, textures, features); err != nil {
+	if err := validateFloat32FilterableBindings(newLayoutEntryFinder(layout), nil, textures, features); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
 func TestValidateFloat32FilterableBindings_EmptyTextures(t *testing.T) {
 	t.Parallel()
-	if err := validateFloat32FilterableBindings(nil, nil, nil, gputypes.Features(0)); err != nil {
+	if err := validateFloat32FilterableBindings(layoutEntryFinder{}, nil, nil, gputypes.Features(0)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -68,7 +68,7 @@ func TestValidateFloat32FilterableBindings_NonFloatFormatSkipped(t *testing.T) {
 		{Binding: 0, Texture: &gputypes.TextureBindingLayout{SampleType: gputypes.TextureSampleTypeFloat}},
 	}
 	textures := []BindGroupTextureInfo{{Binding: 0, Format: gputypes.TextureFormatRGBA8Unorm}}
-	if err := validateFloat32FilterableBindings(layout, nil, textures, gputypes.Features(0)); err != nil {
+	if err := validateFloat32FilterableBindings(newLayoutEntryFinder(layout), nil, textures, gputypes.Features(0)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

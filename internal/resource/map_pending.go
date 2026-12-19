@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -128,18 +128,24 @@ func (p *MapPending) Wait(ctx context.Context) error {
 	if p.resolved {
 		return p.err
 	}
-	// Fast path — already signaled.
-	if done, cErr := p.waiter.Status(); done {
+	// The device drives completion independently. Without cancellation we
+	// can wait directly on the buffer condition, even when already signaled.
+	waiter := p.waiter
+	if ctx == nil || ctx.Done() == nil {
+		p.err = coreErrToTyped(waiter.Wait())
 		p.resolved = true
-		p.err = coreErrToTyped(cErr)
 		return p.err
 	}
-	// Start a goroutine to observe waiter.Wait() and post the result via
-	// a buffered channel; select on ctx.Done. The channel is the only
-	// per-Wait allocation; MapAsync's zero-alloc guarantee applies to
-	// the hot path that polls Status() directly.
+	if done, err := p.Status(); done {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// A cancellation can return p to its pool before this worker runs.
+	// Capture only the underlying waiter, never the reusable handle.
 	doneCh := make(chan *core.BufferMapError, 1)
-	go func() { doneCh <- p.waiter.Wait() }()
+	go func() { doneCh <- waiter.Wait() }()
 
 	select {
 	case cErr := <-doneCh:

@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 
@@ -29,8 +29,7 @@ type InstanceDescriptor struct {
 	// ErrMismatchingDisplayHandle. A handle of a nil pointer makes
 	// CreateInstance fail with ErrInvalidDisplayHandle.
 	//
-	// Ignored by Vulkan, DX12, Metal, the software backend, WGL, the browser,
-	// and -tags rust until go-webgpu maps it.
+	// Ignored by Vulkan, DX12, Metal, the software backend, WGL and the browser.
 	Display DisplayHandle
 }
 

@@ -16,7 +16,7 @@ import (
 )
 
 // TestConstraintContexts pins the build-context table of scripts/inversion-graph/README.md § "Build
-// contexts": an expression is a set over native, rust and wasm, never a single bucket.
+// contexts": an expression is a set over native and wasm, never a single bucket.
 func TestConstraintContexts(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -26,36 +26,30 @@ func TestConstraintContexts(t *testing.T) {
 	}{
 		{"no tag", "", ctxAll, ""},
 		{"all token", "all", ctxAll, ""},
-		{"not js and wasm", "!(js && wasm)", ctxNative | ctxRust, ""},
-		{"not rust and not js-wasm", "!rust && !(js && wasm)", ctxNative, ""},
+		{"not js and wasm", "!(js && wasm)", ctxNative, ""},
 		{"integration tag", "integration", ctxNative, ""},
-		{"goos with not rust", "windows && !rust", ctxNative, ""},
-		{"goos alone", "windows", ctxNative | ctxRust, ""},
-		{"goos and arch", "android && arm64", ctxNative | ctxRust, ""},
-		{"other plain tag", "swinstrcount", ctxNative | ctxRust, ""},
-		{"rust tag", "rust", ctxRust, ""},
-		{"rust and goos", "rust && windows", ctxRust, ""},
+		{"goos alone", "windows", ctxNative, ""},
+		{"goos and arch", "android && arm64", ctxNative, ""},
+		{"other plain tag", "swinstrcount", ctxNative, ""},
 		{"js and wasm", "js && wasm", ctxWasm, ""},
-		{"rust or js-wasm", "rust || (js && wasm)", ctxRust | ctxWasm, ""},
-		{"not rust", "!rust", ctxNative | ctxWasm, ""},
-		{"or of goos", "(windows || linux) && !(js && wasm)", ctxNative | ctxRust, ""},
+		{"native or js-wasm", "integration || (js && wasm)", ctxAll, ""},
+		{"or of goos", "(windows || linux) && !(js && wasm)", ctxNative, ""},
 		{"integration on linux", "integration && linux && !(js && wasm)", ctxNative, ""},
-		{"de morgan", "!js || !wasm", ctxNative | ctxRust, ""},
-		{"negated goos", "!android", ctxNative | ctxRust, ""},
-		{"negated plain tag", "!swinstrcount", ctxNative | ctxRust, ""},
-		{"negated rust", "!rust", ctxNative | ctxWasm, ""},
-		{"negated js", "!js", ctxNative | ctxRust, ""},
-		{"negated wasm", "!wasm", ctxNative | ctxRust, ""},
-		{"negated integration", "!integration", ctxRust | ctxWasm, ""},
-		{"negated group of known atoms", "!(js && wasm)", ctxNative | ctxRust, ""},
-		{"negated group naming a goos is undecidable", "!(windows && !wgpu_nosoftware)", ctxNative | ctxRust, ""},
-		{"double negation", "!!rust", ctxRust, ""},
-		{"empty set", "wasm && rust", 0, "admits no configured context"},
-		{"build line prefix", "//go:build windows", ctxNative | ctxRust, ""},
+		{"de morgan", "!js || !wasm", ctxNative, ""},
+		{"negated goos", "!android", ctxNative, ""},
+		{"negated plain tag", "!swinstrcount", ctxNative, ""},
+		{"negated js", "!js", ctxNative, ""},
+		{"negated wasm", "!wasm", ctxNative, ""},
+		{"negated integration", "!integration", ctxWasm, ""},
+		{"negated group of known atoms", "!(js && wasm)", ctxNative, ""},
+		{"negated group naming a goos is undecidable", "!(windows && !wgpu_nosoftware)", ctxNative, ""},
+		{"double negation", "!!wasm", ctxWasm, ""},
+		{"empty set", "wasm && integration", 0, "admits no configured context"},
+		{"build line prefix", "//go:build windows", ctxNative, ""},
 		{"missing paren", "(windows", 0, "missing )"},
 		{"trailing token", "windows )", 0, "unexpected"},
 		{"dangling and", "windows &&", 0, "unexpected end"},
-		{"dangling or", "!rust ||", 0, "unexpected end"},
+		{"dangling or", "!js ||", 0, "unexpected end"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,62 +73,54 @@ func TestConstraintContexts(t *testing.T) {
 	}
 }
 
-// TestConstraintTreeExpressions proves parseConstraint agrees with the graph tool's own per-context
-// inclusion (scc.awk's ctxmask) on every distinct build constraint in the tree, taken from the tool's
-// own tags.tsv. tags.tsv holds 43 distinct values; 42 are build constraints, and the 43rd is a source
-// line in cmd/vk-gen/main.go that writes a "//go:build" string for generated code ("tags" records it as
-// the empty string because the line begins with tabs). That file imports no module package, so it never
-// becomes a record or an edge (records.tsv has no cmd/vk-gen row) and is not a constraint of the graph.
+// TestConstraintTreeExpressions pins the graph tool's expected masks for
+// the distinct build constraints in native and browser files.
 func TestConstraintTreeExpressions(t *testing.T) {
 	cases := []struct {
 		expr string
 		want contextMask // the tool's ctxmask result
 	}{
-		{`!android && !(js && wasm) && !rust`, ctxNative},
-		{`!rust && !(js && wasm)`, ctxNative},
-		{`!rust && !(js && wasm) && !(((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !wgpu_nosoftware)`, ctxNative},
-		{`!rust && !(js && wasm) && !android`, ctxNative},
-		{`!rust && !(js && wasm) && wgpu_nosoftware`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_nosoftware`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && wgpu_nosoftware`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_nogles`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_novulkan`, ctxNative},
-		{`darwin && (amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nometal`, ctxNative},
-		{`darwin && (amd64 || arm64) && wgpu_moltenvk && !rust && !(js && wasm) && !wgpu_novulkan`, ctxNative},
+		{`!(js && wasm) && !(((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !wgpu_nosoftware)`, ctxNative},
+		{`!(js && wasm) && !android`, ctxNative},
+		{`!(js && wasm) && wgpu_nosoftware`, ctxNative},
+		{`!(js && wasm)`, ctxNative},
+		{`!android && !(js && wasm)`, ctxNative},
+		{`!android && !js && !(js && wasm)`, ctxNative},
+		{`!js && !wasm`, ctxNative},
+		{`!linux || android || (!amd64 && !arm64) || goffi_static`, ctxNative},
+		{`!swinstrcount`, ctxNative},
+		{`!windows && !linux && !darwin && !(js && wasm)`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_nosoftware`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && wgpu_nosoftware`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_nogles`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_novulkan`, ctxNative},
+		{`(linux || windows) && !(js && wasm)`, ctxNative},
+		{`(windows || linux) && !(js && wasm)`, ctxNative},
+		{`android && arm64`, ctxNative},
+		{`darwin && !(js && wasm)`, ctxNative},
+		{`darwin && (amd64 || arm64) && !(js && wasm) && !wgpu_nometal`, ctxNative},
+		{`darwin && (amd64 || arm64) && wgpu_moltenvk && !(js && wasm) && !wgpu_novulkan`, ctxNative},
 		{`integration && !(js && wasm)`, ctxNative},
-		{`integration && !rust && !(js && wasm)`, ctxNative},
-		{`integration && darwin && !rust && !(js && wasm)`, ctxNative},
-		{`integration && linux && !(js && wasm)`, ctxNative},
+		{`integration && !darwin && !(js && wasm)`, ctxNative},
+		{`integration && darwin && !(js && wasm)`, ctxNative},
+		{`integration && darwin`, ctxNative},
 		{`integration && linux && !(js && wasm) && wgpu_gles_force_es`, ctxNative},
-		{`linux && !rust`, ctxNative},
-		{`windows && (386 || amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nodx12`, ctxNative},
-		{`rust`, ctxRust},
-		{`rust && android`, ctxRust},
-		{`rust && darwin`, ctxRust},
-		{`rust && linux && !android`, ctxRust},
-		{`rust && windows`, ctxRust},
-		{`!(js && wasm)`, ctxNative | ctxRust},
-		{`!android && !(js && wasm)`, ctxNative | ctxRust},
-		{`!android && !js && !(js && wasm)`, ctxNative | ctxRust},
-		{`!swinstrcount`, ctxNative | ctxRust},
-		{`!windows && !linux && !darwin && !(js && wasm)`, ctxNative | ctxRust},
-		{`(linux || windows) && !(js && wasm)`, ctxNative | ctxRust},
-		{`(windows || linux) && !(js && wasm)`, ctxNative | ctxRust},
-		{`android && arm64`, ctxNative | ctxRust},
-		{`darwin && !(js && wasm)`, ctxNative | ctxRust},
-		{`linux`, ctxNative | ctxRust},
-		{`linux && !(js && wasm)`, ctxNative | ctxRust},
-		{`linux && !(js && wasm) && !wgpu_gles_force_es`, ctxNative | ctxRust},
-		{`linux && !(js && wasm) && wgpu_gles_force_es`, ctxNative | ctxRust},
-		{`linux && !android && !(js && wasm)`, ctxNative | ctxRust},
-		{`swinstrcount`, ctxNative | ctxRust},
-		{`windows`, ctxNative | ctxRust},
-		{`windows && !(js && wasm)`, ctxNative | ctxRust},
+		{`integration && linux && !(js && wasm)`, ctxNative},
 		{`js && wasm`, ctxWasm},
-		{`rust || (js && wasm)`, ctxRust | ctxWasm},
+		{`linux && !(js && wasm) && !wgpu_gles_force_es`, ctxNative},
+		{`linux && !(js && wasm) && wgpu_gles_force_es`, ctxNative},
+		{`linux && !(js && wasm)`, ctxNative},
+		{`linux && !android && !(js && wasm)`, ctxNative},
+		{`linux && !android && (amd64 || arm64) && !goffi_static`, ctxNative},
+		{`linux`, ctxNative},
+		{`swinstrcount`, ctxNative},
+		{`windows && !(js && wasm)`, ctxNative},
+		{`windows && (386 || amd64 || arm64) && !(js && wasm) && !wgpu_nodx12`, ctxNative},
+		{`windows && (amd64 || arm64) && !(js && wasm)`, ctxNative},
+		{`windows`, ctxNative},
 	}
-	if len(cases) != 42 {
-		t.Fatalf("the tree table holds %d rows, want the 42 real constraints of tags.tsv", len(cases))
+	if len(cases) != 38 {
+		t.Fatalf("the tree table holds %d rows, want 38 constraints", len(cases))
 	}
 	for _, tc := range cases {
 		t.Run(tc.expr, func(t *testing.T) {
@@ -149,7 +135,7 @@ func TestConstraintTreeExpressions(t *testing.T) {
 	}
 }
 
-// TestConstraintTreeZeroFixes pins the 14 tree constraints that evaluated to mask 0 under the old
+// TestConstraintTreeZeroFixes pins tree constraints that evaluated to mask 0 under the old
 // atom-complement model (validator BLOCKER 2). Each now yields a non-zero set that matches the graph
 // tool, so no generated edge of these files is silently accepted by the subset predicate.
 func TestConstraintTreeZeroFixes(t *testing.T) {
@@ -157,23 +143,21 @@ func TestConstraintTreeZeroFixes(t *testing.T) {
 		expr string
 		want contextMask
 	}{
-		{`!android && !(js && wasm)`, ctxNative | ctxRust},
-		{`!android && !(js && wasm) && !rust`, ctxNative},
-		{`!android && !js && !(js && wasm)`, ctxNative | ctxRust},
-		{`!rust && !(js && wasm) && !android`, ctxNative},
-		{`!windows && !linux && !darwin && !(js && wasm)`, ctxNative | ctxRust},
-		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_nosoftware`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_nogles`, ctxNative},
-		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !rust && !(js && wasm) && !wgpu_novulkan`, ctxNative},
-		{`darwin && (amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nometal`, ctxNative},
-		{`darwin && (amd64 || arm64) && wgpu_moltenvk && !rust && !(js && wasm) && !wgpu_novulkan`, ctxNative},
-		{`linux && !(js && wasm) && !wgpu_gles_force_es`, ctxNative | ctxRust},
-		{`linux && !android && !(js && wasm)`, ctxNative | ctxRust},
-		{`rust && linux && !android`, ctxRust},
-		{`windows && (386 || amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nodx12`, ctxNative},
+		{`!android && !(js && wasm)`, ctxNative},
+		{`!android && !js && !(js && wasm)`, ctxNative},
+		{`!(js && wasm) && !android`, ctxNative},
+		{`!windows && !linux && !darwin && !(js && wasm)`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_nosoftware`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_nogles`, ctxNative},
+		{`((windows && (386 || amd64 || arm64)) || (linux && !android && (amd64 || arm64)) || (android && arm64)) && !(js && wasm) && !wgpu_novulkan`, ctxNative},
+		{`darwin && (amd64 || arm64) && !(js && wasm) && !wgpu_nometal`, ctxNative},
+		{`darwin && (amd64 || arm64) && wgpu_moltenvk && !(js && wasm) && !wgpu_novulkan`, ctxNative},
+		{`linux && !(js && wasm) && !wgpu_gles_force_es`, ctxNative},
+		{`linux && !android && !(js && wasm)`, ctxNative},
+		{`windows && (386 || amd64 || arm64) && !(js && wasm) && !wgpu_nodx12`, ctxNative},
 	}
-	if len(cases) != 14 {
-		t.Fatalf("the zero-fix table holds %d rows, want the 14 the validator named", len(cases))
+	if len(cases) != 12 {
+		t.Fatalf("the zero-fix table holds %d rows, want 12 regression cases", len(cases))
 	}
 	for _, tc := range cases {
 		got, err := parseConstraint(tc.expr)
@@ -192,7 +176,7 @@ func TestConstraintTreeZeroFixes(t *testing.T) {
 // TestConstraintEmptySetIsAnError proves an expression that admits no configured context is a hard error
 // quoting the expression, never a mask 0 that a golden row would vacuously cover.
 func TestConstraintEmptySetIsAnError(t *testing.T) {
-	for _, expr := range []string{"wasm && rust", "rust && !rust", "js && (386 || amd64)"} {
+	for _, expr := range []string{"wasm && integration", "js && !js", "js && (386 || amd64)"} {
 		got, err := parseConstraint(expr)
 		if err == nil {
 			t.Fatalf("parseConstraint(%q) = %q, want an error for an empty context set", expr, got)
@@ -204,7 +188,7 @@ func TestConstraintEmptySetIsAnError(t *testing.T) {
 }
 
 // TestGoldenTokens pins the hand-written golden vocabulary (README § "Build contexts": the B side uses
-// exactly all, native, rust, wasm and native+rust) and that String round-trips it.
+// exactly all, native and wasm) and that String round-trips it.
 func TestGoldenTokens(t *testing.T) {
 	cases := []struct {
 		token string
@@ -212,9 +196,7 @@ func TestGoldenTokens(t *testing.T) {
 	}{
 		{"all", ctxAll},
 		{"native", ctxNative},
-		{"rust", ctxRust},
 		{"wasm", ctxWasm},
-		{"native+rust", ctxNative | ctxRust},
 	}
 	for _, tc := range cases {
 		got, ok := goldenToken(tc.token)
@@ -229,7 +211,7 @@ func TestGoldenTokens(t *testing.T) {
 			t.Errorf("contextMask(%q).String() = %q, want %q", tc.token, got.String(), tc.token)
 		}
 	}
-	for _, bad := range []string{"", "native+wasm", "rust+wasm", "everything"} {
+	for _, bad := range []string{"", "native+wasm", "native+other", "everything"} {
 		if _, ok := goldenToken(bad); ok {
 			t.Errorf("goldenToken(%q) accepted a token outside the golden vocabulary", bad)
 		}
@@ -245,7 +227,7 @@ const (
 	claimsHeader = "golden\tsrc\tdst\tcontext\tstep\n"
 
 	rowDeviceQueue    = "internal/device\tinternal/queue\tall\tN\tdevice_native.go:24\n"
-	rowSurfaceRes     = "internal/surface\tinternal/resource\tnative+rust\tN\tsurface_native.go:46\n"
+	rowSurfaceRes     = "internal/surface\tinternal/resource\tnative\tN\tsurface_native.go:46\n"
 	rowQueueDeviceInv = "internal/queue\tinternal/device\tall\tN\tqueue_native.go:27\n"
 
 	claimDeviceQueue = "target\tinternal/device\tinternal/queue\tall\tS11\n"
@@ -420,7 +402,7 @@ func TestSubset(t *testing.T) {
 		{
 			name:       "golden row narrower than the generated contexts",
 			target:     "internal/device\tinternal/queue\tnative\tN\tdevice_native.go:24\n",
-			edgesA:     "internal/device\tinternal/queue\t//go:build !(js && wasm)\tN\n",
+			edgesA:     "internal/device\tinternal/queue\t//go:build integration || (js && wasm)\tN\n",
 			wantFails:  []string{"not covered by any golden target row"},
 			wantBEdges: 1,
 		},
@@ -658,7 +640,7 @@ func TestSubsetEmptyMaskFailsClosed(t *testing.T) {
 		t.Fatalf("loadGolden: %v", err)
 	}
 	out := writeTree(t, map[string]string{
-		"edges-a.tsv": "internal/device\tinternal/surface\t//go:build wasm && rust\tN\n",
+		"edges-a.tsv": "internal/device\tinternal/surface\t//go:build wasm && integration\tN\n",
 	})
 	rep := &Report{Summary: map[string]int{}}
 	checkSubset(rep, out, golden)
@@ -685,7 +667,7 @@ func TestGoldenRowUnparseable(t *testing.T) {
 func TestSCCEmptyContextFailsClosed(t *testing.T) {
 	empty := writeTree(t, map[string]string{"scc-after.txt": "== context native — 3 edges ==\n" +
 		"  acyclic (no SCC > 1)\n" +
-		"== context rust — 0 edges ==\n" +
+		"== context wasm — 0 edges ==\n" +
 		"  (none)\n" +
 		"== total cycles: 0 ==\n"})
 	rep := &Report{Summary: map[string]int{}}
@@ -1438,15 +1420,15 @@ func TestPublicLayerPackageScopeMapForms(t *testing.T) {
 }
 
 // TestPublicLayerWaiverFile pins the committed waiver file's shape: the recorded limit, the entry count, and
-// the card groups the review approved (6 wgputest P2-API-032, 31 conversion P2-API-034/P2-API-035, 4 factory
+// the card groups the review approved (6 wgputest P2-API-032, 22 conversion P2-API-034/P2-API-035, 4 factory
 // ADR-070 §15.13). A changed count is a reviewed decision, not a drive-by edit.
 func TestPublicLayerWaiverFile(t *testing.T) {
 	listed, err := loadAllowlist(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatalf("loadAllowlist: %v", err)
 	}
-	if !listed.hasLimit || listed.limit != 41 {
-		t.Fatalf("the waiver file records limit %d (present=%v), want 41", listed.limit, listed.hasLimit)
+	if !listed.hasLimit || listed.limit != 32 {
+		t.Fatalf("the waiver file records limit %d (present=%v), want 32", listed.limit, listed.hasLimit)
 	}
 	if len(listed.entries) != listed.limit {
 		t.Fatalf("the waiver file holds %d entries, want the recorded limit %d", len(listed.entries), listed.limit)
@@ -1458,7 +1440,7 @@ func TestPublicLayerWaiverFile(t *testing.T) {
 			t.Errorf("entry %q has owner %q, want wgpu", allowKey(e.path, e.symbol, e.construct), e.owner)
 		}
 	}
-	want := map[string]int{"P2-API-032": 6, "P2-API-034/P2-API-035": 31, "ADR-070 §15.13": 4}
+	want := map[string]int{"P2-API-032": 6, "P2-API-034/P2-API-035": 22, "ADR-070 §15.13": 4}
 	for card, n := range want {
 		if groups[card] != n {
 			t.Errorf("card %q carries %d entries, want %d (groups: %v)", card, groups[card], n, groups)

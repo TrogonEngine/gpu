@@ -78,8 +78,8 @@ package hal
 // gputypes.BackendDX12, gputypes.BackendGL and gputypes.BackendBrowserWebGPU;
 // KindGLES is gputypes' GL, "OpenGL/OpenGL ES". KindSoftware corresponds to
 // gputypes.BackendSoftware. KindNoop has no gputypes counterpart — the no-op
-// backend reports gputypes.BackendEmpty — and KindWebGPU exists only in a
-// build with the "rust" tag. KindUnknown is the zero value where gputypes uses
+// backend reports gputypes.BackendEmpty.
+// KindUnknown is the zero value where gputypes uses
 // BackendEmpty for a no-op adapter.
 type BackendKind uint8
 
@@ -112,7 +112,6 @@ const (
 	// a JavaScript GPUDevice, which this package does not expose, so Handles
 	// carries the Kind only.
 	//
-	// It is not KindWebGPU: that one is wgpu-native, the "rust"-tagged build.
 	KindBrowser BackendKind = 5
 
 	// KindSoftware is the CPU rasterizer. It has no native objects: Handles
@@ -123,12 +122,9 @@ const (
 	// carries the kind only.
 	KindNoop BackendKind = 7
 
-	// KindWebGPU is a build with the "rust" tag, where wgpu is a binding to
-	// wgpu-native: the WGPU* handles of webgpu.h, in Handles.WebGPU. The
-	// graphics API below them (Vulkan, Metal or Direct3D 12) is the one
-	// wgpu-native selected; these are not that API's native objects.
+	// KindWebGPU reserves the former native binding's numeric value.
 	//
-	// It is not KindBrowser: that one is the browser's WebGPU in a wasm build.
+	// Deprecated: No backend returns this kind. Browser WebGPU uses KindBrowser.
 	KindWebGPU BackendKind = 8
 )
 
@@ -164,8 +160,9 @@ type Handles struct {
 	// GLES carries the OpenGL objects. Set when Kind is KindGLES.
 	GLES GLESHandles
 
-	// WebGPU carries the wgpu-native objects of a "rust"-tagged build. Set when
-	// Kind is KindWebGPU.
+	// WebGPU preserves the layout of Handles.
+	//
+	// Deprecated: Always zero.
 	WebGPU WebGPUHandles
 }
 
@@ -318,17 +315,12 @@ type GLESHandles struct {
 	HDC uintptr
 }
 
-// WebGPUHandles carries the wgpu-native objects behind a wgpu resource in a
-// build with the "rust" tag, as the uintptr handles of webgpu.h. wgpu-native
-// owns them; the caller must not release one and must not use one after the
-// wgpu object it came from is released.
+// WebGPUHandles preserves the shape of Handles for existing callers.
+//
+// Deprecated: No backend populates these fields.
 type WebGPUHandles struct {
-	// Instance is the WGPUInstance.
 	Instance uintptr
-	// Adapter is the WGPUAdapter.
-	Adapter uintptr
-	// Device is the WGPUDevice.
-	Device uintptr
-	// Queue is the WGPUQueue.
-	Queue uintptr
+	Adapter  uintptr
+	Device   uintptr
+	Queue    uintptr
 }

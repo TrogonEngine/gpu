@@ -5,7 +5,20 @@ package vk
 import (
 	"testing"
 	"unsafe"
+
+	"github.com/trogonengine/goffi/ffi"
 )
+
+func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
+	// Simulate a slot left behind by a longer command. Every call must
+	// overwrite its arguments and clear the rest before reaching the driver.
+	var call ffi.BatchCall
+	for i := range call.Args {
+		call.Args[i] = ^uintptr(0)
+	}
+	ok := l.fillCall(&call, r, data)
+	return call, ok
+}
 
 // Each held command becomes the C call its Commands wrapper makes: the
 // right function, and the arguments in prototype order, pointer arguments
@@ -296,5 +309,176 @@ func TestSynchronization2BarrierLayout(t *testing.T) {
 	var info DependencyInfo
 	if got := unsafe.Offsetof(info.PImageMemoryBarriers); got != 56 {
 		t.Errorf("offsetof(VkDependencyInfo.pImageMemoryBarriers) = %d, want 56", got)
+	}
+}
+
+func TestPrepareBatchCompactsMissingAcrossChunks(t *testing.T) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDraw: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for i := range cmdChunkRecords + 3 {
+		l.Dispatch(5, 8, 9, 10) // not loaded
+		l.Draw(5, uint32(i), 1, 2, 3)
+	}
+	b := l.prepareBatch()
+	if len(b) != cmdChunkRecords+3 {
+		t.Fatalf("batch length = %d", len(b))
+	}
+	for i, call := range b {
+		if call.Fn != unsafe.Pointer(&fn) || call.Args != [8]uintptr{5, uintptr(i), 1, 2, 3} || call.FixedArgs != 0 {
+			t.Fatalf("call %d = %+v", i, call)
+		}
+	}
+	l.Discard()
+	l.Draw(9, 4, 1, 0, 0)
+	b = l.prepareBatch()
+	if len(b) != 1 || b[0].Args != [8]uintptr{9, 4, 1} {
+		t.Fatalf("reused batch = %+v", b)
+	}
+}
+
+func TestExtendMemoryBarrier2Boundaries(t *testing.T) {
+	l := NewCmdList(&Commands{})
+	l.SetHold(true)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended an empty list")
+	}
+	l.MemoryBarrier2(2, MemoryBarrier2{SrcStageMask: 1, DstStageMask: 2, SrcAccessMask: 1, DstAccessMask: 2})
+	if l.ExtendMemoryBarrier2(3, 4, 8) || !l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extension did not respect command buffer identity")
+	}
+	c := l.chunks[0]
+	b := at[MemoryBarrier2](c.data[:], uint32(wordsOf[DependencyInfo]()))
+	if b.SrcStageMask != 5 || b.DstStageMask != 6 || b.SrcAccessMask != 9 || b.DstAccessMask != 10 {
+		t.Fatalf("lost dependency masks: %+v", b)
+	}
+	l.Dispatch(2, 1, 1, 1)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended across a dispatch")
+	}
+	l.MemoryBarrier2(2, MemoryBarrier2{})
+	l.SetHold(false)
+	if l.ExtendMemoryBarrier2(2, 4, 8) {
+		t.Fatal("extended while recording immediate calls")
+	}
+}
+
+func BenchmarkPrepareDrawBatch(b *testing.B) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDraw: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for b.Loop() {
+		for range 1000 {
+			l.Draw(1, 3, 1, 0, 0)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
+	}
+}
+
+func BenchmarkPrepareMaterialBatch(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{cmdDraw: p, cmdDrawIndexed: p, cmdBindDescriptorSets: p})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for i := range 512 {
+			l.BindDescriptorSet(1, PipelineBindPointGraphics, 2, 0, DescriptorSet(1+i%16), nil)
+			if i%2 == 0 {
+				l.Draw(1, 3, 1, 0, 0)
+			} else {
+				l.DrawIndexed(1, 6, 1, 0, -2, 0)
+			}
+		}
+		clear(l.prepareBatch())
+		l.Discard()
+	}
+}
+
+// Reuse slots with all eight arguments populated. The shorter draw calls and
+// the static binding must never inherit offset counts or pointers.
+func TestPrepareBatchReusesDynamicBindings(t *testing.T) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{cmdDraw: p, cmdDrawIndexed: p, cmdBindDescriptorSets: p})
+	l.SetHold(true)
+	for range 3 {
+		l.BindDescriptorSet(7, PipelineBindPointGraphics, 2, 1, 3, []uint32{512})
+	}
+	for _, call := range l.prepareBatch() {
+		if call.Args[6] != 1 || call.Args[7] == 0 {
+			t.Fatalf("missing dynamic offset in %+v", call)
+		}
+	}
+	l.Discard()
+	l.Draw(8, 3, 2, 1, 9)
+	l.DrawIndexed(9, 4, 3, 2, -1, 8)
+	l.BindDescriptorSet(10, PipelineBindPointGraphics, 4, 2, 6, nil)
+	calls := l.prepareBatch()
+	if len(calls) != 3 || calls[0].Args != [8]uintptr{8, 3, 2, 1, 9} ||
+		calls[1].Args != [8]uintptr{9, 4, 3, 2, 0xffffffff, 8} {
+		t.Fatalf("draw calls after reuse = %+v", calls)
+	}
+	set := &l.chunks[0].data[0]
+	if *set != 6 || calls[2].Args != [8]uintptr{10, 0, 4, 2, 1, uintptr(unsafe.Pointer(set))} {
+		t.Fatalf("static binding after reuse = %+v", calls[2])
+	}
+}
+
+func BenchmarkPrepareIndirectBatch(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{
+		cmdDrawIndirect: p, cmdDrawIndexedIndirect: p,
+		cmdDrawIndirectCount: p, cmdDrawIndexedIndirectCount: p,
+	})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for i := range 256 {
+			offset := DeviceSize(i * 20)
+			l.DrawIndirect(1, 2, offset, 1, 16)
+			l.DrawIndexedIndirect(1, 2, offset, 1, 20)
+			l.DrawIndirectCount(1, 2, offset, 3, 4, 8, 16)
+			l.DrawIndexedIndirectCount(1, 2, offset, 3, 4, 8, 20)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
+	}
+}
+
+func BenchmarkPrepareShortPasses(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{
+		cmdBeginRenderPass: p, cmdBindPipeline: p, cmdBindIndexBuffer: p,
+		cmdDrawIndexed: p, cmdEndRenderPass: p,
+	})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for range 16 {
+			l.BeginRenderPass(1, &RenderPassBeginInfo{RenderPass: 2, Framebuffer: 3}, 0)
+			l.BindPipeline(1, PipelineBindPointGraphics, 4)
+			l.BindIndexBuffer(1, 5, 0, 1)
+			l.DrawIndexed(1, 6, 1, 0, 0, 0)
+			l.EndRenderPass(1)
+			clear(l.prepareBatch())
+			l.Discard()
+		}
+	}
+}
+
+func BenchmarkPrepareIndexedBatch(b *testing.B) {
+	var fn byte
+	l := NewCmdList(&Commands{cmdDrawIndexed: unsafe.Pointer(&fn)})
+	l.SetHold(true)
+	for b.Loop() {
+		for i := range 1024 {
+			l.DrawIndexed(1, 3, 1, uint32(i*3), -1, 0)
+		}
+		clear(l.prepareBatch())
+		l.Discard()
 	}
 }

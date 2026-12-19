@@ -18,13 +18,14 @@ A failed or partial scan exits nonzero. Check the minimum counts in [graph.sh](g
 
 | Constraint | Contexts |
 | --- | --- |
-| Empty or `all` | Native, Rust, Wasm |
+| Empty or `all` | Native, Wasm |
 | `integration` | Native |
-| `rust` | Rust |
 | `js` or `wasm` | Wasm |
-| OS, architecture or other tag, even negated | Native and Rust |
+| OS, architecture or other tag, even negated | Native |
 
-The [layout check](../../internal/layoutcheck/constraint.go) evaluates `&&` as intersection and `||` as union. Negation takes the complement unless the expression contains a platform or other plain tag, in which case it admits native and Rust. Malformed constraints and empty results fail the check.
+The awk scan supports the browser guards `js`, `wasm`, and `js && wasm`, and the native exclusions `!(js && wasm)`, `!js && !wasm`, and `!js && !(js && wasm)`. It rejects unfamiliar browser expressions such as `integration || (js && wasm)` to avoid silently dropping browser edges.
+
+The [layout check](../../internal/layoutcheck/constraint.go) evaluates `&&` as intersection and `||` as union. Negation takes the complement unless the expression contains a platform or other plain tag, in which case it admits native. Malformed constraints and empty results fail the check.
 
 ## claims.tsv
 

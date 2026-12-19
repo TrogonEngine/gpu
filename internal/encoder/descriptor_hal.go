@@ -1,10 +1,9 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package encoder
 
-// The HAL conversions of the copy and barrier descriptors. They live in their
-// own native file: the HAL copy types are native-only, and the browser and
-// rust encoders convert straight to their backend objects.
+// Native copy and barrier descriptors convert to HAL types here. The browser
+// encoder converts directly to WebGPU objects.
 
 import "github.com/trogonengine/gpu/internal/hal"
 

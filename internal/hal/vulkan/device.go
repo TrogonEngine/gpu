@@ -6,7 +6,9 @@
 package vulkan
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"sync"
 	"time"
@@ -75,8 +77,9 @@ type Device struct {
 	renderPassCache             *RenderPassCache     // Cache for VkRenderPass and VkFramebuffer objects
 	pipelineCache               vk.PipelineCache     // Driver-compiled ISA cache (#331)
 	pipelineCachePath           string               // Disk path for pipeline cache persistence
-	spirvOptions                spirv.Options        // naga SPIR-V options for this device (naga_options.go)
-	subgroupStages              vk.ShaderStageFlags  // VkPhysicalDeviceSubgroupProperties::supportedStages
+	shaderWords                 shaderWordCache
+	spirvOptions                spirv.Options       // naga SPIR-V options for this device (naga_options.go)
+	subgroupStages              vk.ShaderStageFlags // VkPhysicalDeviceSubgroupProperties::supportedStages
 
 	// depthClipControl: the device enabled VK_EXT_depth_clip_enable with
 	// the core depthClamp feature (extendedFeatureSupport.depthClipControl),
@@ -541,14 +544,16 @@ func (d *Device) MapBuffer(buffer hal.Buffer, offset, size uint64) (hal.BufferMa
 	}
 
 	// Diagnostic logging for debugging mapped pointer issues (BUG-VK-009 Fix 6).
-	hal.Logger().Debug("vulkan: MapBuffer",
-		"basePtr", fmt.Sprintf("%#x", buf.memory.MappedPtr),
-		"offset", offset,
-		"size", size,
-		"blockOffset", buf.memory.Offset,
-		"blockSize", buf.memory.Size,
-		"isCoherent", buf.memory.IsCoherent,
-	)
+	if logger := hal.Logger(); logger.Enabled(context.Background(), slog.LevelDebug) {
+		logger.Debug("vulkan: MapBuffer",
+			"basePtr", fmt.Sprintf("%#x", buf.memory.MappedPtr),
+			"offset", offset,
+			"size", size,
+			"blockOffset", buf.memory.Offset,
+			"blockSize", buf.memory.Size,
+			"isCoherent", buf.memory.IsCoherent,
+		)
+	}
 
 	// Invalidate host caches so CPU reads see GPU writes. Only needed for
 	// non-coherent memory on MAP_READ. Coherent memory is automatically
@@ -1502,7 +1507,7 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 				"overrides", len(lowered.IR.Overrides))
 			return sm, nil
 		}
-		words, err = shaderir.SPIRV(lowered.IR, d.spirvOptions)
+		words, err = d.compileShaderWords(lowered.IR)
 		if err != nil {
 			return nil, fmt.Errorf("vulkan: naga WGSL compilation failed: %w", err)
 		}
@@ -1752,6 +1757,27 @@ func (d *Device) CreateCommandEncoder(desc *hal.CommandEncoderDescriptor) (hal.C
 	return e, nil
 }
 
+// TryWaitSubmission waits only for the timeline value captured at map
+// registration. Leave the queue's completion watermark to PollCompleted.
+func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) (done, timedOut bool) {
+	if timeout <= 0 || !d.life.TryRLock() {
+		return false, false
+	}
+	defer d.life.RUnlock()
+	f := d.timelineFence
+	if f == nil || !f.isTimeline || f.timelineSemaphore == 0 {
+		return false, false
+	}
+	info := vk.SemaphoreWaitInfo{
+		SType:          vk.StructureTypeSemaphoreWaitInfo,
+		SemaphoreCount: 1,
+		PSemaphores:    &f.timelineSemaphore,
+		PValues:        &index,
+	}
+	result := d.cmds.WaitSemaphores(d.handle, &info, uint64(timeout))
+	return result == vk.Success, result == vk.Timeout
+}
+
 // WaitIdle waits for all GPU operations to complete.
 func (d *Device) WaitIdle() error {
 	result := d.cmds.DeviceWaitIdle(d.handle)
@@ -1967,12 +1993,12 @@ func (d *Device) Destroy() {
 		d.renderPassCache = nil
 	}
 
-	d.destroyPipelineCache()
-
 	if d.allocator != nil {
 		d.allocator.Destroy()
 		d.allocator = nil
 	}
+	// Release mapped pools before allocating the driver cache export buffer.
+	d.destroyPipelineCache()
 
 	if d.handle != 0 {
 		vkDestroyDevice(d.handle, nil)

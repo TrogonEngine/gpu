@@ -239,8 +239,8 @@ type CoreCommandEncoder struct {
 	// records into, emptied at the start and at the end of each pass. A
 	// pass is active only while the encoder is locked, so one scope serves
 	// them all and a pass does not allocate its scope and grow its state
-	// vectors to the device's largest tracker index anew. Created by the
-	// first render pass.
+	// vectors to the device's largest tracker index anew. Borrowed on the
+	// first render pass and returned on successful Finish.
 	renderScope *passUsageScope
 }
 
@@ -736,7 +736,7 @@ func (e *CoreCommandEncoder) BeginComputePass(desc *CoreComputePassDescriptor) (
 		raw:           halPass,
 		encoder:       e,
 		device:        e.device,
-		dispatchScope: newPassUsageScope(),
+		dispatchScope: dispatchScopePool.Get().(*passUsageScope),
 	}
 	e.mutable.activePass = pass
 
@@ -760,7 +760,12 @@ func (e *CoreCommandEncoder) EndComputePass(pass *CoreComputePassEncoder) error 
 		return fmt.Errorf("wrong pass being ended")
 	}
 
-	// End HAL compute pass (already called by CoreComputePassEncoder.End())
+	// No resource from this pass may be kept alive by the pool.
+	if scope := pass.dispatchScope; scope != nil {
+		pass.dispatchScope = nil
+		scope.release()
+		dispatchScopePool.Put(scope)
+	}
 
 	// Return to recording state
 	e.status.Store(int32(CommandEncoderStatusRecording))
@@ -825,6 +830,7 @@ func (e *CoreCommandEncoder) Finish() (*CoreCommandBuffer, error) {
 		// reference keeps a retained finished encoder from pinning them; a
 		// finished encoder cannot record again (every path checks its status).
 		e.mutable = nil
+		e.recycleRenderScopeLocked()
 		return cb, nil
 	}
 
@@ -852,6 +858,7 @@ func (e *CoreCommandEncoder) Finish() (*CoreCommandBuffer, error) {
 	}
 	// The command buffer owns the trackers now; see the multi-CB path above.
 	e.mutable = nil
+	e.recycleRenderScopeLocked()
 	return cb, nil
 }
 
@@ -1175,12 +1182,24 @@ func copyDepthSlice(slice *uint32) *uint32 {
 
 // convertRenderPassDescriptor converts a core descriptor to HAL descriptor.
 func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescriptor) *hal.RenderPassDescriptor {
-	halDesc := &hal.RenderPassDescriptor{
-		Label: desc.Label,
+	// The HAL can retain the descriptor. Allocate the common single color
+	// attachment alongside it so each pass still owns its backing storage.
+	var halDesc *hal.RenderPassDescriptor
+	if n := len(desc.ColorAttachments); n == 1 {
+		one := new(struct {
+			desc  hal.RenderPassDescriptor
+			color [1]hal.RenderPassColorAttachment
+		})
+		halDesc = &one.desc
+		halDesc.ColorAttachments = one.color[:]
+	} else {
+		halDesc = &hal.RenderPassDescriptor{}
+		if n > 0 {
+			halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
+		}
 	}
-
-	// Convert color attachments
-	for _, ca := range desc.ColorAttachments {
+	halDesc.Label = desc.Label
+	for i, ca := range desc.ColorAttachments {
 		halCA := hal.RenderPassColorAttachment{
 			LoadOp:     ca.LoadOp,
 			StoreOp:    ca.StoreOp,
@@ -1193,7 +1212,7 @@ func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescrip
 		if ca.ResolveTarget != nil {
 			halCA.ResolveTarget = ca.ResolveTarget.HAL
 		}
-		halDesc.ColorAttachments = append(halDesc.ColorAttachments, halCA)
+		halDesc.ColorAttachments[i] = halCA
 	}
 
 	// Convert depth/stencil attachment if present
@@ -1314,7 +1333,9 @@ func (p *renderPassAttachmentScope) build(desc *RenderPassDescriptor) error {
 // resolver it holds. Its texture usage scope is emptied by the pass usage
 // scope that shares it.
 func (p *renderPassAttachmentScope) release() {
-	clear(p.views)
+	// Append may have moved views to a larger array. Drop that array
+	// and clear the original inline references before pooling the scope.
+	clear(p.viewsBuf[:])
 	p.views = p.viewsBuf[:0]
 	p.resolveView = nil
 }

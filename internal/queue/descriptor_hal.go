@@ -1,14 +1,12 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
 package queue
 
-// The HAL conversions of the queue's copy descriptors (ADR-070 S9, the
-// internal/encoder/descriptor_hal.go precedent). They live in their own native
-// file: the HAL copy types are native-only, and the browser and rust queues
-// convert straight to their backend objects.
+// Native queue copy descriptors convert to HAL types here (ADR-070 S9).
+// The browser queue converts directly to WebGPU objects.
 
 import "github.com/trogonengine/gpu/internal/hal"
 

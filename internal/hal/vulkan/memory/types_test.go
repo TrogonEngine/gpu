@@ -239,3 +239,36 @@ func TestUsageFlags(t *testing.T) {
 		t.Error("Combined flag should NOT include UsageDownload")
 	}
 }
+
+func TestHostPoolFirstBlock(t *testing.T) {
+	const mib = 1 << 20
+	pool := MemoryPool{blockSize: 64 * mib, minAllocSize: 256}
+	for _, tc := range []struct {
+		usage      UsageFlags
+		size, want uint64
+	}{
+		{UsageHostAccess, 256, 4 * mib},
+		{UsageDownload, mib, 4 * mib},
+		{UsageUpload, 4*mib + 256, 8 * mib},
+		{UsageHostAccess, 31 * mib, 32 * mib},
+		{UsageFastDeviceAccess, 256, 64 * mib},
+	} {
+		if got := pool.nextBlockSize(tc.size, tc.usage); got != tc.want {
+			t.Errorf("usage %d, size %d: got %d, want %d", tc.usage, tc.size, got, tc.want)
+		}
+	}
+	pool.minAllocSize = 8 * mib
+	if got := pool.nextBlockSize(256, UsageUpload); got != 8*mib {
+		t.Fatalf("minimum allocation size ignored: %d", got)
+	}
+	pool.minAllocSize = 256
+	pool.blocks = []*poolBlock{{size: 4 * mib}}
+	if got := pool.nextBlockSize(mib, UsageDownload); got != 64*mib {
+		t.Fatalf("second block did not grow: %d", got)
+	}
+	pool.blocks = nil
+	pool.blockSize = 2 * mib
+	if got := pool.nextBlockSize(mib, UsageHostAccess); got != pool.blockSize {
+		t.Fatalf("custom block size exceeded: %d", got)
+	}
+}

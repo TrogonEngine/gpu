@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 
@@ -49,8 +49,8 @@ func (a *Adapter) DownlevelCapabilities() gputypes.DownlevelCapabilities {
 // Identity returns the hardware identity a backend can report for this adapter
 // (ADR-084). This is a native extension beyond the WebGPU specification, which
 // defines no per-device identifier: the zero value means the backend reported
-// none, and that is never an error; a released adapter reports the zero value too. The browser, GLES, the software backend and
-// the -tags rust (wgpu-native) binding report zeros on every field.
+// none. A released adapter also reports the zero value. The browser, GLES
+// and software backends report zeros on every field.
 //
 // The fields have different lifetimes, so the promise is per identifier:
 //

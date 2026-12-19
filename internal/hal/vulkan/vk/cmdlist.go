@@ -143,7 +143,10 @@ func (l *CmdList) SetHold(hold bool) { l.hold = hold }
 // Bind makes the list call through cmds, the commands of the device its
 // encoder now belongs to. The list must be empty.
 func (l *CmdList) Bind(cmds *Commands) {
-	if l.Pending() && l.cmds != cmds {
+	if l.cmds == cmds {
+		return
+	}
+	if l.Pending() {
 		panic("vk: CmdList rebound with calls pending")
 	}
 	l.cmds = cmds
@@ -195,6 +198,20 @@ func (l *CmdList) record(op cmdOp, cb CommandBuffer, words int) (*cmdRecord, []u
 	return r, data
 }
 
+// scalarRecord reserves a record without touching the data arena. The
+// caller overwrites the complete argument array.
+func (l *CmdList) scalarRecord(op cmdOp, cb CommandBuffer) *cmdRecord {
+	c := l.chunks[l.cur]
+	if c.n == cmdChunkRecords {
+		r, _ := l.record(op, cb, 0)
+		return r
+	}
+	r := &c.recs[c.n]
+	c.n++
+	r.op, r.cb, r.data = op, cb, uint32(c.used)
+	return r
+}
+
 // wordsOf is the number of data words a T takes.
 func wordsOf[T any]() int {
 	var v T
@@ -212,7 +229,7 @@ func (l *CmdList) Draw(cb CommandBuffer, vertexCount, instanceCount, firstVertex
 		l.cmds.CmdDraw(cb, vertexCount, instanceCount, firstVertex, firstInstance)
 		return
 	}
-	r, _ := l.record(opDraw, cb, 0)
+	r := l.scalarRecord(opDraw, cb)
 	r.args = [7]uint64{uint64(vertexCount), uint64(instanceCount), uint64(firstVertex), uint64(firstInstance)}
 }
 
@@ -222,8 +239,10 @@ func (l *CmdList) DrawIndexed(cb CommandBuffer, indexCount, instanceCount, first
 		l.cmds.CmdDrawIndexed(cb, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance)
 		return
 	}
-	r, _ := l.record(opDrawIndexed, cb, 0)
-	r.args = [7]uint64{uint64(indexCount), uint64(instanceCount), uint64(firstIndex), uint64(uint32(vertexOffset)), uint64(firstInstance)}
+	r := l.scalarRecord(opDrawIndexed, cb)
+	r.args[0], r.args[1] = uint64(indexCount), uint64(instanceCount)
+	r.args[2], r.args[3], r.args[4] = uint64(firstIndex), uint64(uint32(vertexOffset)), uint64(firstInstance)
+	clear(r.args[5:])
 }
 
 // BindPipeline calls or records vkCmdBindPipeline.
@@ -232,7 +251,7 @@ func (l *CmdList) BindPipeline(cb CommandBuffer, bindPoint PipelineBindPoint, pi
 		l.cmds.CmdBindPipeline(cb, bindPoint, pipeline)
 		return
 	}
-	r, _ := l.record(opBindPipeline, cb, 0)
+	r := l.scalarRecord(opBindPipeline, cb)
 	r.args = [7]uint64{uint64(uint32(bindPoint)), uint64(pipeline)}
 }
 
@@ -248,6 +267,21 @@ func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoin
 		}
 		l.cmds.CmdBindDescriptorSets(cb, bindPoint, layout, index, 1, &d.set, uint32(len(dynamicOffsets)), pOffsets)
 		return
+	}
+	// The common binding has no dynamic offsets. Both the record and
+	// its only data word are written in full, even when the chunk is reused.
+	if len(dynamicOffsets) == 0 {
+		c := l.chunks[l.cur]
+		if c.n < cmdChunkRecords && c.used < cmdChunkWords {
+			c.data[c.used] = uint64(set)
+			r := &c.recs[c.n]
+			r.op, r.cb, r.data = opBindDescriptorSet, cb, uint32(c.used)
+			r.args[0], r.args[1], r.args[2] = uint64(uint32(bindPoint)), uint64(layout), uint64(index)
+			clear(r.args[3:])
+			c.n++
+			c.used++
+			return
+		}
 	}
 	r, data := l.record(opBindDescriptorSet, cb, 1+(len(dynamicOffsets)+1)/2)
 	data[0] = uint64(set)
@@ -276,7 +310,7 @@ func (l *CmdList) BindIndexBuffer(cb CommandBuffer, buffer Buffer, offset Device
 		l.cmds.CmdBindIndexBuffer(cb, buffer, offset, indexType)
 		return
 	}
-	r, _ := l.record(opBindIndexBuffer, cb, 0)
+	r := l.scalarRecord(opBindIndexBuffer, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(uint32(indexType))}
 }
 
@@ -327,7 +361,7 @@ func (l *CmdList) SetStencilReference(cb CommandBuffer, faceMask StencilFaceFlag
 		l.cmds.CmdSetStencilReference(cb, faceMask, reference)
 		return
 	}
-	r, _ := l.record(opSetStencilReference, cb, 0)
+	r := l.scalarRecord(opSetStencilReference, cb)
 	r.args = [7]uint64{uint64(uint32(faceMask)), uint64(reference)}
 }
 
@@ -386,7 +420,7 @@ func (l *CmdList) DrawIndirect(cb CommandBuffer, buffer Buffer, offset DeviceSiz
 		l.cmds.CmdDrawIndirect(cb, buffer, offset, drawCount, stride)
 		return
 	}
-	r, _ := l.record(opDrawIndirect, cb, 0)
+	r := l.scalarRecord(opDrawIndirect, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(drawCount), uint64(stride)}
 }
 
@@ -396,7 +430,7 @@ func (l *CmdList) DrawIndexedIndirect(cb CommandBuffer, buffer Buffer, offset De
 		l.cmds.CmdDrawIndexedIndirect(cb, buffer, offset, drawCount, stride)
 		return
 	}
-	r, _ := l.record(opDrawIndexedIndirect, cb, 0)
+	r := l.scalarRecord(opDrawIndexedIndirect, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(drawCount), uint64(stride)}
 }
 
@@ -407,7 +441,7 @@ func (l *CmdList) DrawIndirectCount(cb CommandBuffer, buffer Buffer, offset Devi
 		l.cmds.CmdDrawIndirectCount(cb, buffer, offset, countBuffer, countBufferOffset, maxDrawCount, stride)
 		return
 	}
-	r, _ := l.record(opDrawIndirectCount, cb, 0)
+	r := l.scalarRecord(opDrawIndirectCount, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(countBuffer), uint64(countBufferOffset), uint64(maxDrawCount), uint64(stride)}
 }
 
@@ -418,7 +452,7 @@ func (l *CmdList) DrawIndexedIndirectCount(cb CommandBuffer, buffer Buffer, offs
 		l.cmds.CmdDrawIndexedIndirectCount(cb, buffer, offset, countBuffer, countBufferOffset, maxDrawCount, stride)
 		return
 	}
-	r, _ := l.record(opDrawIndexedIndirectCount, cb, 0)
+	r := l.scalarRecord(opDrawIndexedIndirectCount, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset), uint64(countBuffer), uint64(countBufferOffset), uint64(maxDrawCount), uint64(stride)}
 }
 
@@ -440,7 +474,7 @@ func (l *CmdList) WriteTimestamp(cb CommandBuffer, stage PipelineStageFlagBits, 
 		l.cmds.CmdWriteTimestamp(cb, stage, pool, query)
 		return
 	}
-	r, _ := l.record(opWriteTimestamp, cb, 0)
+	r := l.scalarRecord(opWriteTimestamp, cb)
 	r.args = [7]uint64{uint64(uint32(stage)), uint64(pool), uint64(query)}
 }
 
@@ -450,7 +484,7 @@ func (l *CmdList) Dispatch(cb CommandBuffer, x, y, z uint32) {
 		l.cmds.CmdDispatch(cb, x, y, z)
 		return
 	}
-	r, _ := l.record(opDispatch, cb, 0)
+	r := l.scalarRecord(opDispatch, cb)
 	r.args = [7]uint64{uint64(x), uint64(y), uint64(z)}
 }
 
@@ -460,7 +494,7 @@ func (l *CmdList) DispatchIndirect(cb CommandBuffer, buffer Buffer, offset Devic
 		l.cmds.CmdDispatchIndirect(cb, buffer, offset)
 		return
 	}
-	r, _ := l.record(opDispatchIndirect, cb, 0)
+	r := l.scalarRecord(opDispatchIndirect, cb)
 	r.args = [7]uint64{uint64(buffer), uint64(offset)}
 }
 
@@ -481,6 +515,32 @@ func (l *CmdList) MemoryBarrier2(cb CommandBuffer, b MemoryBarrier2) {
 	_, data := l.record(opMemoryBarrier2, cb, infoWords+wordsOf[MemoryBarrier2]())
 	*at[DependencyInfo](data, 0) = DependencyInfo{SType: StructureTypeDependencyInfo, MemoryBarrierCount: 1}
 	*at[MemoryBarrier2](data, uint32(infoWords)) = b
+}
+
+// ExtendMemoryBarrier2 widens the last held global dependency in place.
+// The added scopes apply to all memory. Never cross another command, a
+// command buffer boundary, or an extension-specific barrier.
+func (l *CmdList) ExtendMemoryBarrier2(cb CommandBuffer, stages PipelineStageFlags2, access AccessFlags2) bool {
+	if !l.hold {
+		return false
+	}
+	c := l.chunks[l.cur]
+	if c.n == 0 {
+		return false
+	}
+	last := &c.recs[c.n-1]
+	if last.op != opMemoryBarrier2 || last.cb != cb {
+		return false
+	}
+	b := at[MemoryBarrier2](c.data[:], last.data+uint32(wordsOf[DependencyInfo]()))
+	if b.PNext != nil {
+		return false
+	}
+	b.SrcStageMask |= stages
+	b.DstStageMask |= stages
+	b.SrcAccessMask |= access
+	b.DstAccessMask |= access
+	return true
 }
 
 // barriersPerRecord bounds the buffer and the image barriers of one recorded

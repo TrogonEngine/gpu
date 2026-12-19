@@ -20,7 +20,7 @@
 //     paths queue deliveries that TakePending drains at the observer's
 //     top-level entry point, outside every lock a callback can re-enter.
 //
-// The native, rust and browser builds instantiate State with their own
+// The native and browser builds instantiate State with their own
 // uncaptured-error payload type, so this code and its tests are the
 // build-independent evidence of the registration contract.
 package loststate

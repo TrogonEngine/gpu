@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package encoder
 
@@ -107,10 +107,9 @@ type Binder struct {
 
 	// compatible and lateBindingsChecked record that CheckCompatibility and
 	// CheckLateBufferBindings passed for the current state. Both checks read
-	// only what assign, assignBindGroup (SetGroup), UpdateExpectations,
-	// UpdateLateBufferBindingsFromPipeline and reset change, and each of
-	// those clears the flags (invalidateChecks), so a draw that follows
-	// another with no state change in between skips the walk over the slots.
+	// the layout and late buffer sizes respectively. A new group with
+	// the same layout and sizes must be rebound, but preserves both
+	// checks. Pipeline changes and reset invalidate both checks.
 	// A failed check is not cached: it runs, and reports, every time.
 	compatible          bool
 	lateBindingsChecked bool
@@ -187,15 +186,24 @@ func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uin
 		return false
 	}
 	b.assign(index, group.Layout())
-	b.assignBindGroup(index, group)
+	if len(group.LateBufferBindingInfos()) != 0 {
+		b.assignBindGroup(index, group)
+	}
 	payload.group = group
-	payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+	if len(offsets) != 0 || len(payload.dynamicOffsets) != 0 {
+		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+	}
 	return true
 }
 
 // isValid reports whether slot i holds a group compatible with the layout
 // the current pipeline expects there (Rust compat Entry::is_valid).
 func (b *Binder) isValid(i uint32) bool {
+	// CheckCompatibility already compared every expected layout. A pipeline
+	// or assigned layout change invalidates that result before the next bind.
+	if b.compatible {
+		return b.expected[i] != nil && b.payloads[i].group != nil
+	}
 	exp, asg := b.expected[i], b.assigned[i]
 	return exp != nil && asg != nil && b.payloads[i].group != nil && asg.IsCompatibleWith(exp)
 }
@@ -214,11 +222,16 @@ func (b *Binder) BindValid(raw bindGroupSetter, start uint32) {
 	if raw == nil {
 		return
 	}
-	b.ListValid(start, func(i uint32, group *resource.BindGroup, offsets []uint32) {
-		if group.HAL() != nil {
-			raw.SetBindGroup(i, group.HAL(), offsets)
+	// The draw path can bind directly without dispatching a visitor per slot.
+	for i := start; i < b.maxSlots; i++ {
+		if !b.isValid(i) {
+			continue
 		}
-	})
+		payload := &b.payloads[i]
+		if group := payload.group.HAL(); group != nil {
+			raw.SetBindGroup(i, group, payload.dynamicOffsets)
+		}
+	}
 }
 
 // TakeRebindStart returns the first slot whose backend binding may be stale
@@ -233,7 +246,7 @@ func (b *Binder) TakeRebindStart() uint32 {
 // dynamic offsets (Rust Binder::list_valid_with_start). A render bundle
 // records these as its SetBindGroup commands; a pass binds them.
 func (b *Binder) ListValid(start uint32, fn func(i uint32, group *resource.BindGroup, offsets []uint32)) {
-	for i := start; i < core.MaxBindGroups; i++ {
+	for i := start; i < b.maxSlots; i++ {
 		if b.isValid(i) {
 			fn(i, b.payloads[i].group, b.payloads[i].dynamicOffsets)
 		}
@@ -287,7 +300,6 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 	if index >= core.MaxBindGroups {
 		return
 	}
-	b.invalidateChecks()
 	payload := &b.payloads[index]
 
 	infos := bindGroup.LateBufferBindingInfos()
@@ -295,11 +307,15 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 	// Update existing entries (pipeline was set before bind group).
 	for j := 0; j < len(payload.lateBufferBindings) && j < len(infos); j++ {
 		payload.lateBufferBindings[j].BindingIndex = infos[j].BindingIndex
-		payload.lateBufferBindings[j].BoundSize = infos[j].Size
+		if payload.lateBufferBindings[j].BoundSize != infos[j].Size {
+			b.lateBindingsChecked = false
+			payload.lateBufferBindings[j].BoundSize = infos[j].Size
+		}
 	}
 
 	// Add new entries for bindings not yet tracked (bind group bound before pipeline).
 	if len(infos) > len(payload.lateBufferBindings) {
+		b.lateBindingsChecked = false
 		for _, info := range infos[len(payload.lateBufferBindings):] {
 			payload.lateBufferBindings = append(payload.lateBufferBindings, lateBufferBinding{
 				BindingIndex: info.BindingIndex,
@@ -314,8 +330,10 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 // backend binding becomes stale (Rust BoundBindGroupLayouts::assign).
 func (b *Binder) assign(index uint32, layout *resource.BindGroupLayout) {
 	if index < core.MaxBindGroups {
-		b.invalidateChecks()
-		b.assigned[index] = layout
+		if b.assigned[index] != layout {
+			b.invalidateChecks()
+			b.assigned[index] = layout
+		}
 		b.updateRebindStart(index)
 	}
 }
@@ -356,6 +374,10 @@ func (b *Binder) CheckLateBufferBindings() error {
 	if b.lateBindingsChecked {
 		return nil
 	}
+	return b.validateLateBufferBindings()
+}
+
+func (b *Binder) validateLateBufferBindings() error {
 	for groupIndex := uint32(0); groupIndex < b.maxSlots; groupIndex++ {
 		payload := &b.payloads[groupIndex]
 		effectiveCount := payload.lateBindingsEffectiveCount
@@ -402,6 +424,10 @@ func (b *Binder) CheckCompatibility() error {
 	if b.compatible {
 		return nil
 	}
+	return b.validateCompatibility()
+}
+
+func (b *Binder) validateCompatibility() error {
 	for i := uint32(0); i < b.maxSlots; i++ {
 		exp := b.expected[i]
 		if exp == nil {

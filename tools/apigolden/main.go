@@ -2,7 +2,6 @@
 // for one build context.
 //
 //	usage: go -C tools run ./apigolden -out apigolden/testdata/api_windows.txt
-//	       go -C tools run ./apigolden -tags rust -out apigolden/testdata/api_rust.txt
 //	       go -C tools run ./apigolden -goos js -goarch wasm -out apigolden/testdata/api_wasm.txt
 //
 // The module root is found by walking up from the working directory to the
@@ -43,9 +42,8 @@ type floor struct {
 // is root + thin hal + wgputest, so a load that loses a package or shrinks the
 // identifier count fails instead of writing a short golden.
 var contextFloors = map[string]floor{
-	"windows/amd64/":     {3, 258},
-	"windows/amd64/rust": {3, 246},
-	"js/wasm/":           {3, 241},
+	"windows/amd64/": {3, 258},
+	"js/wasm/":       {3, 241},
 }
 
 func floorFor(c config) (floor, error) {

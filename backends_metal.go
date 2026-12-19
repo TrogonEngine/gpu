@@ -1,4 +1,4 @@
-//go:build darwin && (amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nometal
+//go:build darwin && (amd64 || arm64) && !(js && wasm) && !wgpu_nometal
 
 package wgpu
 

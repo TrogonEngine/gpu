@@ -32,7 +32,7 @@ func TestNormalizeSamplerEnums(t *testing.T) {
 }
 
 // TestNormalizeLodMaxClamp checks the one rule every CreateSampler path
-// (native, -tags rust, js/wasm) applies to LodMaxClamp: the zero value is the
+// (native and js/wasm) applies to LodMaxClamp: the zero value is the
 // WebGPU default 32, any other value is kept.
 func TestNormalizeLodMaxClamp(t *testing.T) {
 	for _, c := range []struct {

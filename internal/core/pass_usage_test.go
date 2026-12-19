@@ -88,7 +88,7 @@ type namedTexture struct {
 	name string
 }
 
-func newPassUsageTestEncoder(t *testing.T) (*CoreCommandEncoder, *recordingEncoder, *Device) {
+func newPassUsageTestEncoder(t testing.TB) (*CoreCommandEncoder, *recordingEncoder, *Device) {
 	t.Helper()
 	device := NewDevice(&mockHALDevice{}, transitionsTestAdapter(), gputypes.Features(0), gputypes.DefaultLimits(), "TestDevice")
 	rec := newRecordingEncoder()
@@ -225,6 +225,9 @@ func TestRenderPass_FirstCommandKeepsSingleCommandBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
+	if enc.renderScope != nil || pass.scope != nil {
+		t.Fatal("finished encoder or ended pass still holds render scratch")
+	}
 	if got := len(cb.HalBufferList()); got != 1 {
 		t.Errorf("command buffers = %d, want 1", got)
 	}
@@ -321,6 +324,7 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 	dispatches := [][]*BindGroupUsages{
 		{textureUses(a, track.TextureUsesStorageWrite), textureUses(b, track.TextureUsesResource)},
 		{textureUses(a, track.TextureUsesResource), textureUses(b, track.TextureUsesStorageWrite)},
+		nil, // An empty dispatch must leave the preceding usage intact.
 		{textureUses(a, track.TextureUsesStorageWrite)},
 		{textureUses(a, track.TextureUsesStorageWrite)},
 	}
@@ -334,7 +338,7 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 		t.Fatalf("End: %v", err)
 	}
 
-	wantLog := []string{"compute pass", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch"}
+	wantLog := []string{"compute pass", "dispatch", "texture barrier", "dispatch", "dispatch", "texture barrier", "dispatch", "texture barrier", "dispatch"}
 	if got := rec.log[0]; len(got) != len(wantLog) {
 		t.Fatalf("log = %v, want %v", got, wantLog)
 	}
@@ -345,8 +349,8 @@ func TestComputePass_DispatchBarrierListsReused(t *testing.T) {
 	storage, sampled := gputypes.TextureUsageStorageBinding, gputypes.TextureUsageTextureBinding
 	want := []barrier{
 		{"a", storage, sampled}, {"b", sampled, storage}, // dispatch 2
-		{"a", sampled, storage}, // dispatch 3
-		{"a", storage, storage}, // dispatch 4: storage writes are fenced
+		{"a", sampled, storage}, // dispatch 4
+		{"a", storage, storage}, // dispatch 5: storage writes are fenced
 	}
 	got := rec.texture[0]
 	if len(got) != len(want) {
@@ -451,6 +455,9 @@ func TestRenderPass_StandaloneEncoderDoesNotSplit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
+	if enc.renderScope != nil || pass.scope != nil {
+		t.Fatal("finished encoder or ended pass still holds render scratch")
+	}
 	if got := len(cb.HalBufferList()); got != 1 {
 		t.Errorf("command buffers = %d, want 1", got)
 	}
@@ -537,5 +544,166 @@ func TestRenderPassUsageScopeResolvesManyAttachments(t *testing.T) {
 	other := newPassUsageTestTexture(device, "other")
 	if got := scope.resolveTexture(other.TrackingData().Index(), guard); got != nil {
 		t.Errorf("a texture that is no attachment resolves to %v, want nil", got)
+	}
+	scope.release()
+	if attachments.resolveView != nil || len(attachments.views) != 0 {
+		t.Fatal("attachment references survived release")
+	}
+	for _, entry := range attachments.viewsBuf {
+		if entry.view != nil {
+			t.Fatal("inline attachment survived slice growth and release")
+		}
+	}
+}
+
+func TestComputePassReleasesDispatchScope(t *testing.T) {
+	enc, rec, device := newPassUsageTestEncoder(t)
+	storage := newPassUsageTestTexture(device, "shared")
+	for i, usage := range []track.TextureUses{track.TextureUsesStorageWrite, track.TextureUsesResource} {
+		pass, err := enc.BeginComputePass(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pass.dispatchScope == nil || len(pass.dispatchScope.textureRefs) != 0 || len(pass.dispatchScope.bufferRefs) != 0 {
+			t.Fatal("expected fresh dispatch scope")
+		}
+		if err := pass.FlushDispatch([]*BindGroupUsages{textureUses(storage, usage)}, nil, track.BufferUsesNone); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+		if pass.dispatchScope != nil {
+			t.Fatalf("pass %d kept returned scratch", i)
+		}
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(rec.texture[0]); got != 1 {
+		t.Fatalf("got %d cross-pass transitions, want 1", got)
+	}
+}
+
+func BenchmarkFlushEmptyDispatch(b *testing.B) {
+	enc, _, device := newPassUsageTestEncoder(b)
+	defer device.Destroy()
+	pass, err := enc.BeginComputePass(nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if err := pass.FlushDispatch(nil, nil, track.BufferUsesNone); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := pass.End(); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func TestRepeatDispatchFencesWritesAndReplacesScope(t *testing.T) {
+	enc, rec, device := newPassUsageTestEncoder(t)
+	pass, err := enc.BeginComputePass(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		tex := newPassUsageTestTexture(device, name)
+		group := textureUses(tex, track.TextureUsesStorageWrite)
+		if err := pass.FlushDispatch([]*BindGroupUsages{group}, nil, track.BufferUsesNone); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+		if err := pass.RepeatDispatch(); err != nil {
+			t.Fatal(err)
+		}
+		pass.Dispatch(1, 1, 1)
+	}
+	if err := pass.End(); err != nil {
+		t.Fatal(err)
+	}
+	if err := pass.RepeatDispatch(); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.texture[0]
+	if len(got) != 2 || got[0].Texture.(namedTexture).name != "first" || got[1].Texture.(namedTexture).name != "second" {
+		t.Fatalf("unexpected storage write barriers: %+v", got)
+	}
+}
+
+func BenchmarkRenderPassEncoderCycle(b *testing.B) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, gputypes.Features(0), gputypes.DefaultLimits(), "TestDevice")
+	uses := textureUses(newPassUsageTestTexture(device, "sampled"), track.TextureUsesResource)
+	b.ReportAllocs()
+	for b.Loop() {
+		enc, err := device.CreateCommandEncoder("cycle")
+		if err != nil {
+			b.Fatal(err)
+		}
+		pass, err := enc.BeginRenderPass(&RenderPassDescriptor{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := pass.MergeBindGroup(uses); err != nil {
+			b.Fatal(err)
+		}
+		if err := pass.End(); err != nil {
+			b.Fatal(err)
+		}
+		cb, err := enc.Finish()
+		if err != nil {
+			b.Fatal(err)
+		}
+		cb.ReleaseTrackers()
+	}
+}
+
+func BenchmarkPassUniformReuse(b *testing.B) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, 0, gputypes.DefaultLimits(), "TestDevice")
+	var buffers [16]*Buffer
+	for i := range buffers {
+		buffers[i] = NewBuffer(mockBuffer{}, device, gputypes.BufferUsageUniform, 16, "uniform")
+	}
+	scope := newPassUsageScope()
+	b.ReportAllocs()
+	for b.Loop() {
+		scope.clear()
+		for i := range 1024 {
+			if err := scope.addBuffer(buffers[i%len(buffers)], track.BufferUsesUniform); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+	if len(scope.bufferRefs) != len(buffers) {
+		b.Fatal("expected one reference per uniform")
+	}
+}
+
+func TestPassBufferMergeAndReuse(t *testing.T) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, 0, gputypes.DefaultLimits(), "TestDevice")
+	buf := NewBuffer(mockBuffer{}, device, gputypes.BufferUsageUniform, 16, "uniform")
+	idx := buf.TrackingData().Index()
+	s := newPassUsageScope()
+	for _, usage := range []track.BufferUses{track.BufferUsesNone, track.BufferUsesUniform, track.BufferUsesUniform, track.BufferUsesVertex} {
+		if err := s.addBuffer(buf, usage); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.addBuffer(buf, track.BufferUsesStorageWrite); err == nil {
+		t.Fatal("expected conflicting storage write")
+	}
+	if len(s.bufferRefs) != 1 || s.bufferRefs[0] != buf || s.buffers.GetUsage(idx) != track.BufferUsesUniform|track.BufferUsesVertex {
+		t.Fatal("read-only merge or reference tracking failed")
+	}
+	s.clear()
+	for range 2 {
+		if err := s.addBuffer(buf, track.BufferUsesStorageWrite); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(s.bufferRefs) != 1 || s.buffers.GetUsage(idx) != track.BufferUsesStorageWrite {
+		t.Fatal("stale state after clearing scope")
 	}
 }

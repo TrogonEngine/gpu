@@ -1063,7 +1063,7 @@ func ValidateBindGroupDescriptor(
 	}
 
 	// VAL-C21: Float32 filterable textures at bind time.
-	return validateFloat32FilterableBindings(layoutEntries, samplerInfos, textureInfos, features)
+	return validateFloat32FilterableBindings(layoutByBinding, samplerInfos, textureInfos, features)
 }
 
 // linearBindingSearchMax is the largest bind group, in entries, whose
@@ -1428,9 +1428,14 @@ func ValidateRenderPassDescriptor(desc *RenderPassDescriptor, limits gputypes.Li
 		refDimIdx      int // index of attachment that set width/height
 		hasDimensions  bool
 		hasSampleCount bool
-		regions        = make(attachmentRegions, len(desc.ColorAttachments))
+		regions        attachmentRegions
 	)
 
+	// A lone color view without a resolve target has no peer to overlap.
+	// Depth/stencil is not part of the color subresource overlap rule.
+	if n := len(desc.ColorAttachments); n > 1 || (n == 1 && desc.ColorAttachments[0].ResolveTarget != nil) {
+		regions = make(attachmentRegions, n)
+	}
 	for i := range desc.ColorAttachments {
 		ca := &desc.ColorAttachments[i]
 
@@ -1444,8 +1449,10 @@ func ValidateRenderPassDescriptor(desc *RenderPassDescriptor, limits gputypes.Li
 		if err := validateColorAttachmentView(desc.Label, i, ca); err != nil {
 			return nil, err
 		}
-		if err := regions.addColorAttachment(desc.Label, i, ca); err != nil {
-			return nil, err
+		if regions != nil {
+			if err := regions.addColorAttachment(desc.Label, i, ca); err != nil {
+				return nil, err
+			}
 		}
 		if err := validateResolveTarget(desc.Label, i, ca); err != nil {
 			return nil, err

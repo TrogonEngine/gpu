@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package resource
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"runtime"
 	"sync/atomic"
+	"time"
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
@@ -118,7 +119,7 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 		return err
 	}
 
-	pending, err := b.MapAsync(mode, offset, size)
+	pending, index, err := b.beginMap(mode, offset, size)
 	if err != nil {
 		return err
 	}
@@ -133,13 +134,22 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 		pending.Release()
 		return werr
 	}
+	// A short queue-specific wait can complete a readback without waiting
+	// for unrelated submissions or starting a device-wide wait worker.
+	if index != 0 && b.tryMapWait(ctx, index) {
+		b.core.Device().PollMaps(index)
+		if done, werr := pending.Status(); done {
+			pending.Release()
+			return werr
+		}
+	}
 	// Wait with the caller's context; a PollWait runs inside Device.Poll
 	// concurrently with Wait so the HAL fence advances even if nobody
 	// else calls Submit before the context deadline.
 	if b.device != nil {
 		// Kick a PollWait on a worker goroutine so Wait's select unblocks
-		// as soon as the fence advances. Allocation is a single channel
-		// inside MapPending.Wait; the zero-alloc path is Status-driven.
+		// as soon as the fence advances. An uncancellable caller waits
+		// directly on the buffer condition without a second worker.
 		go func() {
 			b.device.Poll(core.PollWait)
 		}()
@@ -147,6 +157,41 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 	werr := pending.Wait(ctx)
 	pending.Release()
 	return werr
+}
+
+// Retry a timeline timeout once before starting a device-wide wait worker.
+// Keep each wait short so cancellation is checked between driver calls.
+// Unsupported backends and driver errors fall back immediately.
+func (b *Buffer) tryMapWait(ctx context.Context, index uint64) bool {
+	waiter, ok := b.device.HALDevice().(interface {
+		TryWaitSubmission(uint64, time.Duration) (done, timedOut bool)
+	})
+	if !ok {
+		return false
+	}
+	for attempt := range 2 {
+		if ctx.Err() != nil {
+			return false
+		}
+		budget := 250 * time.Microsecond
+		// A background readback has no cancellation signal to service.
+		// Give a large transfer time to finish on its timeline before falling
+		// back to the worker that waits for the entire device.
+		if attempt == 1 && ctx.Done() == nil {
+			budget = 500 * time.Microsecond
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			budget = min(budget, time.Until(deadline))
+		}
+		if budget <= 0 {
+			return false
+		}
+		done, timedOut := waiter.TryWaitSubmission(index, budget)
+		if !timedOut {
+			return done
+		}
+	}
+	return false
 }
 
 // MapAsync initiates a buffer map without blocking the caller.
@@ -161,12 +206,17 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 // always valid; its Status() may resolve as failed later if the buffer
 // is destroyed or the map is canceled.
 func (b *Buffer) MapAsync(mode MapMode, offset, size uint64) (*MapPending, error) {
+	pending, _, err := b.beginMap(mode, offset, size)
+	return pending, err
+}
+
+func (b *Buffer) beginMap(mode MapMode, offset, size uint64) (*MapPending, uint64, error) {
 	if b == nil || b.core == nil {
-		return nil, core.ErrReleased
+		return nil, 0, core.ErrReleased
 	}
 	cerr := b.core.BeginMap(mode.toInternal(), offset, size)
 	if cerr != nil {
-		return nil, coreErrToTyped(cerr)
+		return nil, 0, coreErrToTyped(cerr)
 	}
 	// Register the buffer on the device's pending-map tracker so
 	// Device.Poll eventually calls hal.MapBuffer. Use the latest known
@@ -177,7 +227,7 @@ func (b *Buffer) MapAsync(mode MapMode, offset, size uint64) (*MapPending, error
 		subIdx = b.device.LastSubmissionIndex()
 	}
 	b.core.Device().RegisterPendingMap(subIdx, b.core)
-	return acquireMapPending(b, b.core.Waiter()), nil
+	return acquireMapPending(b, b.core.Waiter()), subIdx, nil
 }
 
 // MappedRange returns a safe view over the mapped region [offset, offset+size).

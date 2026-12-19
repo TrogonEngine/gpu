@@ -160,3 +160,31 @@ func TestAttachmentRegions_MipLevelsAreDistinct(t *testing.T) {
 		t.Fatalf("second claim of mip 1 layer 1: ok = %v, mip %d, layer %d", ok, mip, layer)
 	}
 }
+
+func BenchmarkSingleColorDescriptor(b *testing.B) {
+	view := &TextureView{HAL: &mockTextureView{}, Parent: testTexture(gputypes.TextureFormatRGBA8Unorm, 16, 16, 1),
+		Dimension: gputypes.TextureViewDimension2D, ArrayLayerCount: 1}
+	desc := overlapPass(overlapAttachment{view: view})
+	var enc CoreCommandEncoder
+	limits := gputypes.DefaultLimits()
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := ValidateRenderPassDescriptor(desc, limits); err != nil {
+			b.Fatal(err)
+		}
+		if got := enc.convertRenderPassDescriptor(desc); got.ColorAttachments[0].View != view.HAL {
+			b.Fatal("missing color attachment")
+		}
+	}
+}
+
+func TestSingleColorDescriptorIndependence(t *testing.T) {
+	var enc CoreCommandEncoder
+	desc := overlapPass(overlapAttachment{})
+	first := enc.convertRenderPassDescriptor(desc)
+	desc.ColorAttachments[0].LoadOp = gputypes.LoadOpLoad
+	second := enc.convertRenderPassDescriptor(desc)
+	if first.ColorAttachments[0].LoadOp != gputypes.LoadOpClear || second.ColorAttachments[0].LoadOp != gputypes.LoadOpLoad {
+		t.Fatal("color descriptor storage shared between passes")
+	}
+}

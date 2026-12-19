@@ -181,12 +181,6 @@ linters:
         linters:
           - errcheck
 
-      # Rust FFI backend (//go:build rust): invisible to CI lint (GOOS=linux).
-      # nolint directives appear "unused" because suppressed linters never run.
-      - path: .*_rust\.go
-        linters:
-          - nolintlint
-
       # Browser-only mapped range (//go:build js && wasm): same CI blind spot.
       - path: mapped_range_browser\.go
         linters:

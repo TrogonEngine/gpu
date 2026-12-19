@@ -275,7 +275,7 @@ golangci-lint run --timeout=5m
 Build tags:
 
 - `internal/core/testutil` and most validation tests: `!(js && wasm)`
-- `wgpu_feature_gate_test.go`: `!rust && !(js && wasm)`
+- `wgpu_feature_gate_test.go`: `!(js && wasm)`
 
 ---
 

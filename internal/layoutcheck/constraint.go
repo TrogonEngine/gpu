@@ -14,15 +14,11 @@ import (
 // graph tool's context rules (scripts/inversion-graph/README.md § "Build contexts", and scc.awk's ctxmask,
 // which the graph tool applies to the same expressions): an expression is a set, not a bucket.
 //
-//   - a positive GOOS, architecture or plain tag holds in the native and rust contexts and never in wasm;
-//     `rust` holds only under -tags rust; `js` and `wasm` only in the wasm context; `integration` is native
-//     only.
-//   - a negated `rust`, `js`, `wasm` or `integration` is the set complement over the three contexts.
-//   - a negated GOOS, architecture or plain tag is native+rust: the abstraction cannot decide a GOOS (the
-//     native and rust builds target an unspecified platform), so its negation is not the complement — it
-//     holds in those builds too.
-//   - a negated parenthesised subexpression that names such an undecidable atom is likewise native+rust;
-//     one built only from `rust`/`js`/`wasm`/`integration` is the set complement.
+// The browser context includes js and wasm. Integration is native only.
+// Platform tags represent unspecified native platforms, so a platform
+// tag and its negation can each hold in the native context. Negating a
+// group containing any such tag also gives the native context. Other
+// negations take the set complement across the two contexts.
 //
 // An expression whose set is empty admits no configured context. That is an error, never a mask: a zero
 // mask would otherwise satisfy any golden row (see goldenSet.covers).
@@ -48,7 +44,7 @@ func parseConstraint(expr string) (contextMask, error) {
 }
 
 // constraintValue is a parsed subexpression: its context set and whether it names an atom the abstraction
-// cannot decide (a GOOS, an architecture or any tag other than rust/js/wasm/integration).
+// cannot decide (a GOOS, an architecture or any tag other than js/wasm/integration).
 type constraintValue struct {
 	mask  contextMask
 	plain bool
@@ -56,40 +52,25 @@ type constraintValue struct {
 
 // atomMask is the set of contexts in which a positive build atom is true.
 func atomMask(name string) contextMask {
-	switch name {
-	case "js", tokenWasm:
+	if name == "js" || name == tokenWasm {
 		return ctxWasm
-	case tokenRust:
-		return ctxRust
-	case atomIntegration:
-		return ctxNative
-	default:
-		// A GOOS, an architecture or any other plain tag: true under native and -tags rust, never wasm.
-		return ctxNative | ctxRust
 	}
+	return ctxNative
 }
 
-// negatedAtomMask is the set of contexts in which a negated build atom is true. A known atom is the set
-// complement; a GOOS, an architecture or another plain tag cannot be decided by the abstraction, so its
-// negation holds in native and rust as well and is never wasm.
+// A negated platform or plain tag still represents a possible native build.
 func negatedAtomMask(name string) contextMask {
-	switch name {
-	case "js", tokenWasm:
-		return ctxNative | ctxRust // complement of the wasm context
-	case tokenRust:
-		return ctxNative | ctxWasm // complement of the rust context
-	case atomIntegration:
-		return ctxRust | ctxWasm // complement of the native context
-	default:
-		return ctxNative | ctxRust
+	if name == atomIntegration {
+		return ctxWasm
 	}
+	return ctxNative
 }
 
 // isPlainAtom reports whether a build atom is a GOOS, an architecture or another plain tag, which the
-// three-context abstraction cannot decide.
+// two-context abstraction cannot decide.
 func isPlainAtom(name string) bool {
 	switch name {
-	case "js", tokenWasm, tokenRust, atomIntegration:
+	case "js", tokenWasm, atomIntegration:
 		return false
 	default:
 		return true
@@ -184,7 +165,7 @@ func (p *constraintParser) parseNegated() (constraintValue, error) {
 		}
 		if inner.plain {
 			// The negation of an undecidable atom cannot be decided either.
-			return constraintValue{mask: ctxNative | ctxRust, plain: true}, nil
+			return constraintValue{mask: ctxNative, plain: true}, nil
 		}
 		return constraintValue{mask: ctxAll &^ inner.mask}, nil
 	default:

@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -12,12 +12,12 @@ import (
 )
 
 // TestIdentityDocTableConsistent pins that the per-identifier contract table in
-// the Identity() doc comment is identical across the three build-variant
+// the Identity() doc comment is identical across both build-variant
 // declaration files. Each file compiles alone, so the table is necessarily
-// repeated there; an edit to one copy must reach the others (implementation
-// gate P3-2, the maintenance risk of the triplication).
+// repeated there; an edit to one copy must reach the other (implementation
+// gate P3-2, the maintenance risk of the duplication).
 func TestIdentityDocTableConsistent(t *testing.T) {
-	files := []string{"adapter_native.go", "adapter_rust.go", "adapter_browser.go"}
+	files := []string{"adapter_native.go", "adapter_browser.go"}
 	tables := make([][]string, 0, len(files))
 	for _, name := range files {
 		src, err := os.ReadFile(name)
@@ -37,7 +37,7 @@ func TestIdentityDocTableConsistent(t *testing.T) {
 	}
 	for i := 1; i < len(tables); i++ {
 		if strings.Join(tables[i], "\n") != strings.Join(tables[0], "\n") {
-			t.Fatalf("the Identity doc table differs between %s and %s; edit all three copies", files[0], files[i])
+			t.Fatalf("the Identity doc table differs between %s and %s; edit both copies", files[0], files[i])
 		}
 	}
 }

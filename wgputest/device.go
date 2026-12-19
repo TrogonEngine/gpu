@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -15,21 +15,19 @@ import (
 )
 
 // NewSoftwareDevice returns a device and queue on the Pure Go software
-// backend (SPIR-V interpreter + rasterizer), headless. It never uses the
-// browser or the Rust backend. The cleanup releases the device, the adapter
-// and the instance.
+// backend (SPIR-V interpreter and rasterizer), headless. The cleanup
+// releases the device, the adapter and the instance.
 //
 // The Pure Go backends build on windows 386/amd64/arm64, linux and darwin
-// amd64/arm64, and android arm64. Elsewhere, under -tags rust, or under
-// wgpu_nosoftware, the constructor returns ErrUnavailable.
+// amd64/arm64, and android arm64. Elsewhere or under wgpu_nosoftware,
+// the constructor returns ErrUnavailable.
 func NewSoftwareDevice(opts ...Option) (*wgpu.Device, *wgpu.Queue, func(), error) {
 	return newDevice("software", backend.OpenSoftware, opts)
 }
 
 // NewNoopDevice returns a device and queue on the noop backend, headless.
 // The cleanup releases the device, the adapter and the instance.
-// The noop backend builds on every native platform; under -tags rust the
-// constructor returns ErrUnavailable.
+// The noop backend builds on every native platform.
 func NewNoopDevice(opts ...Option) (*wgpu.Device, *wgpu.Queue, func(), error) {
 	return newDevice("noop", backend.OpenNoop, opts)
 }

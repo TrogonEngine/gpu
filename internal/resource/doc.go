@@ -1,8 +1,8 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-// Package resource holds the concrete GPU resource wrappers of the native,
-// rust and browser builds: Buffer, Texture, TextureView, Sampler,
+// Package resource holds the concrete GPU resource wrappers of the native
+// and browser builds: Buffer, Texture, TextureView, Sampler,
 // ShaderModule, QuerySet, Fence, bind-group layout, bind group, pipeline
 // layout, the pooled MappedRange and MapPending handles. The public root
 // package projects them through thin wrappers; core and the encoders record
