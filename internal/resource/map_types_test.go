@@ -120,3 +120,19 @@ func TestMapWaitRetry(t *testing.T) {
 		t.Fatal("retried a driver error")
 	}
 }
+
+func TestMapWaitRetryBudget(t *testing.T) {
+	backend := &mapWaitSpy{timeout: true}
+	b := &Buffer{device: &spyDeviceView{halDevice: backend}}
+	b.tryMapWait(context.Background(), 10)
+	if backend.calls != 2 || backend.budget != 500*time.Microsecond {
+		t.Fatalf("background retry: %d calls, %v", backend.calls, backend.budget)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	backend.calls = 0
+	b.tryMapWait(ctx, 11)
+	if backend.calls != 2 || backend.budget != 250*time.Microsecond {
+		t.Fatalf("cancelable retry: %d calls, %v", backend.calls, backend.budget)
+	}
+}

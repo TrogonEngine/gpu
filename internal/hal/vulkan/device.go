@@ -77,8 +77,9 @@ type Device struct {
 	renderPassCache             *RenderPassCache     // Cache for VkRenderPass and VkFramebuffer objects
 	pipelineCache               vk.PipelineCache     // Driver-compiled ISA cache (#331)
 	pipelineCachePath           string               // Disk path for pipeline cache persistence
-	spirvOptions                spirv.Options        // naga SPIR-V options for this device (naga_options.go)
-	subgroupStages              vk.ShaderStageFlags  // VkPhysicalDeviceSubgroupProperties::supportedStages
+	shaderWords                 shaderWordCache
+	spirvOptions                spirv.Options       // naga SPIR-V options for this device (naga_options.go)
+	subgroupStages              vk.ShaderStageFlags // VkPhysicalDeviceSubgroupProperties::supportedStages
 
 	// depthClipControl: the device enabled VK_EXT_depth_clip_enable with
 	// the core depthClamp feature (extendedFeatureSupport.depthClipControl),
@@ -1506,7 +1507,7 @@ func (d *Device) CreateShaderModule(desc *hal.ShaderModuleDescriptor) (hal.Shade
 				"overrides", len(lowered.IR.Overrides))
 			return sm, nil
 		}
-		words, err = shaderir.SPIRV(lowered.IR, d.spirvOptions)
+		words, err = d.compileShaderWords(lowered.IR)
 		if err != nil {
 			return nil, fmt.Errorf("vulkan: naga WGSL compilation failed: %w", err)
 		}
@@ -1992,12 +1993,12 @@ func (d *Device) Destroy() {
 		d.renderPassCache = nil
 	}
 
-	d.destroyPipelineCache()
-
 	if d.allocator != nil {
 		d.allocator.Destroy()
 		d.allocator = nil
 	}
+	// Release mapped pools before allocating the driver cache export buffer.
+	d.destroyPipelineCache()
 
 	if d.handle != 0 {
 		vkDestroyDevice(d.handle, nil)

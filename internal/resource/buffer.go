@@ -169,11 +169,17 @@ func (b *Buffer) tryMapWait(ctx context.Context, index uint64) bool {
 	if !ok {
 		return false
 	}
-	for range 2 {
+	for attempt := range 2 {
 		if ctx.Err() != nil {
 			return false
 		}
 		budget := 250 * time.Microsecond
+		// A background readback has no cancellation signal to service.
+		// Give a large transfer time to finish on its timeline before falling
+		// back to the worker that waits for the entire device.
+		if attempt == 1 && ctx.Done() == nil {
+			budget = 500 * time.Microsecond
+		}
 		if deadline, ok := ctx.Deadline(); ok {
 			budget = min(budget, time.Until(deadline))
 		}

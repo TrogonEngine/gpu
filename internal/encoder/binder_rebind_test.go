@@ -298,3 +298,32 @@ func TestBinderSetGroupOutOfRange(t *testing.T) {
 	b.Flush(pass)
 	expectBound(t, "after the refused set", pass)
 }
+
+func TestBinderMaterialSwitch(t *testing.T) {
+	layout := rebindLayout(false)
+	material := func(size uint64) *resource.BindGroup {
+		return resource.NewBindGroup(&resource.BindGroupInit{HAL: &testHALBindGroup{}, Layout: layout, LateBufferBindingInfos: []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: size}}})
+	}
+	var b Binder
+	b.UpdateExpectations([]*resource.BindGroupLayout{layout})
+	var late [core.MaxBindGroups]pipeline.LateSizedBufferGroup
+	late[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
+	b.UpdateLateBufferBindingsFromPipeline(late)
+	b.SetGroup(0, material(128), nil)
+	if b.CheckCompatibility() != nil || b.CheckLateBufferBindings() != nil {
+		t.Fatal("valid initial group rejected")
+	}
+	b.TakeRebindStart()
+	b.SetGroup(0, material(128), nil)
+	if !b.compatible || !b.lateBindingsChecked || b.TakeRebindStart() != 0 {
+		t.Fatal("same layout and size must preserve validation and rebind the new group")
+	}
+	b.SetGroup(0, material(32), nil)
+	if !b.compatible || b.CheckLateBufferBindings() == nil {
+		t.Fatal("smaller buffer escaped late validation")
+	}
+	b.SetGroup(0, material(128), nil)
+	if err := b.CheckLateBufferBindings(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -107,10 +107,9 @@ type Binder struct {
 
 	// compatible and lateBindingsChecked record that CheckCompatibility and
 	// CheckLateBufferBindings passed for the current state. Both checks read
-	// only what assign, assignBindGroup (SetGroup), UpdateExpectations,
-	// UpdateLateBufferBindingsFromPipeline and reset change, and each of
-	// those clears the flags (invalidateChecks), so a draw that follows
-	// another with no state change in between skips the walk over the slots.
+	// the layout and late buffer sizes respectively. A new group with
+	// the same layout and sizes must be rebound, but preserves both
+	// checks. Pipeline changes and reset invalidate both checks.
 	// A failed check is not cached: it runs, and reports, every time.
 	compatible          bool
 	lateBindingsChecked bool
@@ -233,7 +232,7 @@ func (b *Binder) TakeRebindStart() uint32 {
 // dynamic offsets (Rust Binder::list_valid_with_start). A render bundle
 // records these as its SetBindGroup commands; a pass binds them.
 func (b *Binder) ListValid(start uint32, fn func(i uint32, group *resource.BindGroup, offsets []uint32)) {
-	for i := start; i < core.MaxBindGroups; i++ {
+	for i := start; i < b.maxSlots; i++ {
 		if b.isValid(i) {
 			fn(i, b.payloads[i].group, b.payloads[i].dynamicOffsets)
 		}
@@ -287,7 +286,6 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 	if index >= core.MaxBindGroups {
 		return
 	}
-	b.invalidateChecks()
 	payload := &b.payloads[index]
 
 	infos := bindGroup.LateBufferBindingInfos()
@@ -295,11 +293,15 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 	// Update existing entries (pipeline was set before bind group).
 	for j := 0; j < len(payload.lateBufferBindings) && j < len(infos); j++ {
 		payload.lateBufferBindings[j].BindingIndex = infos[j].BindingIndex
-		payload.lateBufferBindings[j].BoundSize = infos[j].Size
+		if payload.lateBufferBindings[j].BoundSize != infos[j].Size {
+			b.lateBindingsChecked = false
+			payload.lateBufferBindings[j].BoundSize = infos[j].Size
+		}
 	}
 
 	// Add new entries for bindings not yet tracked (bind group bound before pipeline).
 	if len(infos) > len(payload.lateBufferBindings) {
+		b.lateBindingsChecked = false
 		for _, info := range infos[len(payload.lateBufferBindings):] {
 			payload.lateBufferBindings = append(payload.lateBufferBindings, lateBufferBinding{
 				BindingIndex: info.BindingIndex,
@@ -314,8 +316,10 @@ func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
 // backend binding becomes stale (Rust BoundBindGroupLayouts::assign).
 func (b *Binder) assign(index uint32, layout *resource.BindGroupLayout) {
 	if index < core.MaxBindGroups {
-		b.invalidateChecks()
-		b.assigned[index] = layout
+		if b.assigned[index] != layout {
+			b.invalidateChecks()
+			b.assigned[index] = layout
+		}
 		b.updateRebindStart(index)
 	}
 }

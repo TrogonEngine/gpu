@@ -194,3 +194,22 @@ func TestCmdListCallsDoNotAllocate(t *testing.T) {
 		}
 	}
 }
+
+func TestDescriptorSetReuseWithoutOffsets(t *testing.T) {
+	l, got := newTestList(1)
+	l.SetHold(true)
+	l.BindDescriptorSet(1, PipelineBindPointCompute, 2, 3, 4, []uint32{8, 16})
+	l.Discard()
+	for i := range cmdChunkRecords + 2 {
+		l.BindDescriptorSet(5, PipelineBindPointGraphics, 6, 7, DescriptorSet(i+8), nil)
+	}
+	l.Flush()
+	if len(*got) != cmdChunkRecords+2 {
+		t.Fatalf("lost calls at chunk boundary: %d", len(*got))
+	}
+	for i, r := range *got {
+		if r.rec.op != opBindDescriptorSet || r.rec.cb != 5 || r.rec.args != [7]uint64{uint64(PipelineBindPointGraphics), 6, 7} || r.data[0] != uint64(i+8) {
+			t.Fatalf("binding %d: %+v", i, r)
+		}
+	}
+}

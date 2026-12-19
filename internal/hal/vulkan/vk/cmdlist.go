@@ -143,7 +143,10 @@ func (l *CmdList) SetHold(hold bool) { l.hold = hold }
 // Bind makes the list call through cmds, the commands of the device its
 // encoder now belongs to. The list must be empty.
 func (l *CmdList) Bind(cmds *Commands) {
-	if l.Pending() && l.cmds != cmds {
+	if l.cmds == cmds {
+		return
+	}
+	if l.Pending() {
 		panic("vk: CmdList rebound with calls pending")
 	}
 	l.cmds = cmds
@@ -262,6 +265,18 @@ func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoin
 		}
 		l.cmds.CmdBindDescriptorSets(cb, bindPoint, layout, index, 1, &d.set, uint32(len(dynamicOffsets)), pOffsets)
 		return
+	}
+	// The common binding has no dynamic offsets. Both the record and
+	// its only data word are written in full, even when the chunk is reused.
+	if len(dynamicOffsets) == 0 {
+		c := l.chunks[l.cur]
+		if c.n < cmdChunkRecords && c.used < cmdChunkWords {
+			c.data[c.used] = uint64(set)
+			c.recs[c.n] = cmdRecord{op: opBindDescriptorSet, cb: cb, data: uint32(c.used), args: [7]uint64{uint64(uint32(bindPoint)), uint64(layout), uint64(index)}}
+			c.n++
+			c.used++
+			return
+		}
 	}
 	r, data := l.record(opBindDescriptorSet, cb, 1+(len(dynamicOffsets)+1)/2)
 	data[0] = uint64(set)
