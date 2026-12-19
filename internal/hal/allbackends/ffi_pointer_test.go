@@ -1,4 +1,4 @@
-//go:build !android && !(js && wasm) && !rust
+//go:build !android && !(js && wasm)
 
 package allbackends_test
 

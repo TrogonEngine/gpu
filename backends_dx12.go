@@ -1,4 +1,4 @@
-//go:build windows && (386 || amd64 || arm64) && !rust && !(js && wasm) && !wgpu_nodx12
+//go:build windows && (386 || amd64 || arm64) && !(js && wasm) && !wgpu_nodx12
 
 package wgpu
 

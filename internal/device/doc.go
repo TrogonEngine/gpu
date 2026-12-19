@@ -9,8 +9,6 @@
 // leaves the root package, which keeps the public Device declaration layer
 // over it.
 //
-// Today the package declares seams only. The instance-side view the device
-// reads for its teardown scan and its unregister is declared per context in
-// seams_native.go and seams_rust.go; the implementation moves in the next
-// commit of the step, and the seams are unchanged by that move.
+// The native device uses the interface in seams_native.go to find surfaces
+// configured against it and unregister itself during teardown.
 package device

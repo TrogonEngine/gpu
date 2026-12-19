@@ -1,4 +1,4 @@
-//go:build windows && (amd64 || arm64) && !rust && !(js && wasm)
+//go:build windows && (amd64 || arm64) && !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT

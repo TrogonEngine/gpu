@@ -2,30 +2,26 @@
 # Input : src<TAB>dst<TAB>context<TAB>classes   (classes = N / INT / EXT combinations)
 # Output: per context, the edge count and every SCC with size > 1.
 #
-# A constraint is not a bucket: `!(js && wasm)` admits both the native and the rust
-# build, and `!rust` admits native and wasm. Each edge therefore carries a SET of
-# contexts and is included in every context it admits. The three contexts are the
-# ones the window builds and gates: native, rust (build tag), wasm (js && wasm).
-#
+# Unconstrained files participate in both native and browser builds.
 # An edge belongs to the graph when at least one non-test (N) or internal-test (INT)
 # file creates it. EXT-only edges come from `package foo_test` files, which Go builds
 # as separate packages: they can break layering but never form an import cycle.
 
-function ctxmask(ctx,   pr) {
-  pr = (ctx ~ /(^|[^!])rust/)                               # a positive `rust` tag, not `!rust`
-  # explicit tokens of the hand-written B side and of `all`
-  if (ctx == "all")                         return 7          # native+rust+wasm
-  if (ctx == "native")                      return 1
-  if (ctx == "rust")                        return 2
-  if (ctx == "wasm")                        return 4
-  if (ctx == "native+rust")                 return 3
-  if (ctx ~ /integration/)                  return 1          # integration tests run native only
-  # wasm is admitted only when the constraint positively requires js
-  if (pr && ctx ~ /js && wasm/)             return 6          # rust || (js && wasm)
-  if (ctx ~ /js && wasm/ && ctx !~ /!/ && !pr) return 4       # js && wasm
-  if (ctx ~ /!rust/)                        return 1          # rust excluded -> native, never wasm
-  if (pr)                                   return 2          # explicit rust tag
-  return 3    # GOOS-only or plain-tag constraint: native+rust (a GOOS atom holds under -tags rust too)
+function ctxmask(ctx,   rest) {
+  sub("^//go:build[[:space:]]+", "", ctx)
+  if (ctx == "" || ctx == "all") return 3
+  if (ctx == "wasm" || ctx == "js" || ctx == "js && wasm") return 2
+  # Strip the browser exclusions used in native files. Reject other
+  # browser expressions instead of losing a possible edge in the wasm graph.
+  rest = ctx
+  gsub(/!js && !\(js && wasm\)|!\(js && wasm\)|!js && !wasm/, "native", rest)
+  if (rest ~ /(^|[^[:alnum:]_])(js|wasm)([^[:alnum:]_]|$)/ ||
+      ctx ~ /![[:space:]]*[(]*[[:space:]]*(integration|!)/) {
+    print "unsupported build context: " ctx > "/dev/stderr"
+    invalid = 1
+    exit 1
+  }
+  return 1
 }
 
 function strongconnect(v,   w, key, p, n, i, out) {
@@ -74,9 +70,10 @@ function andb(a, b,   r, p) {
 }
 
 END {
-  n = split("native rust wasm", BK, " ")
+  if (invalid) exit 1
+  n = split("native wasm", BK, " ")
   for (bi = 1; bi <= n; bi++) {
-    bit = 2 ^ (bi - 1)                                       # 1, 2, 4
+    bit = 2 ^ (bi - 1)                                       # 1, 2
     delete adj; delete idx; delete low; delete stack; delete onstack; delete scc
     counter = 0; sp = 0; cycles = 0; edges = 0
     for (k in e) {

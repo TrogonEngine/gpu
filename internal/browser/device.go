@@ -148,8 +148,7 @@ func (d *Device) onUncapturedError(_ js.Value, args []js.Value) any {
 }
 
 // lostReasonFromJS maps the GPUDeviceLostInfo reason string to the internal
-// reason. Only the spec's two values exist; anything else is Unknown, as the
-// rust build maps a reason outside its C enum (C7 precedent).
+// reason. Any unrecognized value maps to Unknown.
 func lostReasonFromJS(reason string) loststate.Reason {
 	if reason == "destroyed" {
 		return loststate.ReasonDestroyed

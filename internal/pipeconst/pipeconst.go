@@ -1,9 +1,8 @@
 // Package pipeconst checks the pipeline-overridable constants of a pipeline
 // stage (WebGPU GPUProgrammableStage.constants) before any backend sees them.
 //
-// It is the one check every build path shares: the native backends, -tags
-// rust (wgpu-native) and js/wasm (the browser). It has no dependencies, so the
-// browser build does not link naga for it.
+// Native and browser builds share this check. It has no dependencies,
+// so the browser build does not link naga for it.
 //
 // What it checks is what a value can be wrong about without the shader:
 //   - a key is never empty: webgpu.h refuses a null or empty key string

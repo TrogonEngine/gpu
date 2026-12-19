@@ -16,7 +16,7 @@ var (
 	// is internal/core's on every build: the extraction children return it too,
 	// and the same value on both sides is what keeps errors.Is working through
 	// the public API (§15.1). This build reaches it through the same untagged
-	// core declaration the native and rust builds use, and internal/resource's
+	// core declaration the native build uses, and internal/resource's
 	// browser sentinel binds it, so one value serves the whole browser API.
 	ErrReleased = core.ErrReleased
 

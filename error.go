@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 
@@ -53,7 +53,7 @@ var (
 	// is internal/core's on every build — the declaration carries no build
 	// constraint, so the browser build binds the same value — and the extraction
 	// children return it too. The same value on both sides is what keeps
-	// errors.Is working through the public API in all three contexts (§15.1).
+	// errors.Is working through the public API in both contexts (§15.1).
 	ErrReleased = core.ErrReleased
 
 	// Adapter-selection sentinels (ADR-083 §2.2). The selection paths return them
@@ -285,9 +285,7 @@ const (
 
 // String returns a human-readable name for the error filter. It keeps the
 // method set the core alias exposed publicly before v0.35.0. The text table
-// lives in internal/core, keyed by the ErrorFilter constants, and serves both
-// builds that declare this type (native and rust), so their texts cannot
-// drift apart.
+// lives in internal/core, keyed by the ErrorFilter constants.
 func (f ErrorFilter) String() string {
 	return core.ErrorFilter(f).String()
 }

@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Package defaultregtest holds end-to-end checks of the public default-backend
 // registration contract (ADR-083 Phase 0). It lives in its own package so its

@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -13,9 +13,7 @@ import (
 // Texture represents a GPU texture.
 //
 // The implementation lives in internal/resource (ADR-070). This declaration is
-// the public surface: every method is one delegation. The file is per context,
-// like the implementation it fronts; its siblings (browser, rust) declare the
-// same surface so a later step can let them diverge without moving the type.
+// the public surface. Native and browser builds declare it separately.
 type Texture struct {
 	impl *resource.Texture
 }
@@ -45,7 +43,7 @@ type TextureView struct {
 
 // Texture returns the parent Texture this view was created from, the same
 // public wrapper the device handed out. Returns nil if the view has been
-// released (native behavior; the browser and rust builds read it directly).
+// released in the native build. The browser reads the parent directly.
 func (v *TextureView) Texture() *Texture {
 	if v == nil || v.impl == nil {
 		return nil

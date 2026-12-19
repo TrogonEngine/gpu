@@ -12,11 +12,9 @@ import "strings"
 // about. A typo in one of these strings would silently disable a rule, so each is spelled once and the
 // checks and their tests name the same constants.
 const (
-	tokenAll        = "all"
-	tokenNative     = "native"
-	tokenRust       = "rust"
-	tokenWasm       = "wasm"
-	tokenNativeRust = "native+rust"
+	tokenAll    = "all"
+	tokenNative = "native"
+	tokenWasm   = "wasm"
 
 	// atomIntegration is the `integration` build tag: true only in the native build.
 	atomIntegration = "integration"

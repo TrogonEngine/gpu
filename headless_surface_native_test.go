@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm) && !android
+//go:build !(js && wasm) && !android
 
 package wgpu
 

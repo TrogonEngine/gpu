@@ -77,8 +77,7 @@ type Options struct {
 type Factory func(opts *Options) (device, queue any, cleanup func(), err error)
 
 var (
-	// ErrNoFactory means no factory is registered: the native wgpu
-	// implementation is not in this build (-tags rust).
+	// ErrNoFactory means the native implementation has not registered a factory.
 	ErrNoFactory = errors.New("wgputestbridge: no factory registered; the native implementation is not in this build")
 )
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the optional Rust backend and its wgpu-native bindings. Drop the `rust` build tag and
+  the native WebGPU library from build scripts. The tag no longer selects a backend. Desktop and
+  mobile builds use the Go drivers, and js/wasm builds continue to use browser WebGPU.
+  The deprecated `hal.KindWebGPU` value and zero-valued `hal.Handles.WebGPU` field preserve API compatibility.
+
 ### Added
 
 - **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads

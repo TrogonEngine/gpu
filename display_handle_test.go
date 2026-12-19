@@ -7,9 +7,7 @@ import (
 	"github.com/trogonengine/gpu/internal/surface"
 )
 
-// The descriptor field exists on every build (native, -tags rust, js/wasm):
-// this file has no build tag, so `go vet -tags rust ./...` and
-// `GOOS=js GOARCH=wasm go vet ./...` compile it too.
+// Compile this descriptor in both native and js/wasm builds.
 var _ = InstanceDescriptor{Display: DisplayHandleFromWayland(0x1000)}
 
 func TestDisplayHandleConstructors(t *testing.T) {

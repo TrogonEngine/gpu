@@ -77,7 +77,7 @@ type SurfaceTargetUnsafe struct {
 //
 // The Pure-Go software backend implements this Go-specific extension. It owns
 // no native handles, so the zero value is ready for use with
-// Instance.CreateSurfaceFromTarget. Rust and browser implementations reject
+// Instance.CreateSurfaceFromTarget. The browser implementation rejects
 // this target with ErrUnsupportedSurfaceTarget.
 type HeadlessSurfaceTarget struct{}
 

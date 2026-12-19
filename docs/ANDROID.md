@@ -9,16 +9,9 @@ Vulkan, arm64, Android API 29 or newer, and both `CGO_ENABLED=0` and
 `CGO_ENABLED=1`. GLES, software fallback, 32-bit Android, debug callbacks, and
 API 28 or older are out of scope.
 
-The default backend uses goffi (Android/Bionic support since
-[goffi v0.6.1](https://github.com/go-webgpu/goffi/releases/tag/v0.6.1), released
-from [go-webgpu/goffi#62](https://github.com/go-webgpu/goffi/pull/62)). The
-`rust` build-tag path also uses the Android surface helper from
-[go-webgpu/webgpu#24](https://github.com/go-webgpu/webgpu/pull/24), released in
-go-webgpu/webgpu v0.5.4. Both are declared in `go.mod` and verified by `go.sum`.
-There is no `replace` directive or committed `go.work`. This fork does not
-support the `rust` backend: its bindings use upstream goffi, which cannot link
-next to the TrogonEngine one. The Android CI lane checks the default backend
-only.
+The native Vulkan backend uses `github.com/trogonengine/goffi` for Android
+and Bionic support. The Android CI lane checks the version pinned in
+`go.mod` and verified by `go.sum`.
 
 API 29 is the native symbol and application install floor. API 36 is the
 downstream Java compile/Play target and the newest runtime-observer endpoint;
@@ -96,9 +89,6 @@ a code dependency.
 
 [wgpu#253](https://github.com/gogpu/wgpu/pull/253) is the design precedent for
 matching Rust's typed public/HAL seam; it is not a code dependency of Android.
-The default Vulkan path uses goffi. The `rust` build-tag path needs the
-canonical `go-webgpu/webgpu` helper as well. No WGPU-local copy of that helper
-should be added.
 
 ## Reproducing deterministic proof
 
@@ -117,8 +107,7 @@ example; checks the generated Go and NDK C ABI layouts; and audits its ELF
 dependencies. It requires Bionic `libc.so`/`libdl.so`, confirms `libvulkan.so`,
 and rejects glibc sonames, standalone `libpthread`, desktop WSI, GLES, and
 software fallback. CI runs it with Go 1.25.12 and Go 1.26.5 against that goffi
-release. With `WEBGPU_DIR` set, the script also checks the `rust` backend,
-which does not link in this fork.
+release.
 
 These are deterministic cross-build and binary-shape checks. They do not prove
 process startup, adapter enumeration, surface creation, rendering,

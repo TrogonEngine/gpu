@@ -1,7 +1,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-//go:build !android && !(js && wasm) && !rust
+//go:build !android && !(js && wasm)
 
 package allbackends_test
 

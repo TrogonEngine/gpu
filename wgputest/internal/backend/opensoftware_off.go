@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm) && !(((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !wgpu_nosoftware)
+//go:build !(js && wasm) && !(((windows && (386 || amd64 || arm64)) || (((linux && !android) || darwin) && (amd64 || arm64)) || (android && arm64)) && !wgpu_nosoftware)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT

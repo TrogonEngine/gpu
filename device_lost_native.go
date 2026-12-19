@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -9,8 +9,7 @@ package wgpu
 // and uncaptured-error callbacks (P1-API-042 / #417). The registration state
 // machine lives in internal/core, behind internal/device; what stays here is
 // the frozen public shape and the conversion to the public DeviceLostInfo and
-// GPUError. The browser and rust builds declare the same three methods in their
-// own files, each with its own per-build note.
+// GPUError. The browser build declares the same three methods separately.
 
 import (
 	"github.com/trogonengine/gpu/internal/core"

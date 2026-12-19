@@ -46,9 +46,8 @@ import (
 )
 
 // ErrUnavailable is returned (wrapped with the constructor and build detail)
-// when the backend a constructor needs is not in this build: software outside
-// the platforms where the Pure Go backends build, under the wgpu_nosoftware
-// build tag, or under -tags rust; noop under -tags rust.
+// when a backend is absent, for example on a platform without software
+// rendering support or in a build with the wgpu_nosoftware tag.
 var ErrUnavailable = errors.New("the backend this constructor needs is not in this build")
 
 // Faults injects errors into the noop device. Every call of the named method

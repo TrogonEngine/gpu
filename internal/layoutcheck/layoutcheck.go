@@ -154,15 +154,14 @@ var extractionPackages = map[string]bool{
 	"internal/logging":       true,
 }
 
-// contextMask is a set of the three build contexts the graph is checked in.
+// contextMask is a set of the two build contexts the graph is checked in.
 type contextMask uint8
 
 const (
 	ctxNative contextMask = 1 << iota
-	ctxRust
 	ctxWasm
 
-	ctxAll = ctxNative | ctxRust | ctxWasm
+	ctxAll = ctxNative | ctxWasm
 )
 
 // String renders a context set as a golden token.
@@ -172,16 +171,8 @@ func (m contextMask) String() string {
 		return tokenAll
 	case ctxNative:
 		return tokenNative
-	case ctxRust:
-		return tokenRust
 	case ctxWasm:
 		return tokenWasm
-	case ctxNative | ctxRust:
-		return tokenNativeRust
-	case ctxNative | ctxWasm:
-		return "native+wasm"
-	case ctxRust | ctxWasm:
-		return "rust+wasm"
 	default:
 		return fmt.Sprintf("ctx(%d)", uint8(m))
 	}
@@ -194,12 +185,8 @@ func goldenToken(s string) (contextMask, bool) {
 		return ctxAll, true
 	case tokenNative:
 		return ctxNative, true
-	case tokenRust:
-		return ctxRust, true
 	case tokenWasm:
 		return ctxWasm, true
-	case tokenNativeRust:
-		return ctxNative | ctxRust, true
 	default:
 		return 0, false
 	}

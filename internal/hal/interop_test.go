@@ -24,7 +24,6 @@ func TestPublicKindTable(t *testing.T) {
 		{BackendIDBrowser, publichal.KindBrowser},
 		{BackendIDSoftware, publichal.KindSoftware},
 		{BackendIDNoop, publichal.KindNoop},
-		{BackendIDWebGPU, publichal.KindWebGPU},
 	}
 	if len(backendKinds) != len(tests) {
 		t.Fatalf("backendKinds has %d rows, want %d (one per BackendID)", len(backendKinds), len(tests))

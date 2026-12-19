@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 
@@ -13,8 +13,8 @@ import (
 // answer for a public Texture with no implementation handle (a Go zero value):
 // the native path reached the released check through the wrapper's handle and
 // reported ErrReleased, and the boundary conversion must not turn it into the
-// destination's nil-texture error. The wasm and rust contexts report the same
-// strings before and after the move and need no boundary guard.
+// destination's nil-texture error. The wasm build reports the same strings
+// before and after the move and needs no boundary guard.
 func TestQueueWriteTextureZeroValueTextureKeepsErrReleased(t *testing.T) {
 	q := newQueue(&noop.Queue{}, nil)
 

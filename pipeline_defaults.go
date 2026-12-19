@@ -16,9 +16,8 @@ import "github.com/gogpu/gputypes"
 // an explicit spec value and always means "not set". Every explicit value is
 // non-zero in gputypes and passes through unchanged.
 //
-// Every CreateRenderPipeline path (native, -tags rust, js/wasm) applies these
-// in its descriptor conversion, before validation and before the value
-// reaches a backend, wgpu-native or the browser. The HAL takes the values
+// Native and browser CreateRenderPipeline paths apply these defaults
+// during descriptor conversion, before validation. The HAL takes the values
 // literally. GPUDepthStencilState.depthCompare is not here: it has no
 // default, its absence is meaningful (an error when required, otherwise the
 // test passes), and the native path resolves it after core validation.
@@ -85,7 +84,7 @@ const sampleMaskDefault = 0xFFFFFFFF
 // normalizeMultisample maps a zero sample mask to every sample. A mask of 0 is
 // a value the spec allows, but it discards every fragment, so the zero value
 // of MultisampleState means "not set" (an exception to ADR-080 Rule 2,
-// LEAD-017). wgpu-native takes the mask literally and drew nothing for it.
+// LEAD-017).
 // Any other mask passes unchanged.
 func normalizeMultisample(m gputypes.MultisampleState) gputypes.MultisampleState {
 	if m.Mask == 0 {

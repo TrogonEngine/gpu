@@ -1,4 +1,4 @@
-//go:build darwin && (amd64 || arm64) && wgpu_moltenvk && !rust && !(js && wasm) && !wgpu_novulkan
+//go:build darwin && (amd64 || arm64) && wgpu_moltenvk && !(js && wasm) && !wgpu_novulkan
 
 package wgpu
 

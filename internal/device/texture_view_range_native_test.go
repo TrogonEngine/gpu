@@ -1,4 +1,4 @@
-//go:build !(js && wasm) && !rust
+//go:build !(js && wasm)
 
 package device
 

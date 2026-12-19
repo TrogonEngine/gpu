@@ -10,11 +10,8 @@
 // leaves the root package, which keeps the public Instance and Adapter
 // declaration layers over it.
 //
-// The instance's view of an adopted device, which is all its teardown needs, is
-// declared per context in seams_native.go. The rust and browser contexts
-// declare none: there the instance implements the device's own seam
-// (internal/device's InstanceHost and InstanceR) and calls no device method, so
-// no return seam exists.
+// The native instance uses the interface in seams_native.go to tear down
+// adopted devices. The browser instance calls no device methods.
 //
 // The public Instance and Adapter types stay in the root package as declaration
 // layers: they hold this package's implementation handle, convert every public

@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -16,9 +16,8 @@ import (
 //
 // The implementation lives in internal/resource (ADR-070). This declaration is
 // the public surface: every method is one delegation, and nil/released
-// behavior matches the implementation's guards. The file is per context, like
-// the implementation it fronts; its two siblings (browser, rust) declare the
-// same surface, so a later step can let them diverge without moving the type.
+// behavior matches the implementation's guards. Native and browser builds
+// declare the same public surface in separate files.
 type Buffer struct {
 	impl *resource.Buffer
 }

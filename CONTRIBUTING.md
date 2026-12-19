@@ -133,7 +133,7 @@ Components: `core`, `hal`, `vulkan`, `metal`, `dx12`, `gles`, `software`, `noop`
   (`(#123, by @you)`) — as a separate commit or at release preparation — so entries are written once and in one
   voice and no two PRs conflict on the `[Unreleased]` section. Write the user-visible summary in your PR
   description instead.
-- Ensure all CI checks pass (build across three OSes and windows/386, cross-compile for browser and the Rust binding, tests with the race detector, GLES integration, lint on windows/amd64 and darwin/arm64 as well as linux, formatting, deps, Android preview)
+- Ensure all CI checks pass (build across three OSes and windows/386, cross-compile for browser WebGPU, tests with the race detector, GLES integration, lint on windows/amd64 and darwin/arm64 as well as linux, formatting, deps, Android preview)
 - Reference related issues
 
 ## Testing

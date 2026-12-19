@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
@@ -404,8 +404,7 @@ func (d *Device) PushErrorScope(filter ErrorFilter) error {
 // untouched; otherwise a captured error, or (nil, nil) when the scope captured
 // nothing — the common path — or (nil, ErrErrorScopeEmpty) when the stack was
 // empty (the spec's OperationError case, for a device that is NOT lost). It
-// never panics: a nil or zero-value device answers (nil, nil), matching the
-// rust build (expert P3-1, stage A1).
+// never panics. A nil or zero-value device answers (nil, nil).
 func (d *Device) PopErrorScope() (*GPUError, error) {
 	if d == nil || d.impl == nil {
 		return nil, nil //nolint:nilnil // (nil, nil) is the error-scope contract's capture-nothing answer, not a missing error

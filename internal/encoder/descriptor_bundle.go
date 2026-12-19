@@ -1,14 +1,11 @@
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package encoder
 
 import "github.com/gogpu/gputypes"
 
-// The render bundle descriptors. Bundles exist in the native context only —
-// the browser and rust contexts have no bundle types, exactly as their public
-// API carries none — so this file carries the native build tag. The root
-// public descriptors have the same shapes; the declaration layer converts at
-// the call boundary (ADR-070 S6).
+// Render bundles are available only in native builds. The public descriptors
+// have the same shapes and are converted at the call boundary (ADR-070 S6).
 
 // RenderBundleEncoderDescriptor describes the render pass compatibility of a
 // render bundle recorded by a RenderBundleEncoder.

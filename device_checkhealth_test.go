@@ -1,7 +1,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-//go:build !rust && !(js && wasm)
+//go:build !(js && wasm)
 
 package wgpu
 

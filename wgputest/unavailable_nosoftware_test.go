@@ -1,4 +1,4 @@
-//go:build !rust && !(js && wasm) && wgpu_nosoftware
+//go:build !(js && wasm) && wgpu_nosoftware
 
 package wgputest_test
 

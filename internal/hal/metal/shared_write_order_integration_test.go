@@ -1,4 +1,4 @@
-//go:build integration && darwin && !rust
+//go:build integration && darwin
 
 package metal_test
 

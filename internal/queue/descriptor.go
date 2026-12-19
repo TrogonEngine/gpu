@@ -11,9 +11,8 @@ package queue
 // wrappers are thin handles, so the conversion is the handle itself, never a
 // copy of resource state.
 //
-// The HAL conversion (descriptor_hal.go) is native only, like the HAL copy
-// types it builds: the browser and rust queues convert straight to their
-// backend objects.
+// The native queue converts copy descriptors to HAL types in descriptor_hal.go.
+// The browser queue converts directly to WebGPU objects.
 
 import (
 	"github.com/gogpu/gputypes"
