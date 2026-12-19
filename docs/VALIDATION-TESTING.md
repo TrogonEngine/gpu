@@ -209,12 +209,12 @@ that only need core buffer state. Encoder tests use their own fixtures.
 Tier-2 smoke for the feature gate: `TestFeatureGate_MultiDrawIndirectCount_NoFeature` in [`wgpu_feature_gate_test.go`](../wgpu_feature_gate_test.go) (encode → `Finish()` → `*core.FeatureError`).
 
 ```bash
-go test ./internal/hal/... ./internal/core/... . -run 'IndirectCount|ValidateIndirect|RecordIndirectCount' -count=1
+go test ./internal/hal ./internal/core ./internal/encoder -run IndirectCount -count=1
 ```
 
 ---
 
-## Test pattern reference (P1–P12)
+## Test pattern reference (P1–P14)
 
 | ID | Pattern | When to use | Primary file |
 |----|---------|-------------|--------------|
@@ -265,8 +265,8 @@ go test ./internal/core/track/... -run IsCompatible -v
 # Smoke with a real HAL (the adapter RequestAdapter(nil) picks)
 go test . -run FeatureGate -v
 
-# Indirect-count validation (HAL + core + public API, no GPU)
-go test ./internal/hal/... ./internal/core/... . -run 'IndirectCount|ValidateIndirect|RecordIndirectCount' -count=1
+# Indirect-count validation (HAL + core + encoder, no GPU)
+go test ./internal/hal ./internal/core ./internal/encoder -run IndirectCount -count=1
 
 # Lint
 golangci-lint run --timeout=5m
