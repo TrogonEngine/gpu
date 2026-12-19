@@ -186,9 +186,13 @@ func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uin
 		return false
 	}
 	b.assign(index, group.Layout())
-	b.assignBindGroup(index, group)
+	if len(group.LateBufferBindingInfos()) != 0 {
+		b.assignBindGroup(index, group)
+	}
 	payload.group = group
-	payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+	if len(offsets) != 0 || len(payload.dynamicOffsets) != 0 {
+		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+	}
 	return true
 }
 
@@ -218,11 +222,16 @@ func (b *Binder) BindValid(raw bindGroupSetter, start uint32) {
 	if raw == nil {
 		return
 	}
-	b.ListValid(start, func(i uint32, group *resource.BindGroup, offsets []uint32) {
-		if group.HAL() != nil {
-			raw.SetBindGroup(i, group.HAL(), offsets)
+	// The draw path can bind directly without dispatching a visitor per slot.
+	for i := start; i < b.maxSlots; i++ {
+		if !b.isValid(i) {
+			continue
 		}
-	})
+		payload := &b.payloads[i]
+		if group := payload.group.HAL(); group != nil {
+			raw.SetBindGroup(i, group, payload.dynamicOffsets)
+		}
+	}
 }
 
 // TakeRebindStart returns the first slot whose backend binding may be stale

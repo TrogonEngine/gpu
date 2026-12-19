@@ -59,3 +59,17 @@ func (m *CommandBufferMutable) recycleTrackers() {
 // Dispatch scratch is private to one compute pass. Only a successfully
 // ended pass returns it, after detaching it and dropping all resource refs.
 var dispatchScopePool = sync.Pool{New: func() any { return newPassUsageScope() }}
+
+// Render passes reuse one scope per encoder. A successful Finish cannot
+// have an active pass, and EndRenderPass already detached the scope and
+// cleared its resource references. Never pool a failed or abandoned encoder's scope.
+var renderScopePool = sync.Pool{New: func() any {
+	return newRenderPassUsageScope(&renderPassAttachmentScope{scope: track.NewTextureUsageScope()})
+}}
+
+func (e *CoreCommandEncoder) recycleRenderScopeLocked() {
+	if s := e.renderScope; s != nil {
+		e.renderScope = nil
+		renderScopePool.Put(s)
+	}
+}

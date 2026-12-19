@@ -148,8 +148,8 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 	// else calls Submit before the context deadline.
 	if b.device != nil {
 		// Kick a PollWait on a worker goroutine so Wait's select unblocks
-		// as soon as the fence advances. Allocation is a single channel
-		// inside MapPending.Wait; the zero-alloc path is Status-driven.
+		// as soon as the fence advances. An uncancellable caller waits
+		// directly on the buffer condition without a second worker.
 		go func() {
 			b.device.Poll(core.PollWait)
 		}()

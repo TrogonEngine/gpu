@@ -225,6 +225,9 @@ func TestRenderPass_FirstCommandKeepsSingleCommandBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
+	if enc.renderScope != nil || pass.scope != nil {
+		t.Fatal("finished encoder or ended pass still holds render scratch")
+	}
 	if got := len(cb.HalBufferList()); got != 1 {
 		t.Errorf("command buffers = %d, want 1", got)
 	}
@@ -452,6 +455,9 @@ func TestRenderPass_StandaloneEncoderDoesNotSplit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
+	if enc.renderScope != nil || pass.scope != nil {
+		t.Fatal("finished encoder or ended pass still holds render scratch")
+	}
 	if got := len(cb.HalBufferList()); got != 1 {
 		t.Errorf("command buffers = %d, want 1", got)
 	}
@@ -539,6 +545,15 @@ func TestRenderPassUsageScopeResolvesManyAttachments(t *testing.T) {
 	if got := scope.resolveTexture(other.TrackingData().Index(), guard); got != nil {
 		t.Errorf("a texture that is no attachment resolves to %v, want nil", got)
 	}
+	scope.release()
+	if attachments.resolveView != nil || len(attachments.views) != 0 {
+		t.Fatal("attachment references survived release")
+	}
+	for _, entry := range attachments.viewsBuf {
+		if entry.view != nil {
+			t.Fatal("inline attachment survived slice growth and release")
+		}
+	}
 }
 
 func TestComputePassReleasesDispatchScope(t *testing.T) {
@@ -615,5 +630,32 @@ func TestRepeatDispatchFencesWritesAndReplacesScope(t *testing.T) {
 	got := rec.texture[0]
 	if len(got) != 2 || got[0].Texture.(namedTexture).name != "first" || got[1].Texture.(namedTexture).name != "second" {
 		t.Fatalf("unexpected storage write barriers: %+v", got)
+	}
+}
+
+func BenchmarkRenderPassEncoderCycle(b *testing.B) {
+	device := NewDevice(&mockHALDevice{}, &Adapter{}, gputypes.Features(0), gputypes.DefaultLimits(), "TestDevice")
+	uses := textureUses(newPassUsageTestTexture(device, "sampled"), track.TextureUsesResource)
+	b.ReportAllocs()
+	for b.Loop() {
+		enc, err := device.CreateCommandEncoder("cycle")
+		if err != nil {
+			b.Fatal(err)
+		}
+		pass, err := enc.BeginRenderPass(&RenderPassDescriptor{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := pass.MergeBindGroup(uses); err != nil {
+			b.Fatal(err)
+		}
+		if err := pass.End(); err != nil {
+			b.Fatal(err)
+		}
+		cb, err := enc.Finish()
+		if err != nil {
+			b.Fatal(err)
+		}
+		cb.ReleaseTrackers()
 	}
 }

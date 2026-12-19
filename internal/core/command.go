@@ -239,8 +239,8 @@ type CoreCommandEncoder struct {
 	// records into, emptied at the start and at the end of each pass. A
 	// pass is active only while the encoder is locked, so one scope serves
 	// them all and a pass does not allocate its scope and grow its state
-	// vectors to the device's largest tracker index anew. Created by the
-	// first render pass.
+	// vectors to the device's largest tracker index anew. Borrowed on the
+	// first render pass and returned on successful Finish.
 	renderScope *passUsageScope
 }
 
@@ -830,6 +830,7 @@ func (e *CoreCommandEncoder) Finish() (*CoreCommandBuffer, error) {
 		// reference keeps a retained finished encoder from pinning them; a
 		// finished encoder cannot record again (every path checks its status).
 		e.mutable = nil
+		e.recycleRenderScopeLocked()
 		return cb, nil
 	}
 
@@ -857,6 +858,7 @@ func (e *CoreCommandEncoder) Finish() (*CoreCommandBuffer, error) {
 	}
 	// The command buffer owns the trackers now; see the multi-CB path above.
 	e.mutable = nil
+	e.recycleRenderScopeLocked()
 	return cb, nil
 }
 
@@ -1321,7 +1323,9 @@ func (p *renderPassAttachmentScope) build(desc *RenderPassDescriptor) error {
 // resolver it holds. Its texture usage scope is emptied by the pass usage
 // scope that shares it.
 func (p *renderPassAttachmentScope) release() {
-	clear(p.views)
+	// Append may have moved views to a larger array. Drop that array
+	// and clear the original inline references before pooling the scope.
+	clear(p.viewsBuf[:])
 	p.views = p.viewsBuf[:0]
 	p.resolveView = nil
 }

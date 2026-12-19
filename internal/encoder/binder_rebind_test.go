@@ -371,3 +371,55 @@ func BenchmarkBinderEquivalentLayouts(b *testing.B) {
 		i ^= 1
 	}
 }
+
+func BenchmarkBinderMaterialDraws(b *testing.B) {
+	for _, count := range []int{16, 1024} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			layout := rebindLayout(false)
+			layouts := []*resource.BindGroupLayout{layout}
+			var groups [16]*resource.BindGroup
+			for i := range groups {
+				groups[i] = rebindGroup(layout)
+			}
+			pass := &recordingBindPass{calls: make([]bindCall, 0, count)}
+			var binder Binder
+			b.ReportAllocs()
+			for b.Loop() {
+				binder.UpdateExpectations(layouts)
+				for i := range count {
+					binder.SetGroup(0, groups[i%len(groups)], nil)
+					if err := binder.CheckCompatibility(); err != nil {
+						b.Fatal(err)
+					}
+					if err := binder.CheckLateBufferBindings(); err != nil {
+						b.Fatal(err)
+					}
+					binder.Flush(pass)
+				}
+				pass.calls = pass.calls[:0]
+			}
+		})
+	}
+}
+
+func TestBinderStaticReplacementDropsOffsets(t *testing.T) {
+	var binder Binder
+	pass := &recordingBindPass{}
+	dynamic, static := rebindLayout(true), rebindLayout(false)
+	binder.UpdateExpectations([]*resource.BindGroupLayout{dynamic, dynamic})
+	binder.SetGroup(0, rebindGroup(dynamic), []uint32{256})
+	binder.SetGroup(1, rebindGroup(dynamic), []uint32{512})
+	binder.Flush(pass)
+	expectBound(t, "initial bindings", pass, 0, 1)
+
+	binder.UpdateExpectations([]*resource.BindGroupLayout{static, dynamic})
+	binder.SetGroup(0, rebindGroup(static), nil)
+	if err := binder.CheckCompatibility(); err != nil {
+		t.Fatal(err)
+	}
+	binder.Flush(pass)
+	if len(pass.calls) != 2 || len(pass.calls[0].offsets) != 0 || !slices.Equal(pass.calls[1].offsets, []uint32{512}) {
+		t.Fatalf("offsets after replacing the first group: %+v", pass.calls)
+	}
+	expectBound(t, "replacement and remaining slot", pass, 0, 1)
+}

@@ -92,11 +92,12 @@ func newRenderPassUsageScope(attachments *renderPassAttachmentScope) *passUsageS
 func (e *CoreCommandEncoder) beginRenderPassScopeLocked(desc *RenderPassDescriptor) (*passUsageScope, error) {
 	scope := e.renderScope
 	if scope == nil {
-		scope = newRenderPassUsageScope(&renderPassAttachmentScope{scope: track.NewTextureUsageScope()})
+		scope = renderScopePool.Get().(*passUsageScope)
 		e.renderScope = scope
+	} else {
+		// A pass that failed to begin can leave its attachments behind.
+		scope.release()
 	}
-	// A pass that failed to begin leaves its attachments behind.
-	scope.release()
 	if err := scope.attachments.build(desc); err != nil {
 		return nil, err
 	}
