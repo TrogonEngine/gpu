@@ -57,7 +57,10 @@ type CommandEncoder struct {
 	// submit-time validation (VAL-B5). At Submit, each bind group is checked
 	// for destroyed state. Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups
 	// (device/queue.rs:1815-1817).
-	usedBindGroups map[*resource.BindGroup]struct{}
+	// The value identifies the last render pass that merged the group's
+	// resources. Zero tracks lifetime only for compute dispatches.
+	usedBindGroups map[*resource.BindGroup]uint64
+	renderPassID   uint64
 
 	// usedQuerySets tracks query sets referenced during encoding for
 	// submit-time validation. At Submit, a set whose HAL query set is gone
@@ -196,6 +199,19 @@ func (e *CommandEncoder) TrackRef(ref *core.ResourceRef) {
 	}
 }
 
+// A reference held anywhere in this encoder stays live until the same
+// submission completes. Check only the last few entries so alternating
+// pipelines need no extra clones and unique pipelines cost bounded work.
+func (e *CommandEncoder) trackPipelineRef(ref *core.ResourceRef) {
+	refs := e.trackedRefs
+	for i := len(refs) - 1; i >= 0 && i >= len(refs)-4; i-- {
+		if refs[i] == ref {
+			return
+		}
+	}
+	e.TrackRef(ref)
+}
+
 // UsedBuffers returns the buffers the encoder recorded for submit-time
 // validation, or nil. It backs the root package's white-box tests of the copy
 // path, which assert that a skipped copy tracks nothing; the sets themselves
@@ -251,17 +267,17 @@ func (e *CommandEncoder) trackTexture(tex *resource.Texture) {
 	}
 }
 
-// trackBindGroup records a bind group reference for submit-time validation (VAL-B5).
+// trackBindGroupUsage records a bind group reference for submit-time validation (VAL-B5).
 // The map is lazily initialized to avoid allocation when no bind groups are used.
 // Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups (device/queue.rs:1815-1817).
-func (e *CommandEncoder) TrackBindGroup(bg *resource.BindGroup) {
+func (e *CommandEncoder) trackBindGroupUsage(bg *resource.BindGroup, passID uint64) {
 	if bg == nil {
 		return
 	}
 	if e.usedBindGroups == nil {
-		e.usedBindGroups = make(map[*resource.BindGroup]struct{})
+		e.usedBindGroups = make(map[*resource.BindGroup]uint64)
 	}
-	e.usedBindGroups[bg] = struct{}{}
+	e.usedBindGroups[bg] = passID
 }
 
 // trackQuerySet records a query set reference for submit-time validation and,
@@ -1304,7 +1320,7 @@ type CommandBuffer struct {
 	// Validated at Submit time: destroyed bind groups cause an error.
 	// Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups
 	// (device/queue.rs:1815-1817).
-	usedBindGroups map[*resource.BindGroup]struct{}
+	usedBindGroups map[*resource.BindGroup]uint64
 
 	// usedQuerySets tracks all query sets referenced during encoding.
 	// Validated at Submit time: a set whose HAL query set is gone causes an
@@ -1412,7 +1428,14 @@ func NewTestCommandBuffer(coreBuf *core.CoreCommandBuffer, device DeviceHost) *C
 // submit path, which build a command buffer around the sets and check that
 // Release and MarkSubmitted drop them.
 func (cb *CommandBuffer) SetUsedSetsForTest(buffers map[*resource.Buffer]struct{}, textures map[*resource.Texture]struct{}, groups map[*resource.BindGroup]struct{}) {
-	cb.usedBuffers, cb.usedTextures, cb.usedBindGroups = buffers, textures, groups
+	cb.usedBuffers, cb.usedTextures = buffers, textures
+	cb.usedBindGroups = nil
+	if groups != nil {
+		cb.usedBindGroups = make(map[*resource.BindGroup]uint64, len(groups))
+		for bg := range groups {
+			cb.usedBindGroups[bg] = 0
+		}
+	}
 }
 
 // TrackedRefs returns the ResourceRefs the command buffer holds, or nil. It
@@ -1449,7 +1472,7 @@ func (cb *CommandBuffer) UsedBuffers() map[*resource.Buffer]struct{} { return cb
 func (cb *CommandBuffer) UsedTextures() map[*resource.Texture]struct{} { return cb.usedTextures }
 
 // UsedBindGroups returns the bind groups referenced during encoding (VAL-B5).
-func (cb *CommandBuffer) UsedBindGroups() map[*resource.BindGroup]struct{} {
+func (cb *CommandBuffer) UsedBindGroups() map[*resource.BindGroup]uint64 {
 	return cb.usedBindGroups
 }
 

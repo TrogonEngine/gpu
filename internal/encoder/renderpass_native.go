@@ -34,6 +34,7 @@ import (
 // replay — cannot stay behind the type whose resolved state it reads.
 type RenderPassEncoder struct {
 	lastIndirect *resource.Buffer
+	passID       uint64
 
 	core    *core.CoreRenderPassEncoder
 	encoder *CommandEncoder
@@ -55,6 +56,10 @@ type RenderPassEncoder struct {
 	// vertexBufferCount tracks the highest vertex buffer slot set + 1.
 	// Updated by SetVertexBuffer; validated against pipeline requirements at draw time.
 	vertexBufferCount uint32
+	// Consecutive draws often repeat the same vertex binding.
+	vertexSlot   uint32
+	vertexBuffer *resource.Buffer
+	vertexOffset uint64
 	// requiredVertexBuffers is the number of vertex buffers required by the
 	// current pipeline. Set by SetPipeline from RenderPipeline.requiredVertexBuffers.
 	requiredVertexBuffers uint32
@@ -91,7 +96,9 @@ type RenderPassEncoder struct {
 // root declaration layer calls it with the start value and the encoder; the
 // pass holds the read-only flags and the core pass the bundle checks read.
 func NewRenderPassEncoder(start *RenderPassStart, e *CommandEncoder) *RenderPassEncoder {
+	e.renderPassID++
 	return &RenderPassEncoder{
+		passID:          e.renderPassID,
 		core:            start.Core,
 		encoder:         e,
 		test:            start.Test,
@@ -99,13 +106,6 @@ func NewRenderPassEncoder(start *RenderPassStart, e *CommandEncoder) *RenderPass
 		depthReadOnly:   start.DepthReadOnly,
 		stencilReadOnly: start.StencilReadOnly,
 	}
-}
-
-// trackRef Clone()'s a ResourceRef and appends directly to the parent
-// CommandEncoder's trackedRefs. No intermediate pass-level slice; the clone
-// happens once, in the encoder's own TrackRef.
-func (p *RenderPassEncoder) trackRef(ref *core.ResourceRef) {
-	p.encoder.TrackRef(ref)
 }
 
 // SetPipeline sets the active render pipeline.
@@ -124,6 +124,10 @@ func (p *RenderPassEncoder) SetPipeline(pl *pipeline.RenderPipeline) {
 	if pl != nil && pl == p.pipeline {
 		return
 	}
+	if !pl.SameBindings(p.pipeline) {
+		p.binder.UpdateExpectations(pl.BindGroupLayouts())
+		p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
+	}
 	p.pipeline = pl
 	p.pipelineSet = true
 	p.requiredVertexBuffers = pl.RequiredVertexBuffers()
@@ -131,9 +135,7 @@ func (p *RenderPassEncoder) SetPipeline(pl *pipeline.RenderPipeline) {
 	if pl.BlendConstantRequired() {
 		p.blendConstantRequired = true
 	}
-	p.binder.UpdateExpectations(pl.BindGroupLayouts())
-	p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
-	p.trackRef(pl.Ref())
+	p.encoder.trackPipelineRef(pl.Ref())
 	raw := p.core.RawPass()
 	if raw != nil && pl.HAL() != nil {
 		raw.SetPipeline(pl.HAL())
@@ -160,8 +162,7 @@ func (p *RenderPassEncoder) SetBindGroup(index uint32, group *resource.BindGroup
 	// merged into the pass's usage scope when it was set, and its backend
 	// binding stays current: the binder reports no change and the rest is
 	// skipped. The validation above still runs for every call.
-	if p.binder.setGroup(index, group, offsets) == groupChanged {
-		trackBindGroup(p.encoder, group)
+	if p.binder.setGroup(index, group, offsets) == groupChanged && trackBindGroup(p.encoder, group, p.passID) {
 		// A render pass is one usage scope: every bind group set in it counts.
 		if err := p.core.MergeBindGroup(group.Usages()); err != nil {
 			p.encoder.SetError(fmt.Errorf("wgpu: RenderPass.SetBindGroup: index %d: %w", index, err))
@@ -182,9 +183,14 @@ func (p *RenderPassEncoder) SetBindGroup(index uint32, group *resource.BindGroup
 // hold each of its groups and their buffers), so a group set again in a later
 // draw or pass only costs the lookup. Rust wgpu-core keeps one Arc per
 // resource in the command buffer's trackers the same way.
-func trackBindGroup(e *CommandEncoder, group *resource.BindGroup) {
-	if _, seen := e.usedBindGroups[group]; seen {
-		return
+// A true result means this pass still needs to merge the group's usages.
+func trackBindGroup(e *CommandEncoder, group *resource.BindGroup, passID uint64) bool {
+	if last, seen := e.usedBindGroups[group]; seen {
+		if last == passID || passID == 0 {
+			return passID == 0
+		}
+		e.usedBindGroups[group] = passID
+		return true
 	}
 	e.TrackRef(group.Ref())
 	// Clone individual buffer ResourceRefs to keep them alive until GPU completes.
@@ -199,7 +205,8 @@ func trackBindGroup(e *CommandEncoder, group *resource.BindGroup) {
 	// Track bind group itself for submit-time validation (VAL-B5 and, via
 	// group.boundBuffers/boundTextures, VAL-A6). The group's own slices are
 	// walked at Submit, so there is nothing to fan out here.
-	e.TrackBindGroup(group)
+	e.trackBindGroupUsage(group, passID)
+	return true
 }
 
 // trackBuffer keeps a buffer a pass binds or reads (vertex, index, indirect
@@ -236,8 +243,11 @@ func (p *RenderPassEncoder) SetVertexBuffer(slot uint32, buffer *resource.Buffer
 	if slot+1 > p.vertexBufferCount {
 		p.vertexBufferCount = slot + 1
 	}
-	trackBuffer(p.encoder, buffer)
-	p.core.SetVertexBuffer(slot, buffer.CoreBuffer(), offset)
+	if buffer != p.vertexBuffer || slot != p.vertexSlot || offset != p.vertexOffset {
+		trackBuffer(p.encoder, buffer)
+		p.core.SetVertexBuffer(slot, buffer.CoreBuffer(), offset)
+		p.vertexBuffer, p.vertexSlot, p.vertexOffset = buffer, slot, offset
+	}
 	if p.test != nil {
 		p.test.VertexBufferBound(p.testPass, slot, buffer.Label(), offset, buffer.Size())
 	}
@@ -621,6 +631,7 @@ func (p *RenderPassEncoder) validateIndirectCountBuffers(
 // After this call, the encoder cannot be used again.
 func (p *RenderPassEncoder) End() error {
 	p.lastIndirect = nil
+	p.vertexBuffer = nil
 	return p.core.End()
 }
 
@@ -639,6 +650,7 @@ func (p *RenderPassEncoder) resetBundleState() {
 	p.requiredVertexBuffers = 0
 	p.currentStripIndexFormat = nil
 	p.vertexBufferCount = 0
+	p.vertexBuffer = nil
 	p.indexBufferSet = false
 	p.indexBuffer = nil
 }

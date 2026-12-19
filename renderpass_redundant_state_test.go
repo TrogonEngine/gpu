@@ -113,7 +113,7 @@ func (s *redundantStateScene) setAll(pass *RenderPassEncoder, indexOffset uint64
 }
 
 // TestRenderPassSkipsRedundantState checks that setting the pipeline, a bind
-// group or the index buffer the pass already has reaches the backend once,
+// group, vertex buffer or index buffer again reaches the backend once,
 // that a changed index buffer offset is recorded, and that ExecuteBundles
 // makes the next set of the same state reach the backend again: a bundle
 // leaves the backend with its own state (Rust wgpu-core skips redundant
@@ -152,10 +152,10 @@ func TestRenderPassSkipsRedundantState(t *testing.T) {
 	want := []string{
 		"SetPipeline", "SetVertexBuffer(0, 0)", "SetIndexBuffer(Uint16, 0)",
 		"SetBindGroup(0, [])", "SetBindGroup(1, [])", "DrawIndexed(3)",
-		// Second draw: only the vertex buffer is set again.
-		"SetVertexBuffer(0, 0)", "DrawIndexed(3)",
-		// Third draw: the index buffer offset changed.
-		"SetVertexBuffer(0, 0)", "SetIndexBuffer(Uint16, 4)", "DrawIndexed(3)",
+		// The second draw reuses all bindings.
+		"DrawIndexed(3)",
+		// Only the index buffer offset changed for the third draw.
+		"SetIndexBuffer(Uint16, 4)", "DrawIndexed(3)",
 		// After ExecuteBundles everything is set again.
 		"SetPipeline", "SetVertexBuffer(0, 0)", "SetIndexBuffer(Uint16, 4)",
 		"SetBindGroup(0, [])", "SetBindGroup(1, [])", "DrawIndexed(3)",
@@ -191,8 +191,8 @@ func TestRenderPassTracksEachResourceOnce(t *testing.T) {
 			t.Fatalf("End: %v", err)
 		}
 	}
-	// Leave out the pipeline: setting another pipeline and back takes a new
-	// reference. Every other resource is referenced once: two groups, their
+	// A pipeline can fall outside the recent-reference window between
+	// passes. Every other resource is referenced once: two groups, their
 	// two uniform buffers, the vertex and the index buffer.
 	pipelineRef := s.pipeline.impl.Ref()
 	seen := make(map[any]int)

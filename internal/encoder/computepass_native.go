@@ -44,7 +44,7 @@ type ComputePassEncoder struct {
 	// before each dispatch, matching Rust wgpu-core's Binder.
 	binder Binder
 	// Offsets do not affect resource usage. A different argument buffer,
-	// validation mode, pipeline or group requires a fresh scope.
+	// validation mode, binding layout or group requires a fresh scope.
 	scopeReady    bool
 	scopeIndirect *resource.Buffer
 	scopeUsage    track.BufferUses
@@ -59,14 +59,6 @@ func NewComputePassEncoder(start *ComputePassStart, e *CommandEncoder) *ComputeP
 		test:     start.Test,
 		testPass: start.TestPass,
 	}
-}
-
-// trackRef Clone()'s a ResourceRef and appends directly to the parent
-// CommandEncoder's trackedRefs. Eliminates intermediate pass-level slice
-// and the copy at End(). Matches Rust where trackers live in the command
-// encoder throughout recording — no per-pass intermediate storage.
-func (p *ComputePassEncoder) trackRef(ref *core.ResourceRef) {
-	p.encoder.TrackRef(ref)
 }
 
 // SetPipeline sets the active compute pipeline.
@@ -84,13 +76,15 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 		return
 	}
 	p.pipelineSet = true
-	p.scopeReady = false
+	if !pl.SameBindings(p.currentPipeline) {
+		p.scopeReady = false
+		p.binder.UpdateExpectations(pl.BindGroupLayouts())
+		p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
+	}
 	p.currentPipeline = pl
 	// A zero-value pipeline has no implementation: the reads below are
 	// nil-safe and yield the zero values the pre-move type carried.
-	p.binder.UpdateExpectations(pl.BindGroupLayouts())
-	p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
-	p.trackRef(pl.Ref())
+	p.encoder.trackPipelineRef(pl.Ref())
 	raw := p.core.RawPass()
 	if raw != nil && pl.HAL() != nil {
 		raw.SetPipeline(pl.HAL())
@@ -112,7 +106,7 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *resource.BindGrou
 	}
 	if p.binder.setGroup(index, group, offsets) == groupChanged {
 		p.scopeReady = false
-		trackBindGroup(p.encoder, group)
+		trackBindGroup(p.encoder, group, 0)
 	}
 	if p.test != nil {
 		p.test.BindGroupBound(p.testPass, index, offsets)
