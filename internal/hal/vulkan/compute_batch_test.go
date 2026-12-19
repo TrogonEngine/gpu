@@ -86,3 +86,29 @@ func TestSubmitScratchReusesAndSpills(t *testing.T) {
 		}
 	}
 }
+
+func TestIndirectValidationBatch(t *testing.T) {
+	enc := &CommandEncoder{device: &Device{cmds: &vk.Commands{}, barrier2: true}, active: 1}
+	pass := enc.BeginComputePass(nil).(*ComputePassEncoder)
+	validate := func() bool {
+		return pass.TryBatchIndirectValidation(&ComputePipeline{handle: 2}, &BindGroup{handle: 3}, &BindGroup{handle: 4}, &Buffer{handle: 5})
+	}
+	pass.endTimestamp.pool = 1
+	if validate() || enc.held.Pending() || pass.pipeline != nil {
+		t.Fatal("timestamp fallback changed recording state")
+	}
+	pass.endTimestamp.pool = 0
+	if !validate() || !enc.held.Pending() || !enc.held.Holding() {
+		t.Fatal("validation did not stay in the active batch")
+	}
+	pass.End()
+	if enc.computeBatch || enc.held.Pending() || enc.held.Holding() {
+		t.Fatal("validation commands survived pass end")
+	}
+	enc.device.barrier2 = false
+	pass = enc.BeginComputePass(nil).(*ComputePassEncoder)
+	if validate() || enc.held.Pending() || pass.pipeline != nil {
+		t.Fatal("non-batched fallback changed recording state")
+	}
+	pass.End()
+}

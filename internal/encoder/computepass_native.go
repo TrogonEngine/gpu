@@ -254,7 +254,7 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 	}
 	// VAL-B3: Validate indirect args fit within buffer.
 	// DispatchIndirect args: 3 x uint32 = 12 bytes. Matches Rust compute.rs:903-909.
-	if offset+12 > buffer.Size() {
+	if size := buffer.Size(); offset > size || size-offset < 12 {
 		p.encoder.SetError(fmt.Errorf(
 			"wgpu: ComputePass.DispatchIndirect: offset %d + 12 bytes exceeds buffer size %d: %w",
 			offset, buffer.Size(), core.ErrDispatchIndirectBufferOverrun))
@@ -293,6 +293,12 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 	p.core.DispatchIndirect(buffer.CoreBuffer(), offset)
 }
 
+// indirectValidationBatch records the validation shader and both scratch
+// buffer transitions in the current pass. A false result records nothing.
+type indirectValidationBatch interface {
+	TryBatchIndirectValidation(pipeline hal.ComputePipeline, dst, src hal.BindGroup, scratch hal.Buffer) bool
+}
+
 // dispatchIndirectValidated runs the GPU-side validation shader before the
 // actual indirect dispatch. It saves/restores the user's compute pipeline
 // and bind group state around the validation, matching Rust wgpu-core's
@@ -303,7 +309,7 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 // DispatchIndirect, in any pass or encoder, read their own arguments, with no
 // buffer write between recording and execution.
 //
-// Flow:
+// Fallback for backends that require pass boundaries for transitions:
 //  1. End the user's pass; transition the dst buffer to storage
 //  2. Validation pass: pipeline, bind groups, Dispatch(1,1,1)
 //  3. Transition the dst buffer back to INDIRECT
@@ -321,8 +327,13 @@ func (p *ComputePassEncoder) dispatchIndirectValidated(
 		return
 	}
 
-	// The HAL compute pass records no barriers, so the validation runs in
-	// passes of its own between the barriers on the parent encoder.
+	if batch, ok := raw.(indirectValidationBatch); ok &&
+		batch.TryBatchIndirectValidation(params.Pipeline, params.DstBindGroup, params.SrcBindGroup, params.DstBuffer) {
+		p.restoreComputeState(raw)
+		raw.DispatchIndirect(params.DstBuffer, 0)
+		return
+	}
+
 	parentEncoder := p.encoder.Core().RawEncoder()
 	if parentEncoder != nil {
 		// End the current compute pass temporarily to insert barriers.
