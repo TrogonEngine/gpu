@@ -19,7 +19,6 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"image/color"
 	"image/png"
 	"log"
 	"os"
@@ -157,9 +156,11 @@ func run(outputPath string) error {
 		return err
 	}
 
-	pixels, err := readbackPixels(device, stagingBuf, bufferSize)
-	if err != nil {
-		return err
+	pixels := make([]byte, bufferSize)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := stagingBuf.ReadInto(ctx, 0, pixels); err != nil {
+		return fmt.Errorf("read staging buffer: %w", err)
 	}
 
 	return writeImage(filepath.Clean(outputPath), pixels, bytesPerRow)
@@ -210,7 +211,7 @@ func renderTriangle(device *wgpu.Device, view *wgpu.TextureView, texture *wgpu.T
 	}
 	defer pipeline.Release()
 
-	fmt.Println("Pipeline created — DXIL accepted by D3D12")
+	fmt.Println("Pipeline created")
 
 	encoder, err := device.CreateCommandEncoder(&wgpu.CommandEncoderDescriptor{
 		Label: "triangle-encoder",
@@ -269,38 +270,16 @@ func renderTriangle(device *wgpu.Device, view *wgpu.TextureView, texture *wgpu.T
 	return nil
 }
 
-// readbackPixels maps the staging buffer and copies the pixel data to a byte slice.
-func readbackPixels(device *wgpu.Device, stagingBuf *wgpu.Buffer, bufferSize uint64) ([]byte, error) {
-	_ = device // reserved for future use (e.g. device.Poll)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := stagingBuf.Map(ctx, wgpu.MapModeRead, 0, bufferSize); err != nil {
-		return nil, fmt.Errorf("map staging: %w", err)
-	}
-	rng, err := stagingBuf.MappedRange(0, bufferSize)
-	if err != nil {
-		_ = stagingBuf.Unmap()
-		return nil, fmt.Errorf("mapped range: %w", err)
-	}
-
-	pixels := make([]byte, bufferSize)
-	copy(pixels, rng.Bytes())
-	if err := stagingBuf.Unmap(); err != nil {
-		return nil, fmt.Errorf("unmap: %w", err)
-	}
-	return pixels, nil
-}
-
 // writeImage converts raw RGBA pixels to a PNG file and verifies the triangle
 // rendered non-background pixels.
 func writeImage(outputPath string, pixels []byte, bytesPerRow uint32) error {
-	img := image.NewNRGBA(image.Rect(0, 0, texWidth, texHeight))
+	// The readback already has NRGBA layout, including any row padding.
+	img := &image.NRGBA{Pix: pixels, Stride: int(bytesPerRow), Rect: image.Rect(0, 0, texWidth, texHeight)}
 	nonBg := 0
 	for y := 0; y < texHeight; y++ {
 		for x := 0; x < texWidth; x++ {
 			srcOff := uint32(y)*bytesPerRow + uint32(x)*bytesPerPixel
-			r, g, b, a := pixels[srcOff], pixels[srcOff+1], pixels[srcOff+2], pixels[srcOff+3]
-			img.SetNRGBA(x, y, color.NRGBA{R: r, G: g, B: b, A: a})
+			r, g, b := pixels[srcOff], pixels[srcOff+1], pixels[srcOff+2]
 			if r > 50 || g > 50 || b > 50 {
 				if !isBackground(r, g, b) {
 					nonBg++

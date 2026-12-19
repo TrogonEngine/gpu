@@ -159,20 +159,33 @@ func (b *Buffer) Map(ctx context.Context, mode MapMode, offset, size uint64) err
 	return werr
 }
 
-// tryMapWait is optional. A timeout or unsupported backend keeps the
-// normal cancellation-aware wait path. Never extend the caller's deadline.
+// Retry a timeline timeout once before starting a device-wide wait worker.
+// Keep each wait short so cancellation is checked between driver calls.
+// Unsupported backends and driver errors fall back immediately.
 func (b *Buffer) tryMapWait(ctx context.Context, index uint64) bool {
 	waiter, ok := b.device.HALDevice().(interface {
-		TryWaitSubmission(uint64, time.Duration) bool
+		TryWaitSubmission(uint64, time.Duration) (done, timedOut bool)
 	})
-	if !ok || ctx.Err() != nil {
+	if !ok {
 		return false
 	}
-	budget := 250 * time.Microsecond
-	if deadline, ok := ctx.Deadline(); ok {
-		budget = min(budget, time.Until(deadline))
+	for range 2 {
+		if ctx.Err() != nil {
+			return false
+		}
+		budget := 250 * time.Microsecond
+		if deadline, ok := ctx.Deadline(); ok {
+			budget = min(budget, time.Until(deadline))
+		}
+		if budget <= 0 {
+			return false
+		}
+		done, timedOut := waiter.TryWaitSubmission(index, budget)
+		if !timedOut {
+			return done
+		}
 	}
-	return budget > 0 && waiter.TryWaitSubmission(index, budget)
+	return false
 }
 
 // MapAsync initiates a buffer map without blocking the caller.

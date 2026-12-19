@@ -6,6 +6,7 @@
 package wgpu_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -387,4 +388,50 @@ func TestBufferMapAsyncStatus(t *testing.T) {
 		t.Errorf("data mismatch")
 	}
 	_ = buf.Unmap()
+}
+
+func TestBufferReadInto(t *testing.T) {
+	instance, adapter, device := createTestDevice(t)
+	defer instance.Release()
+	defer adapter.Release()
+	defer device.Release()
+	buf := createMapReadBuf(t, device, 32)
+	defer buf.Release()
+	want := []byte("0123456789abcdef0123456789abcdef")
+	if err := device.Queue().WriteBuffer(buf, 0, want); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var dst [8]byte
+	if err := (*wgpu.Buffer)(nil).ReadInto(ctx, 0, dst[:]); !errors.Is(err, wgpu.ErrReleased) {
+		t.Fatalf("nil buffer: %v", err)
+	}
+	if err := buf.ReadInto(ctx, 1, dst[:]); !errors.Is(err, wgpu.ErrMapAlignment) {
+		t.Fatalf("unaligned read: %v", err)
+	}
+	for _, offset := range []uint64{8, 16, 0} {
+		if err := buf.ReadInto(ctx, offset, dst[:]); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(dst[:], want[offset:offset+8]) || buf.MapState() != wgpu.MapStateUnmapped {
+			t.Fatalf("offset %d returned %q, state %v", offset, dst, buf.MapState())
+		}
+	}
+	if err := buf.ReadInto(ctx, 32, dst[:]); err == nil {
+		t.Fatal("out of bounds read succeeded")
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := buf.ReadInto(canceled, 0, dst[:]); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := buf.Map(ctx, wgpu.MapModeRead, 0, 8); err != nil {
+		t.Fatal(err)
+	}
+	if err := buf.ReadInto(ctx, 0, dst[:]); !errors.Is(err, wgpu.ErrMapAlreadyMapped) {
+		t.Fatal(err)
+	}
+	if err := buf.Unmap(); err != nil {
+		t.Fatalf("caller mapping lost: %v", err)
+	}
 }

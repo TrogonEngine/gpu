@@ -1758,14 +1758,14 @@ func (d *Device) CreateCommandEncoder(desc *hal.CommandEncoderDescriptor) (hal.C
 
 // TryWaitSubmission waits only for the timeline value captured at map
 // registration. Leave the queue's completion watermark to PollCompleted.
-func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) bool {
+func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) (done, timedOut bool) {
 	if timeout <= 0 || !d.life.TryRLock() {
-		return false
+		return false, false
 	}
 	defer d.life.RUnlock()
 	f := d.timelineFence
 	if f == nil || !f.isTimeline || f.timelineSemaphore == 0 {
-		return false
+		return false, false
 	}
 	info := vk.SemaphoreWaitInfo{
 		SType:          vk.StructureTypeSemaphoreWaitInfo,
@@ -1773,7 +1773,8 @@ func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) bool {
 		PSemaphores:    &f.timelineSemaphore,
 		PValues:        &index,
 	}
-	return d.cmds.WaitSemaphores(d.handle, &info, uint64(timeout)) == vk.Success
+	result := d.cmds.WaitSemaphores(d.handle, &info, uint64(timeout))
+	return result == vk.Success, result == vk.Timeout
 }
 
 // WaitIdle waits for all GPU operations to complete.

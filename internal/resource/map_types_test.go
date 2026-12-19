@@ -56,14 +56,25 @@ func TestMapStateFromCore(t *testing.T) {
 
 type mapWaitSpy struct {
 	hal.Device
-	index  uint64
-	budget time.Duration
-	done   bool
+	index           uint64
+	budget          time.Duration
+	done            bool
+	calls           int
+	timeout         bool
+	completeOnRetry bool
+	cancel          context.CancelFunc
 }
 
-func (s *mapWaitSpy) TryWaitSubmission(index uint64, budget time.Duration) bool {
+func (s *mapWaitSpy) TryWaitSubmission(index uint64, budget time.Duration) (bool, bool) {
+	s.calls++
+	if s.cancel != nil {
+		s.cancel()
+	}
 	s.index, s.budget = index, budget
-	return s.done
+	if s.completeOnRetry && s.calls == 2 {
+		return true, false
+	}
+	return s.done, s.timeout
 }
 
 func TestTryMapWait(t *testing.T) {
@@ -76,7 +87,7 @@ func TestTryMapWait(t *testing.T) {
 		t.Fatal("wait started on canceled context")
 	}
 	if b.tryMapWait(context.Background(), 17) || backend.index != 17 || backend.budget != 250*time.Microsecond {
-		t.Fatal("timeout must fall back after a bounded wait on the registered submission")
+		t.Fatal("driver error must fall back after a bounded wait on the registered submission")
 	}
 	backend.done = true
 	if !b.tryMapWait(context.Background(), 18) || backend.index != 18 {
@@ -85,5 +96,27 @@ func TestTryMapWait(t *testing.T) {
 	view.halDevice = nil
 	if b.tryMapWait(context.Background(), 19) {
 		t.Fatal("unsupported backend reported completion")
+	}
+}
+
+func TestMapWaitRetry(t *testing.T) {
+	backend := &mapWaitSpy{timeout: true, completeOnRetry: true}
+	b := &Buffer{device: &spyDeviceView{halDevice: backend}}
+	if !b.tryMapWait(context.Background(), 6) || backend.calls != 2 || backend.index != 6 {
+		t.Fatal("completion on the second wait was missed")
+	}
+	backend.calls, backend.completeOnRetry = 0, false
+	if b.tryMapWait(context.Background(), 7) || backend.calls != 2 || backend.index != 7 {
+		t.Fatal("expected two bounded waits on submission 7")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	backend.calls, backend.cancel = 0, cancel
+	if b.tryMapWait(ctx, 8) || backend.calls != 1 {
+		t.Fatal("retried after cancellation")
+	}
+	backend.calls, backend.timeout, backend.cancel = 0, false, nil
+	if b.tryMapWait(context.Background(), 9) || backend.calls != 1 {
+		t.Fatal("retried a driver error")
 	}
 }
