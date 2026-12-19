@@ -195,6 +195,11 @@ func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uin
 // isValid reports whether slot i holds a group compatible with the layout
 // the current pipeline expects there (Rust compat Entry::is_valid).
 func (b *Binder) isValid(i uint32) bool {
+	// CheckCompatibility already compared every expected layout. A pipeline
+	// or assigned layout change invalidates that result before the next bind.
+	if b.compatible {
+		return b.expected[i] != nil && b.payloads[i].group != nil
+	}
 	exp, asg := b.expected[i], b.assigned[i]
 	return exp != nil && asg != nil && b.payloads[i].group != nil && asg.IsCompatibleWith(exp)
 }

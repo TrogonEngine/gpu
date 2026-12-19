@@ -327,3 +327,47 @@ func TestBinderMaterialSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBinderValidatedSlotsAfterChanges(t *testing.T) {
+	var b Binder
+	pass := &recordingBindPass{}
+	a, twin, other := rebindLayout(true), rebindLayout(true), rebindLayout(false)
+	b.UpdateExpectations([]*resource.BindGroupLayout{a, nil})
+	b.SetGroup(0, rebindGroup(twin), nil)
+	b.SetGroup(1, rebindGroup(other), nil)
+	if err := b.CheckCompatibility(); err != nil {
+		t.Fatal(err)
+	}
+	b.BindValid(pass, 0)
+	expectBound(t, "validated pipeline with unused slot", pass, 0)
+	b.SetGroup(0, rebindGroup(other), nil)
+	b.BindValid(pass, 0)
+	expectBound(t, "incompatible replacement", pass)
+	b.UpdateExpectations([]*resource.BindGroupLayout{other, other})
+	if err := b.CheckCompatibility(); err != nil {
+		t.Fatal(err)
+	}
+	b.BindValid(pass, 0)
+	expectBound(t, "second pipeline", pass, 0, 1)
+	b.UpdateExpectations([]*resource.BindGroupLayout{a, other})
+	b.BindValid(pass, 0)
+	expectBound(t, "changed expectation", pass, 1)
+}
+
+func BenchmarkBinderEquivalentLayouts(b *testing.B) {
+	var binder Binder
+	binder.UpdateExpectations([]*resource.BindGroupLayout{rebindLayout(false)})
+	layout := rebindLayout(false)
+	groups := [2]*resource.BindGroup{rebindGroup(layout), rebindGroup(layout)}
+	pass := &recordingBindPass{}
+	i := 0
+	for b.Loop() {
+		binder.SetGroup(0, groups[i], nil)
+		if err := binder.CheckCompatibility(); err != nil {
+			b.Fatal(err)
+		}
+		binder.Flush(pass)
+		pass.calls = pass.calls[:0]
+		i ^= 1
+	}
+}

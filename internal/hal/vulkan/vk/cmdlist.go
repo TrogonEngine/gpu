@@ -272,7 +272,10 @@ func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoin
 		c := l.chunks[l.cur]
 		if c.n < cmdChunkRecords && c.used < cmdChunkWords {
 			c.data[c.used] = uint64(set)
-			c.recs[c.n] = cmdRecord{op: opBindDescriptorSet, cb: cb, data: uint32(c.used), args: [7]uint64{uint64(uint32(bindPoint)), uint64(layout), uint64(index)}}
+			r := &c.recs[c.n]
+			r.op, r.cb, r.data = opBindDescriptorSet, cb, uint32(c.used)
+			r.args[0], r.args[1], r.args[2] = uint64(uint32(bindPoint)), uint64(layout), uint64(index)
+			clear(r.args[3:])
 			c.n++
 			c.used++
 			return

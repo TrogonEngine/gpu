@@ -370,3 +370,53 @@ func BenchmarkPrepareDrawBatch(b *testing.B) {
 		l.Discard()
 	}
 }
+
+func BenchmarkPrepareMaterialBatch(b *testing.B) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{cmdDraw: p, cmdDrawIndexed: p, cmdBindDescriptorSets: p})
+	l.SetHold(true)
+	b.ReportAllocs()
+	for b.Loop() {
+		for i := range 512 {
+			l.BindDescriptorSet(1, PipelineBindPointGraphics, 2, 0, DescriptorSet(1+i%16), nil)
+			if i%2 == 0 {
+				l.Draw(1, 3, 1, 0, 0)
+			} else {
+				l.DrawIndexed(1, 6, 1, 0, -2, 0)
+			}
+		}
+		clear(l.prepareBatch())
+		l.Discard()
+	}
+}
+
+// Reuse slots with all eight arguments populated. The shorter draw calls and
+// the static binding must never inherit offset counts or pointers.
+func TestPrepareBatchReusesDynamicBindings(t *testing.T) {
+	var fn byte
+	p := unsafe.Pointer(&fn)
+	l := NewCmdList(&Commands{cmdDraw: p, cmdDrawIndexed: p, cmdBindDescriptorSets: p})
+	l.SetHold(true)
+	for range 3 {
+		l.BindDescriptorSet(7, PipelineBindPointGraphics, 2, 1, 3, []uint32{512})
+	}
+	for _, call := range l.prepareBatch() {
+		if call.Args[6] != 1 || call.Args[7] == 0 {
+			t.Fatalf("missing dynamic offset in %+v", call)
+		}
+	}
+	l.Discard()
+	l.Draw(8, 3, 2, 1, 9)
+	l.DrawIndexed(9, 4, 3, 2, -1, 8)
+	l.BindDescriptorSet(10, PipelineBindPointGraphics, 4, 2, 6, nil)
+	calls := l.prepareBatch()
+	if len(calls) != 3 || calls[0].Args != [8]uintptr{8, 3, 2, 1, 9} ||
+		calls[1].Args != [8]uintptr{9, 4, 3, 2, 0xffffffff, 8} {
+		t.Fatalf("draw calls after reuse = %+v", calls)
+	}
+	set := &l.chunks[0].data[0]
+	if *set != 6 || calls[2].Args != [8]uintptr{10, 0, 4, 2, 1, uintptr(unsafe.Pointer(set))} {
+		t.Fatalf("static binding after reuse = %+v", calls[2])
+	}
+}

@@ -57,9 +57,15 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	dst.FixedArgs = 0
 	switch r.op {
 	case opDraw:
-		dst.Fn, dst.Args = c.cmdDraw, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3])}
+		dst.Fn = c.cmdDraw
+		dst.Args[0], dst.Args[1], dst.Args[2] = cb, uintptr(a[0]), uintptr(a[1])
+		dst.Args[3], dst.Args[4] = uintptr(a[2]), uintptr(a[3])
+		clear(dst.Args[5:])
 	case opDrawIndexed:
-		dst.Fn, dst.Args = c.cmdDrawIndexed, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), uintptr(a[4])}
+		dst.Fn = c.cmdDrawIndexed
+		dst.Args[0], dst.Args[1], dst.Args[2] = cb, uintptr(a[0]), uintptr(a[1])
+		dst.Args[3], dst.Args[4], dst.Args[5] = uintptr(a[2]), uintptr(a[3]), uintptr(a[4])
+		clear(dst.Args[6:])
 	case opBindPipeline:
 		dst.Fn, dst.Args = c.cmdBindPipeline, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1])}
 	case opBindDescriptorSet:
@@ -67,7 +73,10 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 		if a[3] > 0 {
 			offsets = ptr(r.data + 1)
 		}
-		dst.Fn, dst.Args = c.cmdBindDescriptorSets, [8]uintptr{cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 1, ptr(r.data), uintptr(a[3]), offsets}
+		dst.Fn = c.cmdBindDescriptorSets
+		dst.Args[0], dst.Args[1], dst.Args[2] = cb, uintptr(a[0]), uintptr(a[1])
+		dst.Args[3], dst.Args[4], dst.Args[5] = uintptr(a[2]), 1, ptr(r.data)
+		dst.Args[6], dst.Args[7] = uintptr(a[3]), offsets
 	case opBindVertexBuffer:
 		dst.Fn, dst.Args = c.cmdBindVertexBuffers, [8]uintptr{cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data + 1)}
 	case opBindIndexBuffer:
