@@ -4,6 +4,8 @@ package wgpu
 
 import (
 	"testing"
+
+	"github.com/trogonengine/gpu/internal/teststack"
 )
 
 // The zero-value contract of the public ComputePassEncoder (ADR-070 §6, S6).
@@ -28,6 +30,7 @@ func TestComputePassEncoderZeroValuePanics(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			teststack.BeforeFault()
 			defer func() {
 				if recover() == nil {
 					t.Fatalf("%s on a zero-value ComputePassEncoder did not panic", tt.name)

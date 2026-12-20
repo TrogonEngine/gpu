@@ -17,6 +17,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/trogonengine/gpu/internal/teststack"
+
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/gpu/internal/core"
@@ -219,6 +221,7 @@ func TestCreateBindGroupZeroValueEntries(t *testing.T) {
 	})
 
 	t.Run("zero Buffer panics as before the move (P2-CORE-034 window-temporary)", func(t *testing.T) {
+		teststack.BeforeFault()
 		defer func() {
 			if recover() == nil {
 				t.Fatal("a zero-value Buffer entry must panic exactly as it did before the move")

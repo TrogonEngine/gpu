@@ -5,6 +5,8 @@ package wgpu
 import (
 	"testing"
 
+	"github.com/trogonengine/gpu/internal/teststack"
+
 	"github.com/trogonengine/gpu/internal/hal/noop"
 )
 
@@ -36,6 +38,7 @@ func TestCommandEncoderZeroValuePanics(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			teststack.BeforeFault()
 			defer func() {
 				if recover() == nil {
 					t.Fatalf("%s on a zero-value CommandEncoder did not panic", test.name)
@@ -50,6 +53,7 @@ func TestCommandEncoderZeroValuePanics(t *testing.T) {
 // TestCommandEncoderNilReceiverPanics checks the nil receiver, which panicked
 // before the move on the first field read.
 func TestCommandEncoderNilReceiverPanics(t *testing.T) {
+	teststack.BeforeFault()
 	defer func() {
 		if recover() == nil {
 			t.Fatal("Finish on a nil *CommandEncoder did not panic")

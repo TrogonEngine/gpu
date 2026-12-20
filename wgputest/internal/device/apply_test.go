@@ -5,12 +5,17 @@
 
 package device
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/trogonengine/gpu/internal/teststack"
+)
 
 // TestApplyNilOptionPanics pins the pre-move semantics: an Option is a function, so a nil one panics
 // through the call. Skipping it would make NewNoopDevice(nil) succeed where it used to panic — a silent
 // public behavior change hidden in an internal move.
 func TestApplyNilOptionPanics(t *testing.T) {
+	teststack.BeforeFault()
 	defer func() {
 		if recover() == nil {
 			t.Fatal("Apply with a nil option did not panic; a nil Option must stay a programming error")
