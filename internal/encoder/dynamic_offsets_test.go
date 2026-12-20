@@ -72,3 +72,23 @@ func TestValidateDynamicOffsets(t *testing.T) {
 		t.Fatalf("offsets for a group without dynamic bindings: error = %v, want %v", err, errDynamicOffsetCount)
 	}
 }
+
+// Only a static group with no supplied offsets can bypass offset validation.
+// Device limits must still apply to that group.
+func TestStaticGroupValidationBoundary(t *testing.T) {
+	limits := gputypes.DefaultLimits()
+	limits.MaxBindGroups = 2
+	static := rebindGroup(rebindLayout(false))
+	if err := ValidateSetBindGroup("RenderPass", 1, static, nil, &limits); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateSetBindGroup("RenderPass", 2, static, nil, &limits); err == nil {
+		t.Fatal("static binding bypassed the device slot limit")
+	}
+	if err := ValidateSetBindGroup("RenderPass", 1, static, []uint32{0}, &limits); !errors.Is(err, errDynamicOffsetCount) {
+		t.Fatalf("extra offset on static group returned %v", err)
+	}
+	if err := ValidateSetBindGroup("ComputePass", 1, dynamicOffsetsTestGroup(), nil, &limits); !errors.Is(err, errDynamicOffsetCount) {
+		t.Fatalf("missing offsets on dynamic group returned %v", err)
+	}
+}

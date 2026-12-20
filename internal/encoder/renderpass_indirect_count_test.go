@@ -87,6 +87,15 @@ func TestValidateIndirectCountBuffers(t *testing.T) {
 			wantErr:      core.ErrDrawIndirectOffsetAlignment,
 		},
 		{
+			name:         "count offset beyond addressable range",
+			indirect:     indexedIndirect,
+			count:        count,
+			countOff:     ^uint64(0) - 3,
+			maxDrawCount: 1,
+			stride:       indirect.DrawIndexedIndirectRecordSize,
+			wantErr:      core.ErrDrawIndirectBufferOverrun,
+		},
+		{
 			name:         "count buffer overrun",
 			indirect:     indirectBuffer,
 			count:        shortCount,

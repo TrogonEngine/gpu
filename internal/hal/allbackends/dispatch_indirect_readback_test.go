@@ -7,6 +7,7 @@ package allbackends_test
 
 import (
 	"encoding/binary"
+	"errors"
 	"testing"
 
 	"github.com/gogpu/gputypes"
@@ -132,18 +133,7 @@ func newIndirectRig(t *testing.T, device *wgpu.Device) *indirectRig {
 // order after all are recorded, and returns the invocation count.
 func (r *indirectRig) run(t *testing.T, encoders [][]uint64) uint32 {
 	t.Helper()
-	counter := newPublicBuffer(t, r.device, 16, wgpu.BufferUsageStorage|wgpu.BufferUsageCopyDst|wgpu.BufferUsageCopySrc)
-	staging := newPublicBuffer(t, r.device, 16, wgpu.BufferUsageCopyDst|wgpu.BufferUsageMapRead)
-	if err := r.device.Queue().WriteBuffer(counter, 0, make([]byte, 16)); err != nil {
-		t.Fatalf("WriteBuffer(counter): %v", err)
-	}
-	bg, err := r.device.CreateBindGroup(&wgpu.BindGroupDescriptor{
-		Label: "indirect-counter", Layout: r.bgl,
-		Entries: []wgpu.BindGroupEntry{{Binding: 0, Buffer: counter, Size: 16}},
-	})
-	if err != nil {
-		t.Fatalf("CreateBindGroup: %v", err)
-	}
+	counter, staging, bg := r.newCounter(t)
 	defer bg.Release()
 
 	cmds := make([]*wgpu.CommandBuffer, 0, len(encoders))
@@ -164,7 +154,24 @@ func (r *indirectRig) run(t *testing.T, encoders [][]uint64) uint32 {
 	return readPublicBuffer(t, staging, 1)[0]
 }
 
-func (r *indirectRig) record(t *testing.T, bg *wgpu.BindGroup, offsets []uint64) *wgpu.CommandBuffer {
+func (r *indirectRig) newCounter(t *testing.T) (*wgpu.Buffer, *wgpu.Buffer, *wgpu.BindGroup) {
+	t.Helper()
+	counter := newPublicBuffer(t, r.device, 16, wgpu.BufferUsageStorage|wgpu.BufferUsageCopyDst|wgpu.BufferUsageCopySrc)
+	staging := newPublicBuffer(t, r.device, 16, wgpu.BufferUsageCopyDst|wgpu.BufferUsageMapRead)
+	if err := r.device.Queue().WriteBuffer(counter, 0, make([]byte, 16)); err != nil {
+		t.Fatalf("WriteBuffer(counter): %v", err)
+	}
+	bg, err := r.device.CreateBindGroup(&wgpu.BindGroupDescriptor{
+		Label: "indirect-counter", Layout: r.bgl,
+		Entries: []wgpu.BindGroupEntry{{Binding: 0, Buffer: counter, Size: 16}},
+	})
+	if err != nil {
+		t.Fatalf("CreateBindGroup: %v", err)
+	}
+	return counter, staging, bg
+}
+
+func (r *indirectRig) begin(t *testing.T, bg *wgpu.BindGroup) (*wgpu.CommandEncoder, *wgpu.ComputePassEncoder) {
 	t.Helper()
 	enc, err := r.device.CreateCommandEncoder(nil)
 	if err != nil {
@@ -176,6 +183,12 @@ func (r *indirectRig) record(t *testing.T, bg *wgpu.BindGroup, offsets []uint64)
 	}
 	pass.SetPipeline(r.pipeline)
 	pass.SetBindGroup(0, bg, nil)
+	return enc, pass
+}
+
+func (r *indirectRig) record(t *testing.T, bg *wgpu.BindGroup, offsets []uint64) *wgpu.CommandBuffer {
+	t.Helper()
+	enc, pass := r.begin(t, bg)
 	for _, off := range offsets {
 		pass.DispatchIndirect(r.args, off)
 	}
@@ -187,6 +200,69 @@ func (r *indirectRig) record(t *testing.T, bg *wgpu.BindGroup, offsets []uint64)
 		t.Fatalf("Finish: %v", err)
 	}
 	return cmd
+}
+
+// Bind just once. The direct dispatch after a rejected indirect dispatch
+// must still see the user's pipeline and counter, even across batch flushes.
+func TestDispatchIndirectRestoresState(t *testing.T) {
+	forEachIndirectDevice(t, func(t *testing.T, device *wgpu.Device) {
+		r := newIndirectRig(t, device)
+		counter, staging, bg := r.newCounter(t)
+		defer bg.Release()
+		other := newPublicBuffer(t, device, 16, wgpu.BufferUsageIndirect|wgpu.BufferUsageCopyDst)
+		if err := device.Queue().WriteBuffer(other, 0, []byte{2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
+		enc, pass := r.begin(t, bg)
+		const rounds = 96
+		for range rounds {
+			pass.DispatchIndirect(r.args, 268) // 6 invocations
+			pass.DispatchIndirect(r.args, 280) // rejected
+			pass.Dispatch(3, 1, 1)
+			pass.DispatchIndirect(r.args, 12) // 4 invocations
+			pass.DispatchIndirect(other, 0)   // 2 invocations
+		}
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+		enc.CopyBufferToBuffer(counter, 0, staging, 0, 16)
+		cmd, err := enc.Finish()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := device.Queue().Submit(cmd); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := readPublicBuffer(t, staging, 1)[0], uint32(rounds*(6+3+4+2)); got != want {
+			t.Errorf("mixed dispatches: %d invocations, want %d", got, want)
+		}
+	})
+}
+
+func TestDispatchIndirectArgumentBounds(t *testing.T) {
+	forEachIndirectDevice(t, func(t *testing.T, device *wgpu.Device) {
+		r := newIndirectRig(t, device)
+		const last = dispatchIndirectArgsSize - 12
+		if got := r.run(t, [][]uint64{{12, last}}); got != 4 {
+			t.Errorf("zero workgroups at final valid offset: got %d invocations, want 4", got)
+		}
+		_, _, bg := r.newCounter(t)
+		defer bg.Release()
+		for _, offset := range []uint64{last + 4, ^uint64(0) - 3} {
+			enc, pass := r.begin(t, bg)
+			pass.DispatchIndirect(r.args, offset)
+			if err := pass.End(); !errors.Is(err, wgpu.ErrDispatchIndirectBufferOverrun) {
+				t.Errorf("offset %d: End returned %v, want buffer overrun", offset, err)
+			}
+			cmd, err := enc.Finish()
+			if cmd != nil {
+				cmd.Release()
+			}
+			if !errors.Is(err, wgpu.ErrDispatchIndirectBufferOverrun) {
+				t.Errorf("offset %d: got %v, want buffer overrun", offset, err)
+			}
+		}
+	})
 }
 
 // forEachIndirectDevice runs fn on every backend that has an adapter with

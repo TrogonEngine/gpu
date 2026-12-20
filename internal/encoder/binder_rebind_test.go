@@ -229,10 +229,10 @@ func TestBinderChecksFollowState(t *testing.T) {
 	})
 	g1 := rebindGroup(l1)
 	var b Binder
-	late := func(size uint64) [core.MaxBindGroups]pipeline.LateSizedBufferGroup {
+	late := func(size uint64) *[core.MaxBindGroups]pipeline.LateSizedBufferGroup {
 		var groups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 		groups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{size}}
-		return groups
+		return &groups
 	}
 	check := func(step string, wantCompat, wantLate bool) {
 		t.Helper()
@@ -308,7 +308,7 @@ func TestBinderMaterialSwitch(t *testing.T) {
 	b.UpdateExpectations([]*resource.BindGroupLayout{layout})
 	var late [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	late[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(late)
+	b.UpdateLateBufferBindingsFromPipeline(&late)
 	b.SetGroup(0, material(128), nil)
 	if b.CheckCompatibility() != nil || b.CheckLateBufferBindings() != nil {
 		t.Fatal("valid initial group rejected")
@@ -422,4 +422,20 @@ func TestBinderStaticReplacementDropsOffsets(t *testing.T) {
 		t.Fatalf("offsets after replacing the first group: %+v", pass.calls)
 	}
 	expectBound(t, "replacement and remaining slot", pass, 0, 1)
+}
+
+func BenchmarkBinderOffsetChanges(b *testing.B) {
+	layout := rebindLayout(true)
+	group := rebindGroup(layout)
+	var binder Binder
+	binder.UpdateExpectations([]*resource.BindGroupLayout{layout})
+	var offset [1]uint32
+	b.ReportAllocs()
+	for b.Loop() {
+		offset[0] ^= 256
+		binder.SetGroup(0, group, offset[:])
+		if binder.TakeRebindStart() != 0 {
+			b.Fatal("offset did not trigger binding")
+		}
+	}
 }

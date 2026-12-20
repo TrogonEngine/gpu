@@ -1796,11 +1796,7 @@ func (e *ComputePassEncoder) End() {
 		l.WriteTimestamp(enc.active, vk.PipelineStageBottomOfPipeBit, t.pool, t.index)
 	}
 
-	// Global memory barrier: compute writes → everything after.
-	enc.computeMemoryBarrier(
-		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit|vk.PipelineStageTransferBit|vk.PipelineStageHostBit),
-		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessTransferReadBit|vk.AccessTransferWriteBit|vk.AccessHostReadBit),
-	)
+	enc.finishComputeWrites()
 	enc.endComputeBatch()
 
 	// Return to pool for reuse.
@@ -1808,6 +1804,40 @@ func (e *ComputePassEncoder) End() {
 	e.pipeline = nil
 	e.endTimestamp = passEndTimestamp{}
 	computePassPool.Put(e)
+}
+
+func (e *CommandEncoder) finishComputeWrites() {
+	// Global memory barrier: compute writes → everything after.
+	e.computeMemoryBarrier(
+		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit|vk.PipelineStageTransferBit|vk.PipelineStageHostBit),
+		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessTransferReadBit|vk.AccessTransferWriteBit|vk.AccessHostReadBit),
+	)
+}
+
+// TryBatchIndirectValidation keeps the two logical pass boundaries and their
+// memory dependencies in one Vulkan command list. The caller restores user
+// bindings before dispatching from scratch.
+func (e *ComputePassEncoder) TryBatchIndirectValidation(pipeline hal.ComputePipeline, dst, src hal.BindGroup, scratch hal.Buffer) bool {
+	enc := e.encoder
+	if enc == nil || !enc.computeBatch || enc.active == 0 || e.endTimestamp.pool != 0 {
+		return false
+	}
+
+	enc.finishComputeWrites()
+	enc.TransitionBuffers([]hal.BufferBarrier{{
+		Buffer: scratch,
+		Usage:  hal.BufferUsageTransition{OldUsage: gputypes.BufferUsageIndirect, NewUsage: gputypes.BufferUsageStorage},
+	}})
+	e.SetPipeline(pipeline)
+	e.SetBindGroup(0, dst, nil)
+	e.SetBindGroup(1, src, nil)
+	e.Dispatch(1, 1, 1)
+	enc.finishComputeWrites()
+	enc.TransitionBuffers([]hal.BufferBarrier{{
+		Buffer: scratch,
+		Usage:  hal.BufferUsageTransition{OldUsage: gputypes.BufferUsageStorage, NewUsage: gputypes.BufferUsageIndirect},
+	}})
+	return true
 }
 
 // SetPipeline sets the compute pipeline.

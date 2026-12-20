@@ -31,16 +31,6 @@ type RenderPassEncoder struct {
 	encoder *CommandEncoder
 }
 
-// newRenderPassEncoder builds the public pass over the destination's. The
-// start value carries the core pass, the wgputest hooks and the read-only
-// flags — the destination reads them for the bundle checks.
-func newRenderPassEncoder(start *encoder.RenderPassStart, e *CommandEncoder) *RenderPassEncoder {
-	return &RenderPassEncoder{
-		impl:    encoder.NewRenderPassEncoder(start, e.impl),
-		encoder: e,
-	}
-}
-
 // SetPipeline sets the active render pipeline.
 func (p *RenderPassEncoder) SetPipeline(pipeline *RenderPipeline) {
 	if pipeline == nil {

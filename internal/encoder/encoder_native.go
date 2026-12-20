@@ -57,7 +57,10 @@ type CommandEncoder struct {
 	// submit-time validation (VAL-B5). At Submit, each bind group is checked
 	// for destroyed state. Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups
 	// (device/queue.rs:1815-1817).
-	usedBindGroups map[*resource.BindGroup]struct{}
+	// The value identifies the last render pass that merged the group's
+	// resources. Zero tracks lifetime only for compute dispatches.
+	usedBindGroups map[*resource.BindGroup]uint64
+	renderPassID   uint64
 
 	// usedQuerySets tracks query sets referenced during encoding for
 	// submit-time validation. At Submit, a set whose HAL query set is gone
@@ -196,6 +199,19 @@ func (e *CommandEncoder) TrackRef(ref *core.ResourceRef) {
 	}
 }
 
+// A reference held anywhere in this encoder stays live until the same
+// submission completes. Check only the last few entries so alternating
+// pipelines need no extra clones and unique pipelines cost bounded work.
+func (e *CommandEncoder) trackPipelineRef(ref *core.ResourceRef) {
+	refs := e.trackedRefs
+	for i := len(refs) - 1; i >= 0 && i >= len(refs)-4; i-- {
+		if refs[i] == ref {
+			return
+		}
+	}
+	e.TrackRef(ref)
+}
+
 // UsedBuffers returns the buffers the encoder recorded for submit-time
 // validation, or nil. It backs the root package's white-box tests of the copy
 // path, which assert that a skipped copy tracks nothing; the sets themselves
@@ -251,17 +267,17 @@ func (e *CommandEncoder) trackTexture(tex *resource.Texture) {
 	}
 }
 
-// trackBindGroup records a bind group reference for submit-time validation (VAL-B5).
+// trackBindGroupUsage records a bind group reference for submit-time validation (VAL-B5).
 // The map is lazily initialized to avoid allocation when no bind groups are used.
 // Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups (device/queue.rs:1815-1817).
-func (e *CommandEncoder) TrackBindGroup(bg *resource.BindGroup) {
+func (e *CommandEncoder) trackBindGroupUsage(bg *resource.BindGroup, passID uint64) {
 	if bg == nil {
 		return
 	}
 	if e.usedBindGroups == nil {
-		e.usedBindGroups = make(map[*resource.BindGroup]struct{})
+		e.usedBindGroups = make(map[*resource.BindGroup]uint64)
 	}
-	e.usedBindGroups[bg] = struct{}{}
+	e.usedBindGroups[bg] = passID
 }
 
 // trackQuerySet records a query set reference for submit-time validation and,
@@ -377,22 +393,8 @@ func (e *CommandEncoder) transitionCopyBuffers(raw hal.CommandEncoder, requests 
 	e.copyScratch.bufferBarriers = barriers[:0]
 }
 
-// RenderPassStart is what BeginRenderPass hands to the public pass wrapper:
-// the core pass over which the wrapper records, the wgputest recorder and the
-// pass's dense index when one is installed, and the depth/stencil read-only
-// flags a bundle executed in the pass is validated against.
-type RenderPassStart struct {
-	Core            *core.CoreRenderPassEncoder
-	Test            core.TestHooks
-	TestPass        int
-	DepthReadOnly   bool
-	StencilReadOnly bool
-}
-
-// BeginRenderPass begins a render pass.
-// The returned RenderPassStart carries the core pass the public
-// RenderPassEncoder records through.
-func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassStart, error) {
+// BeginRenderPass starts recording a render pass on this encoder.
+func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
 	if e.released {
 		return nil, core.ErrReleased
 	}
@@ -411,9 +413,9 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 		return nil, err
 	}
 
-	start := &RenderPassStart{Core: corePass}
+	e.renderPassID++
+	pass := &RenderPassEncoder{core: corePass, encoder: e, test: e.test, passID: e.renderPassID}
 	if e.test != nil {
-		start.Test = e.test
 		label := ""
 		var loadOps []gputypes.LoadOp
 		var clears []gputypes.Color
@@ -428,29 +430,20 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 				}
 			}
 		}
-		start.TestPass = e.test.PassBegan(e.testEncoder, false, label, loadOps, clears)
+		pass.testPass = e.test.PassBegan(e.testEncoder, false, label, loadOps, clears)
 	}
 	if desc != nil && desc.DepthStencilAttachment != nil {
 		ds := desc.DepthStencilAttachment
-		start.DepthReadOnly, start.StencilReadOnly = ds.DepthReadOnly, ds.StencilReadOnly
+		pass.depthReadOnly, pass.stencilReadOnly = ds.DepthReadOnly, ds.StencilReadOnly
 	}
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	return start, nil
+	return pass, nil
 }
 
-// ComputePassStart is RenderPassStart for a compute pass.
-type ComputePassStart struct {
-	Core     *core.CoreComputePassEncoder
-	Test     core.TestHooks
-	TestPass int
-}
-
-// BeginComputePass begins a compute pass.
-// The returned ComputePassStart carries the core pass the public
-// ComputePassEncoder records through.
-func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassStart, error) {
+// BeginComputePass starts recording a compute pass on this encoder.
+func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassEncoder, error) {
 	if e.released {
 		return nil, core.ErrReleased
 	}
@@ -479,16 +472,15 @@ func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*Compute
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	start := &ComputePassStart{Core: corePass}
+	pass := &ComputePassEncoder{core: corePass, encoder: e, test: e.test}
 	if e.test != nil {
-		start.Test = e.test
 		label := ""
 		if desc != nil {
 			label = desc.Label
 		}
-		start.TestPass = e.test.PassBegan(e.testEncoder, true, label, nil, nil)
+		pass.testPass = e.test.PassBegan(e.testEncoder, true, label, nil, nil)
 	}
-	return start, nil
+	return pass, nil
 }
 
 // CopyBufferToBuffer copies data between buffers.
@@ -1304,7 +1296,7 @@ type CommandBuffer struct {
 	// Validated at Submit time: destroyed bind groups cause an error.
 	// Matches Rust wgpu-core's cmd_buf_data.trackers.bind_groups
 	// (device/queue.rs:1815-1817).
-	usedBindGroups map[*resource.BindGroup]struct{}
+	usedBindGroups map[*resource.BindGroup]uint64
 
 	// usedQuerySets tracks all query sets referenced during encoding.
 	// Validated at Submit time: a set whose HAL query set is gone causes an
@@ -1359,6 +1351,7 @@ func (cb *CommandBuffer) Release() {
 	core.RecycleRefList(cb.trackedRefs)
 	cb.trackedRefs = nil
 	cb.dropUsedSets()
+	cb.DropTrackers()
 	cb.ReleaseInternal()
 }
 
@@ -1387,8 +1380,8 @@ func (cb *CommandBuffer) MarkSubmitted() {
 // IsSubmitted reports whether the command buffer has been submitted.
 func (cb *CommandBuffer) IsSubmitted() bool { return cb.submitted }
 
-// DropTrackers releases the command buffer's encoding-time usage trackers once
-// the queue has merged them into the device trackers (Queue.Submit's
+// DropTrackers releases the command buffer's encoding-time usage trackers on
+// release or once the queue has merged them into the device trackers (Queue.Submit's
 // postSubmit). A submitted command buffer cannot be resubmitted, so nothing
 // reads them again; keeping the reference would let a retained submitted handle
 // pin the encoder's two trackers (P1-CORE-046).
@@ -1411,7 +1404,14 @@ func NewTestCommandBuffer(coreBuf *core.CoreCommandBuffer, device DeviceHost) *C
 // submit path, which build a command buffer around the sets and check that
 // Release and MarkSubmitted drop them.
 func (cb *CommandBuffer) SetUsedSetsForTest(buffers map[*resource.Buffer]struct{}, textures map[*resource.Texture]struct{}, groups map[*resource.BindGroup]struct{}) {
-	cb.usedBuffers, cb.usedTextures, cb.usedBindGroups = buffers, textures, groups
+	cb.usedBuffers, cb.usedTextures = buffers, textures
+	cb.usedBindGroups = nil
+	if groups != nil {
+		cb.usedBindGroups = make(map[*resource.BindGroup]uint64, len(groups))
+		for bg := range groups {
+			cb.usedBindGroups[bg] = 0
+		}
+	}
 }
 
 // TrackedRefs returns the ResourceRefs the command buffer holds, or nil. It
@@ -1448,7 +1448,7 @@ func (cb *CommandBuffer) UsedBuffers() map[*resource.Buffer]struct{} { return cb
 func (cb *CommandBuffer) UsedTextures() map[*resource.Texture]struct{} { return cb.usedTextures }
 
 // UsedBindGroups returns the bind groups referenced during encoding (VAL-B5).
-func (cb *CommandBuffer) UsedBindGroups() map[*resource.BindGroup]struct{} {
+func (cb *CommandBuffer) UsedBindGroups() map[*resource.BindGroup]uint64 {
 	return cb.usedBindGroups
 }
 

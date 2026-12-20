@@ -3,8 +3,10 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/trogonengine/gpu/internal/core/track"
 	"github.com/trogonengine/gpu/internal/hal"
@@ -215,15 +217,15 @@ func (e *CoreCommandEncoder) scopeBarriersLocked(
 	bufferBarriers := scope.bufferBarriers[:0]
 	if tracker := e.mutable.bufferTracker; tracker != nil {
 		scope.bufferTransitions = tracker.AppendFromScope(scope.bufferTransitions[:0], scope.buffers)
-		for _, transition := range scope.bufferTransitions {
-			if raw := scope.resolveBuffer(transition.Index, guard); raw != nil {
-				bufferBarriers = append(bufferBarriers, transition.IntoHAL(raw))
-			}
+		if len(scope.bufferTransitions) >= 128 {
+			bufferBarriers = scope.appendSortedBufferBarriers(bufferBarriers, guard)
+		} else {
+			bufferBarriers = scope.appendLinearBufferBarriers(bufferBarriers, guard)
 		}
 	}
 	scope.bufferBarriers = bufferBarriers
 	textureBarriers := scope.textureBarriers[:0]
-	if tracker := e.mutable.textureTracker; tracker != nil {
+	if tracker := e.mutable.textureTracker; tracker != nil && !scope.textures.IsEmpty() {
 		// The transitions of one texture's subresources come together.
 		resolvedIndex := track.InvalidTrackerIndex
 		var resolvedTexture hal.Texture
@@ -240,6 +242,37 @@ func (e *CoreCommandEncoder) scopeBarriersLocked(
 	}
 	scope.textureBarriers = textureBarriers
 	return bufferBarriers, textureBarriers
+}
+
+func (s *passUsageScope) appendLinearBufferBarriers(out []hal.BufferBarrier, guard SnatchGuard) []hal.BufferBarrier {
+	for _, transition := range s.bufferTransitions {
+		if raw := s.resolveBuffer(transition.Index, guard); raw != nil {
+			out = append(out, transition.IntoHAL(raw))
+		}
+	}
+	return out
+}
+
+// For many transitions, scanning all references per barrier is quadratic.
+// The tracker emits transitions in index order. Sort the private reference
+// list to match and walk both once. Short lists are cheaper to scan directly
+// (BenchmarkPassBufferBarriers).
+func (s *passUsageScope) appendSortedBufferBarriers(out []hal.BufferBarrier, guard SnatchGuard) []hal.BufferBarrier {
+	refs := s.bufferRefs
+	slices.SortFunc(refs, func(a, b *Buffer) int {
+		return cmp.Compare(a.TrackingData().Index(), b.TrackingData().Index())
+	})
+	for _, transition := range s.bufferTransitions {
+		for len(refs) > 0 && refs[0].TrackingData().Index() < transition.Index {
+			refs = refs[1:]
+		}
+		if len(refs) > 0 && refs[0].TrackingData().Index() == transition.Index {
+			if raw := refs[0].Raw(guard); raw != nil {
+				out = append(out, transition.IntoHAL(raw))
+			}
+		}
+	}
+	return out
 }
 
 func (s *passUsageScope) resolveBuffer(index track.TrackerIndex, guard SnatchGuard) hal.Buffer {
@@ -445,8 +478,8 @@ func (p *CoreComputePassEncoder) FlushDispatch(groups []*BindGroupUsages, indire
 	return p.applyDispatchScope(scope)
 }
 
-// RepeatDispatch reuses the last successful direct dispatch's usage set.
-// The caller must have kept the pipeline and all bind groups unchanged.
+// RepeatDispatch reuses the last successful dispatch's usage set.
+// The caller must have kept the pipeline, bind groups and indirect buffer usage unchanged.
 // Apply the scope every time, including write-after-write barriers.
 func (p *CoreComputePassEncoder) RepeatDispatch() error {
 	if p.ended || p.dispatchScope == nil {

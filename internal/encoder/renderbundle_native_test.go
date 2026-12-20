@@ -136,11 +136,11 @@ func (r *bundleTestRig) beginPass(t *testing.T, color bool) (*CommandEncoder, *R
 		view := newTestTextureView(t, r.device, r.view, tex)
 		desc.ColorAttachments = []RenderPassColorAttachment{{View: view, LoadOp: gputypes.LoadOpClear, StoreOp: gputypes.StoreOpStore}}
 	}
-	start, err := encoder.BeginRenderPass(desc)
+	pass, err := encoder.BeginRenderPass(desc)
 	if err != nil {
 		t.Fatalf("BeginRenderPass() error = %v", err)
 	}
-	return encoder, NewRenderPassEncoder(start, encoder)
+	return encoder, pass
 }
 
 // pipeline returns a pipeline rendering to formats with the given layouts.

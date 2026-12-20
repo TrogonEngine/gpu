@@ -20,11 +20,6 @@ type ComputePassEncoder struct {
 	impl *encoder.ComputePassEncoder
 }
 
-// newComputePassEncoder builds the public pass over the destination's.
-func newComputePassEncoder(start *encoder.ComputePassStart, e *CommandEncoder) *ComputePassEncoder {
-	return &ComputePassEncoder{impl: encoder.NewComputePassEncoder(start, e.impl)}
-}
-
 // SetPipeline sets the active compute pipeline.
 func (p *ComputePassEncoder) SetPipeline(pipeline *ComputePipeline) {
 	p.impl.SetPipeline(encoderComputePipeline(pipeline))

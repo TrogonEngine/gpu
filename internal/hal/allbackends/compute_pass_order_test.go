@@ -26,13 +26,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `
 
-// argsShader writes the dispatch arguments (1, 1, 1).
+// argsShader alternates between one and zero workgroups at the same offset.
 const argsShader = `
 @group(0) @binding(0) var<storage, read_write> a: array<u32>;
 
 @compute @workgroup_size(1)
 fn main() {
-    a[0] = 1u;
+    a[0] = 1u - a[0];
     a[1] = 1u;
     a[2] = 1u;
 }
@@ -100,20 +100,28 @@ func TestComputePassDispatchOrder(t *testing.T) {
 				pass.SetBindGroup(0, dblBG, nil)
 				pass.Dispatch(1, 1, 1)
 			}
-			pass.SetPipeline(writeArgs)
-			pass.SetBindGroup(0, argsBG, nil)
-			pass.Dispatch(1, 1, 1)
-			pass.SetPipeline(addOne)
-			pass.SetBindGroup(0, addBG, nil)
-			pass.DispatchIndirect(args, 0)
+			// Reusing a cached argument value or moving validation past
+			// the next GPU write changes which additions get doubled.
+			for range 3 {
+				pass.SetPipeline(writeArgs)
+				pass.SetBindGroup(0, argsBG, nil)
+				pass.Dispatch(1, 1, 1)
+				pass.SetPipeline(addOne)
+				pass.SetBindGroup(0, addBG, nil)
+				pass.DispatchIndirect(args, 0)
+				pass.SetPipeline(double)
+				pass.SetBindGroup(0, dblBG, nil)
+				pass.Dispatch(1, 1, 1)
+			}
 			if err := pass.End(); err != nil {
 				t.Fatalf("End: %v", err)
 			}
 			enc.CopyBufferToBuffer(data, 0, staging, 0, size)
 		})
 
-		// x -> 2(x+1) twelve times from 0 is 2^13 - 2; the indirect dispatch adds one.
-		const want = 1<<(pairs+1) - 2 + 1
+		// x -> 2(x+1) twelve times from 0, followed by x -> 2(x + args.x) for 1, 0, 1.
+		const start = 1<<(pairs+1) - 2
+		const want = ((start+1)*2*2 + 1) * 2
 		for i, w := range readPublicBuffer(t, staging, words) {
 			if w != want {
 				t.Fatalf("word %d = %d, want %d", i, w, want)

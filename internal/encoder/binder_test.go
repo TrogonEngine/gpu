@@ -3,6 +3,7 @@
 package encoder
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -496,10 +497,10 @@ func TestCheckLateBufferBindingsPass(t *testing.T) {
 	// Pipeline requires 64 bytes, buffer has 128 bytes — should pass.
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 128}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	if err := b.CheckLateBufferBindings(); err != nil {
 		t.Errorf("checkLateBufferBindings() = %v, want nil (buffer >= shader requirement)", err)
@@ -514,10 +515,10 @@ func TestCheckLateBufferBindingsExactSize(t *testing.T) {
 	// Pipeline requires 64 bytes, buffer has exactly 64 bytes — should pass.
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 64}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	if err := b.CheckLateBufferBindings(); err != nil {
 		t.Errorf("checkLateBufferBindings() = %v, want nil (buffer == shader requirement)", err)
@@ -532,10 +533,10 @@ func TestCheckLateBufferBindingsFail(t *testing.T) {
 	// Pipeline requires 64 bytes, buffer has only 32 — should fail.
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 5, Size: 32}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	err := b.CheckLateBufferBindings()
 	if err == nil {
@@ -562,7 +563,7 @@ func TestCheckLateBufferBindingsNoLateEntries(t *testing.T) {
 
 	// No late groups — should always pass.
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	if err := b.CheckLateBufferBindings(); err != nil {
 		t.Errorf("checkLateBufferBindings() = %v, want nil (no late entries)", err)
@@ -577,14 +578,14 @@ func TestCheckLateBufferBindingsBindGroupBeforePipeline(t *testing.T) {
 	b.UpdateExpectations([]*resource.BindGroupLayout{l})
 	b.assign(0, l)
 
-	// Set bind group FIRST (no pipeline yet — lateBufferBindings empty).
+	// Set bind group FIRST (no shader sizes yet).
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 128}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	// Then set pipeline (should merge into existing entries).
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	if err := b.CheckLateBufferBindings(); err != nil {
 		t.Errorf("checkLateBufferBindings() = %v, want nil (bind group before pipeline, sufficient size)", err)
@@ -601,11 +602,11 @@ func TestCheckLateBufferBindingsPipelineBeforeBindGroup(t *testing.T) {
 	// Set pipeline FIRST.
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	// Then set bind group with insufficient size.
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 3, Size: 32}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	err := b.CheckLateBufferBindings()
 	if err == nil {
@@ -628,12 +629,12 @@ func TestCheckLateBufferBindingsMultipleGroups(t *testing.T) {
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
 	lateGroups[1] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{48}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	bg0 := newTestBinderBindGroup(l0, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 128}})
 	bg1 := newTestBinderBindGroup(l1, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 16}})
-	b.assignBindGroup(0, bg0)
-	b.assignBindGroup(1, bg1)
+	b.SetGroup(0, bg0, nil)
+	b.SetGroup(1, bg1, nil)
 
 	err := b.CheckLateBufferBindings()
 	if err == nil {
@@ -651,23 +652,91 @@ func TestBinderResetClearsLateBindings(t *testing.T) {
 
 	var lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup
 	lateGroups[0] = pipeline.LateSizedBufferGroup{ShaderSizes: []uint64{64}}
-	b.UpdateLateBufferBindingsFromPipeline(lateGroups)
+	b.UpdateLateBufferBindingsFromPipeline(&lateGroups)
 
 	bg := newTestBinderBindGroup(l, []resource.LateBufferBindingInfo{{BindingIndex: 0, Size: 32}})
-	b.assignBindGroup(0, bg)
+	b.SetGroup(0, bg, nil)
 
 	// Before reset, should have late bindings.
-	if b.payloads[0].lateBindingsEffectiveCount == 0 {
+	if b.lateGroups == nil || b.payloads[0].group == nil {
 		t.Fatal("expected late bindings before reset")
 	}
 
 	b.reset()
 
 	// After reset, late bindings should be cleared.
-	if b.payloads[0].lateBindingsEffectiveCount != 0 {
-		t.Error("lateBindingsEffectiveCount should be 0 after reset")
+	if b.lateGroups != nil {
+		t.Error("pipeline requirements should be nil after reset")
 	}
-	if len(b.payloads[0].lateBufferBindings) != 0 {
-		t.Error("lateBufferBindings should be empty after reset")
+	if b.payloads[0].group != nil {
+		t.Error("group should be nil after reset")
+	}
+}
+
+func TestLateSizesFollowGroupAndPipelineReplacement(t *testing.T) {
+	var b Binder
+	const slot = core.MaxBindGroups - 1
+	layout := rebindLayout(false)
+	var layouts [core.MaxBindGroups]*resource.BindGroupLayout
+	layouts[slot] = layout
+	b.UpdateExpectations(layouts[:])
+	var small, large [core.MaxBindGroups]pipeline.LateSizedBufferGroup
+	small[slot].ShaderSizes = []uint64{32}
+	large[slot].ShaderSizes = []uint64{32, 128}
+	material := func(size uint64) *resource.BindGroup {
+		return newTestBinderBindGroup(layout, []resource.LateBufferBindingInfo{
+			{BindingIndex: 2, Size: 32}, {BindingIndex: 9, Size: size},
+		})
+	}
+	b.UpdateLateBufferBindingsFromPipeline(&large)
+	b.SetGroup(slot, material(128), nil)
+	check := func(wantError bool) {
+		t.Helper()
+		if err := b.CheckCompatibility(); err != nil {
+			t.Fatal(err)
+		}
+		err := b.CheckLateBufferBindings()
+		if wantError {
+			if !errors.Is(err, errLateBufferTooSmall) || !strings.Contains(err.Error(), "binding 9") {
+				t.Fatalf("want binding 9 rejected, got %v", err)
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(false)
+	b.SetGroup(slot, material(64), nil)
+	check(true)
+	b.UpdateLateBufferBindingsFromPipeline(&small)
+	check(false)
+	b.UpdateLateBufferBindingsFromPipeline(&large)
+	check(true)
+	b.SetGroup(slot, material(256), nil)
+	check(false)
+}
+
+// A truncated set of binding sizes must never inherit the missing entries
+// from a previously valid group, even with an identical layout.
+func TestLateBindingReplacementCannotReuseMissingSize(t *testing.T) {
+	var b Binder
+	layout := rebindLayout(false)
+	b.UpdateExpectations([]*resource.BindGroupLayout{layout})
+	var requirements [core.MaxBindGroups]pipeline.LateSizedBufferGroup
+	requirements[0].ShaderSizes = []uint64{0, 64}
+	b.UpdateLateBufferBindingsFromPipeline(&requirements)
+	infos := []resource.LateBufferBindingInfo{{BindingIndex: 1, Size: 16}, {BindingIndex: 3, Size: 64}}
+	full := newTestBinderBindGroup(layout, infos)
+	for _, n := range []int{1, 0} {
+		b.SetGroup(0, full, nil)
+		if err := b.CheckCompatibility(); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.CheckLateBufferBindings(); err != nil {
+			t.Fatal(err)
+		}
+		b.SetGroup(0, newTestBinderBindGroup(layout, infos[:n]), nil)
+		if err := b.CheckLateBufferBindings(); !errors.Is(err, errLateBufferTooSmall) {
+			t.Fatalf("replacement with %d sizes returned %v", n, err)
+		}
 	}
 }

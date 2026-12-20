@@ -109,9 +109,11 @@ func (s *bundleState) setPipeline(pl *pipeline.RenderPipeline) error {
 		return fmt.Errorf("SetPipeline: %w", ErrBundleDepthWrite)
 	}
 	s.commands = append(s.commands, bundleCommand{kind: bundleSetPipeline, pipeline: pl})
+	if !pl.SameBindings(s.pipeline) {
+		s.binder.UpdateExpectations(pl.BindGroupLayouts())
+		s.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
+	}
 	s.pipeline = pl
-	s.binder.UpdateExpectations(pl.BindGroupLayouts())
-	s.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
 	s.keep(pl.Ref())
 	return nil
 }

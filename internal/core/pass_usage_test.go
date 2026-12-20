@@ -707,3 +707,35 @@ func TestPassBufferMergeAndReuse(t *testing.T) {
 		t.Fatal("stale state after clearing scope")
 	}
 }
+
+func TestIndirectDrawUsageSurvivesArgumentAndCountChanges(t *testing.T) {
+	enc, _, device := newPassUsageTestEncoder(t)
+	a := NewBuffer(mockBuffer{}, device, gputypes.BufferUsageIndirect, 256, "a")
+	b := NewBuffer(mockBuffer{}, device, gputypes.BufferUsageIndirect, 256, "b")
+	pass := &CoreRenderPassEncoder{encoder: enc, scope: newPassUsageScope()}
+	pass.recordIndirectUsage("DrawIndirect", a)
+	pass.recordIndirectUsage("DrawIndexedIndirect", a)
+	pass.recordIndirectUsage("DrawIndirectCount", a, b)
+	pass.recordIndirectUsage("DrawIndexedIndirectCount", b, a)
+	if len(pass.scope.bufferRefs) != 2 {
+		t.Fatalf("got %d distinct references, want 2", len(pass.scope.bufferRefs))
+	}
+	for _, buf := range []*Buffer{a, b} {
+		if got := pass.scope.buffers.GetUsage(buf.TrackingData().Index()); got != track.BufferUsesIndirect {
+			t.Fatalf("got usage %v, want indirect", got)
+		}
+		if err := pass.recordBufferUsage(buf, track.BufferUsesStorageWrite); err == nil {
+			t.Fatal("a storage write after an indirect read must still conflict")
+		}
+	}
+}
+
+func BenchmarkRepeatedIndirectUsage(b *testing.B) {
+	enc, _, device := newPassUsageTestEncoder(b)
+	args := NewBuffer(mockBuffer{}, device, gputypes.BufferUsageIndirect, 20480, "args")
+	pass := &CoreRenderPassEncoder{encoder: enc, scope: newPassUsageScope()}
+	b.ReportAllocs()
+	for b.Loop() {
+		pass.recordIndirectUsage("DrawIndexedIndirect", args)
+	}
+}

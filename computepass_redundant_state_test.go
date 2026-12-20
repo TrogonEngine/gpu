@@ -9,8 +9,8 @@ import (
 )
 
 // TestComputePassSetPipelineRepeated checks that setting the compute
-// pipeline that is already set takes no new reference, and that a pipeline
-// set again after another one does, while every dispatch stays valid.
+// same two pipelines repeatedly retains each once, including when switching
+// back, and that those references suffice through submission.
 func TestComputePassSetPipelineRepeated(t *testing.T) {
 	dev := newNoopComputeDevice(t)
 	shader, err := dev.CreateShaderModule(&ShaderModuleDescriptor{WGSL: `
@@ -80,8 +80,8 @@ func TestComputePassSetPipelineRepeated(t *testing.T) {
 	for _, ref := range enc.impl.TrackedRefs() {
 		counts[ref]++
 	}
-	if got := counts[pipelines[0].impl.Ref()]; got != 2 {
-		t.Errorf("first pipeline tracked %d times, want 2", got)
+	if got := counts[pipelines[0].impl.Ref()]; got != 1 {
+		t.Errorf("first pipeline tracked %d times, want 1", got)
 	}
 	if got := counts[pipelines[1].impl.Ref()]; got != 1 {
 		t.Errorf("second pipeline tracked %d times, want 1", got)
@@ -89,6 +89,10 @@ func TestComputePassSetPipelineRepeated(t *testing.T) {
 	cmd, err := enc.Finish()
 	if err != nil {
 		t.Fatalf("Finish: %v", err)
+	}
+	// The command buffer must own both pipelines independently of the caller.
+	for _, pl := range pipelines {
+		pl.Release()
 	}
 	if _, err := dev.Queue().Submit(cmd); err != nil {
 		t.Fatalf("Submit: %v", err)

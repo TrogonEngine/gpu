@@ -1579,6 +1579,10 @@ type RenderPassTimestampWrites struct {
 // This is the HAL-integrated render pass encoder that bridges core
 // render commands to HAL render pass encoder.
 type CoreRenderPassEncoder struct {
+	// Indirect usage is cumulative for the entire render pass. This caches
+	// only a successful merge, never the HAL handle or a validation result.
+	lastIndirect *Buffer
+
 	// raw is the HAL render pass encoder.
 	raw hal.RenderPassEncoder
 
@@ -1659,10 +1663,14 @@ func (p *CoreRenderPassEncoder) recordBufferUsage(buffer *Buffer, usage track.Bu
 // (state.scope.buffers.merge_single(indirect_buffer, BufferUses::INDIRECT))
 func (p *CoreRenderPassEncoder) recordIndirectUsage(op string, buffers ...*Buffer) {
 	for _, buffer := range buffers {
+		if buffer == p.lastIndirect {
+			continue
+		}
 		if err := p.recordBufferUsage(buffer, track.BufferUsesIndirect); err != nil {
 			p.encoder.SetError(fmt.Errorf("%s: %w", op, err))
 			return
 		}
+		p.lastIndirect = buffer
 	}
 }
 
@@ -1876,6 +1884,7 @@ func (p *CoreRenderPassEncoder) DrawIndexedIndirectCount(
 
 // End ends the render pass.
 func (p *CoreRenderPassEncoder) End() error {
+	p.lastIndirect = nil
 	if p.ended {
 		return nil
 	}

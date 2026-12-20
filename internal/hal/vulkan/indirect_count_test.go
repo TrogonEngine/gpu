@@ -2,7 +2,10 @@
 
 package vulkan
 
-import "testing"
+import (
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"testing"
+)
 
 func TestIndexedIndirectCallPlanCapturesCountAndStride(t *testing.T) {
 	tests := []struct {
@@ -83,5 +86,28 @@ func benchmarkIndexedIndirectCallPlan(b *testing.B, drawCount uint32) {
 	b.StopTimer()
 	if !ok || call.count != drawCount || call.stride != indexedIndirectStride {
 		b.Fatalf("indexedIndirectCallPlan result = %#v, %t", call, ok)
+	}
+}
+
+func TestIndirectCountValidatesCountBeforeDriverCall(t *testing.T) {
+	pass := &RenderPassEncoder{encoder: &CommandEncoder{active: 1}}
+	args, count := &Buffer{size: 40}, &Buffer{size: 8}
+	for _, stride := range []uint32{16, 20} {
+		for _, off := range []uint64{4, 8, ^uint64(0) - 3} {
+			calls := 0
+			pass.drawIndirectCount(args, 0, count, off, 2, stride, func(_ vk.CommandBuffer, _ vk.Buffer, _ vk.DeviceSize, _ vk.Buffer, got vk.DeviceSize, _ uint32) {
+				calls++
+				if uint64(got) != off {
+					t.Errorf("forwarded offset %d, want %d", got, off)
+				}
+			})
+			want := 0
+			if off == 4 {
+				want = 1
+			}
+			if calls != want {
+				t.Errorf("stride %d offset %d: %d calls, want %d", stride, off, calls, want)
+			}
+		}
 	}
 }

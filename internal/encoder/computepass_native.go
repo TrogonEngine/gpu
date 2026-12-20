@@ -43,28 +43,11 @@ type ComputePassEncoder struct {
 	// offsets, validates them at dispatch time and binds them to the backend
 	// before each dispatch, matching Rust wgpu-core's Binder.
 	binder Binder
-	// Only a successful direct dispatch with unchanged bindings can reuse
-	// its merged usages. Indirect dispatches add a separate buffer.
-	directScopeReady bool
-}
-
-// NewComputePassEncoder builds the pass encoder BeginComputePass describes.
-// The root declaration layer calls it with the start value and the encoder.
-func NewComputePassEncoder(start *ComputePassStart, e *CommandEncoder) *ComputePassEncoder {
-	return &ComputePassEncoder{
-		core:     start.Core,
-		encoder:  e,
-		test:     start.Test,
-		testPass: start.TestPass,
-	}
-}
-
-// trackRef Clone()'s a ResourceRef and appends directly to the parent
-// CommandEncoder's trackedRefs. Eliminates intermediate pass-level slice
-// and the copy at End(). Matches Rust where trackers live in the command
-// encoder throughout recording — no per-pass intermediate storage.
-func (p *ComputePassEncoder) trackRef(ref *core.ResourceRef) {
-	p.encoder.TrackRef(ref)
+	// Offsets do not affect resource usage. A different argument buffer,
+	// validation mode, binding layout or group requires a fresh scope.
+	scopeReady    bool
+	scopeIndirect *resource.Buffer
+	scopeUsage    track.BufferUses
 }
 
 // SetPipeline sets the active compute pipeline.
@@ -82,13 +65,15 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 		return
 	}
 	p.pipelineSet = true
-	p.directScopeReady = false
+	if !pl.SameBindings(p.currentPipeline) {
+		p.scopeReady = false
+		p.binder.UpdateExpectations(pl.BindGroupLayouts())
+		p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
+	}
 	p.currentPipeline = pl
 	// A zero-value pipeline has no implementation: the reads below are
 	// nil-safe and yield the zero values the pre-move type carried.
-	p.binder.UpdateExpectations(pl.BindGroupLayouts())
-	p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
-	p.trackRef(pl.Ref())
+	p.encoder.trackPipelineRef(pl.Ref())
 	raw := p.core.RawPass()
 	if raw != nil && pl.HAL() != nil {
 		raw.SetPipeline(pl.HAL())
@@ -108,11 +93,10 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *resource.BindGrou
 		p.encoder.SetError(err)
 		return
 	}
-	if p.binder.SetGroup(index, group, offsets) {
-		p.directScopeReady = false
+	if p.binder.setGroup(index, group, offsets) == groupChanged {
+		p.scopeReady = false
+		trackBindGroup(p.encoder, group, 0)
 	}
-	// The group's references are taken once per encoder (trackBindGroup).
-	trackBindGroup(p.encoder, group)
 	if p.test != nil {
 		p.test.BindGroupBound(p.testPass, index, offsets)
 	}
@@ -193,14 +177,14 @@ func (p *ComputePassEncoder) Dispatch(x, y, z uint32) {
 // Matches Rust wgpu-core compute.rs State::flush_bindings, which merges only
 // the bind groups the pipeline uses (binder.list_active).
 func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buffer, indirectUsage track.BufferUses) bool {
-	if indirect == nil && p.directScopeReady {
+	if p.scopeReady && indirect == p.scopeIndirect && indirectUsage == p.scopeUsage {
 		if err := p.core.RepeatDispatch(); err != nil {
 			p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
 			return false
 		}
 		return true
 	}
-	p.directScopeReady = false
+	p.scopeReady = false
 	var groups [core.MaxBindGroups]*core.BindGroupUsages
 	active := groups[:0]
 	for i := uint32(0); i < core.MaxBindGroups; i++ {
@@ -216,7 +200,8 @@ func (p *ComputePassEncoder) flushDispatch(method string, indirect *resource.Buf
 		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.%s: %w", method, err))
 		return false
 	}
-	p.directScopeReady = indirect == nil
+	p.scopeIndirect, p.scopeUsage = indirect, indirectUsage
+	p.scopeReady = true
 	return true
 }
 
@@ -254,13 +239,15 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 	}
 	// VAL-B3: Validate indirect args fit within buffer.
 	// DispatchIndirect args: 3 x uint32 = 12 bytes. Matches Rust compute.rs:903-909.
-	if offset+12 > buffer.Size() {
+	if size := buffer.Size(); offset > size || size-offset < 12 {
 		p.encoder.SetError(fmt.Errorf(
 			"wgpu: ComputePass.DispatchIndirect: offset %d + 12 bytes exceeds buffer size %d: %w",
 			offset, buffer.Size(), core.ErrDispatchIndirectBufferOverrun))
 		return
 	}
-	trackBuffer(p.encoder, buffer)
+	if buffer != p.scopeIndirect {
+		trackBuffer(p.encoder, buffer)
+	}
 
 	// FEAT-COMPUTE-004: GPU-side indirect dispatch validation.
 	// If the device has an IndirectValidation pipeline, run a pre-dispatch
@@ -293,6 +280,12 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 	p.core.DispatchIndirect(buffer.CoreBuffer(), offset)
 }
 
+// indirectValidationBatch records the validation shader and both scratch
+// buffer transitions in the current pass. A false result records nothing.
+type indirectValidationBatch interface {
+	TryBatchIndirectValidation(pipeline hal.ComputePipeline, dst, src hal.BindGroup, scratch hal.Buffer) bool
+}
+
 // dispatchIndirectValidated runs the GPU-side validation shader before the
 // actual indirect dispatch. It saves/restores the user's compute pipeline
 // and bind group state around the validation, matching Rust wgpu-core's
@@ -303,7 +296,7 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 // DispatchIndirect, in any pass or encoder, read their own arguments, with no
 // buffer write between recording and execution.
 //
-// Flow:
+// Fallback for backends that require pass boundaries for transitions:
 //  1. End the user's pass; transition the dst buffer to storage
 //  2. Validation pass: pipeline, bind groups, Dispatch(1,1,1)
 //  3. Transition the dst buffer back to INDIRECT
@@ -321,8 +314,13 @@ func (p *ComputePassEncoder) dispatchIndirectValidated(
 		return
 	}
 
-	// The HAL compute pass records no barriers, so the validation runs in
-	// passes of its own between the barriers on the parent encoder.
+	if batch, ok := raw.(indirectValidationBatch); ok &&
+		batch.TryBatchIndirectValidation(params.Pipeline, params.DstBindGroup, params.SrcBindGroup, params.DstBuffer) {
+		p.restoreComputeState(raw)
+		raw.DispatchIndirect(params.DstBuffer, 0)
+		return
+	}
+
 	parentEncoder := p.encoder.Core().RawEncoder()
 	if parentEncoder != nil {
 		// End the current compute pass temporarily to insert barriers.
@@ -388,5 +386,7 @@ func (p *ComputePassEncoder) restoreComputeState(raw hal.ComputePassEncoder) {
 
 // End ends the compute pass.
 func (p *ComputePassEncoder) End() error {
+	p.scopeIndirect = nil
+	p.scopeReady = false
 	return p.core.End()
 }

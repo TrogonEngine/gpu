@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"slices"
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
@@ -20,6 +21,20 @@ import (
 // Rust wgpu-core's pipeline::LateSizedBufferGroup.
 type LateSizedBufferGroup struct {
 	ShaderSizes []uint64
+}
+
+// Layout identity alone is insufficient. Shaders sharing a layout can
+// require different minimum sizes for the same late-validated binding.
+func sameBindings(a, b []*resource.BindGroupLayout, x, y *[core.MaxBindGroups]LateSizedBufferGroup) bool {
+	if !slices.Equal(a, b) {
+		return false
+	}
+	for i := range x {
+		if !slices.Equal(x[i].ShaderSizes, y[i].ShaderSizes) {
+			return false
+		}
+	}
+	return true
 }
 
 // RenderPipeline represents a configured render pipeline.
@@ -213,12 +228,12 @@ func (p *RenderPipeline) BlendConstantRequired() bool {
 }
 
 // LateSizedBufferGroups returns the shader-required minimum sizes for buffer
-// bindings whose layout has MinBindingSize == 0.
-func (p *RenderPipeline) LateSizedBufferGroups() [core.MaxBindGroups]LateSizedBufferGroup {
+// bindings whose layout has MinBindingSize == 0. The returned array is read-only.
+func (p *RenderPipeline) LateSizedBufferGroups() *[core.MaxBindGroups]LateSizedBufferGroup {
 	if p == nil {
-		return [core.MaxBindGroups]LateSizedBufferGroup{}
+		return nil
 	}
-	return p.lateSizedBufferGroups
+	return &p.lateSizedBufferGroups
 }
 
 // PassContext returns the target formats and sample count the pipeline renders to.
@@ -357,12 +372,12 @@ func (p *ComputePipeline) BindGroupLayouts() []*resource.BindGroupLayout {
 }
 
 // LateSizedBufferGroups returns the shader-required minimum sizes for buffer
-// bindings whose layout has MinBindingSize == 0.
-func (p *ComputePipeline) LateSizedBufferGroups() [core.MaxBindGroups]LateSizedBufferGroup {
+// bindings whose layout has MinBindingSize == 0. The returned array is read-only.
+func (p *ComputePipeline) LateSizedBufferGroups() *[core.MaxBindGroups]LateSizedBufferGroup {
 	if p == nil {
-		return [core.MaxBindGroups]LateSizedBufferGroup{}
+		return nil
 	}
-	return p.lateSizedBufferGroups
+	return &p.lateSizedBufferGroups
 }
 
 // Ref returns the GPU-aware reference counter, or nil.
@@ -379,4 +394,14 @@ func (p *ComputePipeline) Ref() *core.ResourceRef {
 func (p *ComputePipeline) SetBindGroupLayouts(layouts []*resource.BindGroupLayout) {
 	p.bindGroupLayouts = layouts
 	p.bindGroupCount = uint32(len(layouts)) //nolint:gosec // G115: a validated pipeline layout holds at most core.MaxBindGroups layouts
+}
+
+// SameBindings reports whether switching pipelines preserves all binder checks.
+func (p *RenderPipeline) SameBindings(other *RenderPipeline) bool {
+	return p != nil && other != nil && sameBindings(p.bindGroupLayouts, other.bindGroupLayouts, &p.lateSizedBufferGroups, &other.lateSizedBufferGroups)
+}
+
+// SameBindings reports whether switching pipelines preserves all binder checks.
+func (p *ComputePipeline) SameBindings(other *ComputePipeline) bool {
+	return p != nil && other != nil && sameBindings(p.bindGroupLayouts, other.bindGroupLayouts, &p.lateSizedBufferGroups, &other.lateSizedBufferGroups)
 }

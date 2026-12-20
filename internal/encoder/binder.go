@@ -31,36 +31,19 @@ import (
 	"github.com/trogonengine/gpu/internal/resource"
 )
 
-// lateBufferBinding tracks a single buffer binding that requires late validation.
-// Populated from two independent sources (order-independent, matching Rust):
-//   - ShaderExpectSize is set when a pipeline is bound (from LateSizedBufferGroup)
-//   - BindingIndex and BoundSize are set when a bind group is bound (from LateBufferBindingInfo)
-//
-// Matches Rust wgpu-core's LateBufferBinding (command/bind.rs:293-297).
-type lateBufferBinding struct {
-	BindingIndex     uint32
-	ShaderExpectSize uint64
-	BoundSize        uint64
-}
-
-// binderPayload holds per-slot state for the binder: the bind group set at the
-// slot, its dynamic offsets and its late buffer bindings.
+// binderPayload holds the group and dynamic offsets set at one slot.
 // Matches Rust wgpu-core's EntryPayload (command/bind.rs).
 type binderPayload struct {
 	group *resource.BindGroup
 	// dynamicOffsets is a copy of the offsets given to SetBindGroup. Its
 	// backing array is reused across assignments; a backend that keeps the
 	// slice past SetBindGroup (GLES records it) must clone it.
-	dynamicOffsets             []uint32
-	lateBufferBindings         []lateBufferBinding
-	lateBindingsEffectiveCount int
+	dynamicOffsets []uint32
 }
 
 func (p *binderPayload) reset() {
 	p.group = nil
 	p.dynamicOffsets = p.dynamicOffsets[:0]
-	p.lateBufferBindings = p.lateBufferBindings[:0]
-	p.lateBindingsEffectiveCount = 0
 }
 
 // bindGroupSetter is the method of hal.RenderPassEncoder and
@@ -94,7 +77,11 @@ type Binder struct {
 	// This equals len(pipelineLayout.BindGroupLayouts).
 	maxSlots uint32
 
-	// payloads holds per-slot late buffer binding tracking.
+	// Borrow the pipeline's immutable size requirements. Each group already
+	// holds the actual binding sizes, so neither list needs a per-pass copy.
+	lateGroups *[core.MaxBindGroups]pipeline.LateSizedBufferGroup
+
+	// payloads holds the current groups and their offsets.
 	// Matches Rust wgpu-core's Binder.payloads (command/bind.rs:322).
 	payloads [core.MaxBindGroups]binderPayload
 
@@ -129,6 +116,7 @@ func (b *Binder) reset() {
 	b.assigned = [core.MaxBindGroups]*resource.BindGroupLayout{}
 	b.expected = [core.MaxBindGroups]*resource.BindGroupLayout{}
 	b.maxSlots = 0
+	b.lateGroups = nil
 	for i := range b.payloads {
 		b.payloads[i].reset()
 	}
@@ -178,22 +166,41 @@ func (b *Binder) updateRebindStart(index uint32) {
 // BindGroupStateChange check. A group with different offsets, or one set
 // after reset, counts as a change.
 func (b *Binder) SetGroup(index uint32, group *resource.BindGroup, offsets []uint32) bool {
+	return b.setGroup(index, group, offsets) != bindingUnchanged
+}
+
+type bindingChange uint8
+
+const (
+	bindingUnchanged bindingChange = iota
+	offsetsChanged
+	groupChanged
+)
+
+// An offset change needs a backend rebind, but the group still covers
+// exactly the same buffers and texture subresources for usage tracking.
+func (b *Binder) setGroup(index uint32, group *resource.BindGroup, offsets []uint32) bindingChange {
 	if index >= core.MaxBindGroups {
-		return false
+		return bindingUnchanged
 	}
 	payload := &b.payloads[index]
-	if payload.group == group && b.assigned[index] == group.Layout() && slices.Equal(payload.dynamicOffsets, offsets) {
-		return false
+	if payload.group == group && b.assigned[index] == group.Layout() {
+		if slices.Equal(payload.dynamicOffsets, offsets) {
+			return bindingUnchanged
+		}
+		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
+		b.updateRebindStart(index)
+		return offsetsChanged
 	}
 	b.assign(index, group.Layout())
-	if len(group.LateBufferBindingInfos()) != 0 {
-		b.assignBindGroup(index, group)
+	if b.lateBindingsChecked && !slices.Equal(payload.group.LateBufferBindingInfos(), group.LateBufferBindingInfos()) {
+		b.lateBindingsChecked = false
 	}
 	payload.group = group
 	if len(offsets) != 0 || len(payload.dynamicOffsets) != 0 {
 		payload.dynamicOffsets = append(payload.dynamicOffsets[:0], offsets...)
 	}
-	return true
+	return groupChanged
 }
 
 // isValid reports whether slot i holds a group compatible with the layout
@@ -262,67 +269,11 @@ func (b *Binder) ActiveGroup(i uint32) *resource.BindGroup {
 	return b.payloads[i].group
 }
 
-// UpdateLateBufferBindingsFromPipeline fills ShaderExpectSize on each payload
-// from the pipeline's LateSizedBufferGroups. Called from SetPipeline.
-// Order-independent with assignBindGroup — if the bind group was set first,
-// entries already have BoundSize filled, and we just add ShaderExpectSize.
-//
-// Matches Rust wgpu-core's Binder::change_pipeline_layout (command/bind.rs:341-375).
-func (b *Binder) UpdateLateBufferBindingsFromPipeline(lateGroups [core.MaxBindGroups]pipeline.LateSizedBufferGroup) {
-	b.invalidateChecks()
-	for i, lateGroup := range lateGroups {
-		payload := &b.payloads[i]
-		payload.lateBindingsEffectiveCount = len(lateGroup.ShaderSizes)
-
-		// Update existing entries (bind group was set before pipeline).
-		for j := 0; j < len(payload.lateBufferBindings) && j < len(lateGroup.ShaderSizes); j++ {
-			payload.lateBufferBindings[j].ShaderExpectSize = lateGroup.ShaderSizes[j]
-		}
-
-		// Add new entries for bindings not yet tracked (pipeline bound before bind group).
-		if len(lateGroup.ShaderSizes) > len(payload.lateBufferBindings) {
-			for _, shaderSize := range lateGroup.ShaderSizes[len(payload.lateBufferBindings):] {
-				payload.lateBufferBindings = append(payload.lateBufferBindings, lateBufferBinding{
-					ShaderExpectSize: shaderSize,
-				})
-			}
-		}
-	}
-}
-
-// assignBindGroup fills BoundSize and BindingIndex on a payload from the bind
-// group's LateBufferBindingInfos. Called from SetGroup.
-// Order-independent with UpdateLateBufferBindingsFromPipeline — if the pipeline
-// was set first, entries already have ShaderExpectSize filled.
-//
-// Matches the late binding part of Rust wgpu-core's Binder::assign_group.
-func (b *Binder) assignBindGroup(index uint32, bindGroup *resource.BindGroup) {
-	if index >= core.MaxBindGroups {
-		return
-	}
-	payload := &b.payloads[index]
-
-	infos := bindGroup.LateBufferBindingInfos()
-
-	// Update existing entries (pipeline was set before bind group).
-	for j := 0; j < len(payload.lateBufferBindings) && j < len(infos); j++ {
-		payload.lateBufferBindings[j].BindingIndex = infos[j].BindingIndex
-		if payload.lateBufferBindings[j].BoundSize != infos[j].Size {
-			b.lateBindingsChecked = false
-			payload.lateBufferBindings[j].BoundSize = infos[j].Size
-		}
-	}
-
-	// Add new entries for bindings not yet tracked (bind group bound before pipeline).
-	if len(infos) > len(payload.lateBufferBindings) {
-		b.lateBindingsChecked = false
-		for _, info := range infos[len(payload.lateBufferBindings):] {
-			payload.lateBufferBindings = append(payload.lateBufferBindings, lateBufferBinding{
-				BindingIndex: info.BindingIndex,
-				BoundSize:    info.Size,
-			})
-		}
-	}
+// UpdateLateBufferBindingsFromPipeline sets the requirements independently
+// of the order in which the pipeline and bind groups are assigned.
+func (b *Binder) UpdateLateBufferBindingsFromPipeline(groups *[core.MaxBindGroups]pipeline.LateSizedBufferGroup) {
+	b.lateGroups = groups
+	b.lateBindingsChecked = false
 }
 
 // assign records a bind group assignment at the given slot.
@@ -355,6 +306,9 @@ func ValidateSetBindGroup(passName string, index uint32, group *resource.BindGro
 		return fmt.Errorf("wgpu: %s.SetBindGroup: index %d >= device limit maxBindGroups (%d)",
 			passName, index, limits.MaxBindGroups)
 	}
+	if len(offsets) == 0 && len(group.DynamicBindings()) == 0 {
+		return nil
+	}
 	if err := validateDynamicOffsets(index, group, offsets, limits); err != nil {
 		return fmt.Errorf("wgpu: %s.SetBindGroup: %w", passName, err)
 	}
@@ -378,21 +332,28 @@ func (b *Binder) CheckLateBufferBindings() error {
 }
 
 func (b *Binder) validateLateBufferBindings() error {
-	for groupIndex := uint32(0); groupIndex < b.maxSlots; groupIndex++ {
-		payload := &b.payloads[groupIndex]
-		effectiveCount := payload.lateBindingsEffectiveCount
-		if effectiveCount > len(payload.lateBufferBindings) {
-			effectiveCount = len(payload.lateBufferBindings)
+	if b.lateGroups == nil {
+		b.lateBindingsChecked = true
+		return nil
+	}
+	for i := uint32(0); i < b.maxSlots; i++ {
+		required := b.lateGroups[i].ShaderSizes
+		// Layout errors belong to CheckCompatibility. Only matching
+		// layouts define a correspondence between sizes and bindings.
+		if len(required) == 0 || (!b.compatible && !b.isValid(i)) {
+			continue
 		}
-		for j := 0; j < effectiveCount; j++ {
-			lb := &payload.lateBufferBindings[j]
-			if lb.BoundSize < lb.ShaderExpectSize {
+		infos := b.payloads[i].group.LateBufferBindingInfos()
+		for j, size := range required {
+			var info resource.LateBufferBindingInfo
+			if j < len(infos) {
+				info = infos[j]
+			}
+			if info.Size < size {
 				return fmt.Errorf(
 					"wgpu: buffer binding at group %d, binding %d has size %d, "+
 						"but the shader requires a minimum of %d (set MinBindingSize in layout to avoid late validation): %w",
-					groupIndex, lb.BindingIndex, lb.BoundSize, lb.ShaderExpectSize,
-					errLateBufferTooSmall,
-				)
+					i, info.BindingIndex, info.Size, size, errLateBufferTooSmall)
 			}
 		}
 	}

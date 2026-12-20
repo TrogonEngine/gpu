@@ -62,7 +62,7 @@ func (p *RenderPassEncoder) executeBundle(bundle *RenderBundle) error {
 		p.encoder.TrackRef(ref)
 	}
 	for _, group := range bundle.groups {
-		p.encoder.TrackBindGroup(group)
+		p.encoder.trackBindGroupUsage(group, p.passID)
 	}
 	for _, buffer := range bundle.buffers {
 		p.encoder.TrackBuffer(buffer)
