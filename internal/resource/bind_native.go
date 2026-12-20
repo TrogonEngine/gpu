@@ -73,7 +73,7 @@ func (l *BindGroupLayout) IsCompatibleWith(other *BindGroupLayout) bool {
 }
 
 // bindGroupLayoutEntriesEqual compares two BindGroupLayoutEntry values,
-// dereferencing pointer fields (Buffer, Sampler, Texture, StorageTexture)
+// dereferencing pointer fields (including acceleration structures)
 // to compare by value rather than by pointer identity.
 func bindGroupLayoutEntriesEqual(a, b *gputypes.BindGroupLayoutEntry) bool {
 	if a.Binding != b.Binding || a.Visibility != b.Visibility {
@@ -96,7 +96,7 @@ func bindGroupLayoutEntriesEqual(a, b *gputypes.BindGroupLayoutEntry) bool {
 	if !optionalEqual(a.StorageTexture, b.StorageTexture) {
 		return false
 	}
-	return true
+	return optionalEqual(a.AccelerationStructure, b.AccelerationStructure)
 }
 
 // optionalEqual compares two optional (pointer) values by dereferenced content.

@@ -16,6 +16,7 @@ method (*Adapter) HAL() github.com/trogonengine/gpu/hal.Handles
 method (*Adapter) Identity() github.com/gogpu/gputypes.AdapterIdentity
 method (*Adapter) Info() github.com/gogpu/gputypes.AdapterInfo
 method (*Adapter) Limits() github.com/gogpu/gputypes.Limits
+method (*Adapter) MemoryBudget() (budget uint64, usage uint64, ok bool)
 method (*Adapter) Release()
 method (*Adapter) RequestDevice(desc *DeviceDescriptor) (*Device, error)
 
@@ -78,6 +79,7 @@ method (*Buffer) Map(ctx context.Context, mode MapMode, offset uint64, size uint
 method (*Buffer) MapAsync(mode MapMode, offset uint64, size uint64) (*MapPending, error)
 method (*Buffer) MapState() MapState
 method (*Buffer) MappedRange(offset uint64, size uint64) (*MappedRange, error)
+method (*Buffer) ReadInto(ctx context.Context, offset uint64, dst []byte) error
 method (*Buffer) Release()
 method (*Buffer) Size() uint64
 method (*Buffer) Unmap() error
