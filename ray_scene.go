@@ -1,0 +1,83 @@
+//go:build !(js && wasm)
+
+// Copyright 2026 The GoGPU Authors
+// SPDX-License-Identifier: MIT
+
+package wgpu
+
+import "github.com/trogonengine/gpu/internal/device"
+
+// RayGeometry holds opaque triangles in object space. Each consecutive
+// triple of vertices is one primitive, in shader primitive_index order.
+type RayGeometry struct {
+	Vertices [][3]float32
+	// VertexBuffer optionally supplies GPU-produced float3 positions at a
+	// 16-byte stride instead of Vertices. The storage and BLAS input buffer
+	// must have been written on this queue before building. Supply finite
+	// positions, and serialize updates and Release with scene creation.
+	VertexBuffer             *Buffer
+	FirstVertex, VertexCount uint32
+}
+
+// RayInstance places one geometry in a ray query scene.
+type RayInstance struct {
+	Geometry   uint32      // zero-based index into the geometry slice
+	Transform  [12]float32 // invertible row-major 3x4 object-to-world transform
+	CustomData uint32      // shader instance_custom_data, at most 24 bits
+}
+
+// RayScene owns one top-level acceleration structure and an immutable
+// bottom-level structure for each geometry. Multiple instances can refer
+// to the same geometry. Release the scene before releasing the device.
+type RayScene struct{ impl *device.RayScene }
+
+func raySceneImpl(s *RayScene) *device.RayScene {
+	if s == nil {
+		return nil
+	}
+	return s.impl
+}
+
+// Release drops the application's reference. Live bind groups continue to
+// hold the acceleration structures until the GPU is finished using them.
+func (s *RayScene) Release() { raySceneImpl(s).Release() }
+
+func (g RayGeometry) unwrap() (device.RayGeometry, error) {
+	if g.VertexBuffer != nil && g.VertexBuffer.impl == nil {
+		return device.RayGeometry{}, ErrReleased
+	}
+	return device.RayGeometry{Vertices: g.Vertices, VertexBuffer: bufferImpl(g.VertexBuffer), FirstVertex: g.FirstVertex, VertexCount: g.VertexCount}, nil
+}
+
+func (i RayInstance) unwrap() device.RayInstance { return device.RayInstance(i) }
+
+// CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
+// and the adapter's acceleration structure limits when creating the device.
+// This operation enqueues the build on the device queue. Subsequent
+// submissions on that queue can use the returned scene immediately. Run it
+// serially with queue submissions. Input slices can be reused on return.
+func (d *Device) CreateRayScene(geometry []RayGeometry, instances []RayInstance) (*RayScene, error) {
+	return d.CreateRaySceneCached(geometry, instances, nil, nil)
+}
+
+// CreateRaySceneCached builds an immutable scene, optionally sharing
+// bottom-level structures with a previous scene on this device. The
+// optional reuse slice has one entry per geometry. A zero entry requests a
+// fresh build. A nonzero entry is one plus the previous geometry index.
+// Leave both vertex sources empty to reuse it, or pass replacement vertices
+// to request an update. A nil reuse slice requests all fresh BLAS builds.
+// Same-size triangle lists and instance arrays support out-of-place
+// refits. Changes in primitive count trigger a fresh build at that level.
+//
+// Only triangles that need building are uploaded. The previous scene
+// remains valid and can be released independently after the call.
+func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse []uint32) (*RayScene, error) {
+	if d == nil || d.impl == nil {
+		return nil, ErrReleased
+	}
+	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, RayGeometry.unwrap, RayInstance.unwrap)
+	if err != nil {
+		return nil, err
+	}
+	return &RayScene{impl: scene}, nil
+}

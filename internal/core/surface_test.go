@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/trogonengine/gpu/internal/teststack"
+
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/noop"
@@ -901,6 +903,7 @@ func TestPresent_DamageWithNilQueue(t *testing.T) {
 	// We verify the contract is the same for both methods.
 	panicked := false
 	func() {
+		teststack.BeforeFault()
 		defer func() {
 			if v := recover(); v != nil {
 				panicked = true

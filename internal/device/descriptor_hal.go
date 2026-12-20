@@ -19,6 +19,7 @@ package device
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/resource"
 )
@@ -35,14 +36,17 @@ type BindGroupDescriptor struct {
 }
 
 // BindGroupEntry is one binding of an internal bind group descriptor. Exactly
-// one of Buffer, Sampler or TextureView is set, as in the public entry.
+// one of Buffer, Sampler, TextureView or AccelerationStructure is set.
 type BindGroupEntry struct {
-	Binding     uint32
-	Buffer      *resource.Buffer
-	Offset      uint64
-	Size        uint64
-	Sampler     *resource.Sampler
-	TextureView *resource.TextureView
+	Binding               uint32
+	Buffer                *resource.Buffer
+	Offset                uint64
+	Size                  uint64
+	Sampler               *resource.Sampler
+	TextureView           *resource.TextureView
+	Scene                 *RayScene
+	AccelerationStructure hal.AccelerationStructure
+	SceneRef              *core.ResourceRef
 }
 
 // RenderPipelineExtras carries what the HAL render pipeline descriptor cannot:

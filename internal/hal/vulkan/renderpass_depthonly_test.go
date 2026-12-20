@@ -8,6 +8,8 @@ package vulkan
 import (
 	"testing"
 
+	"github.com/trogonengine/gpu/internal/teststack"
+
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
@@ -215,6 +217,7 @@ func TestEndEndsAPassThatWasBegun(t *testing.T) {
 		begun:       true,
 	}
 
+	teststack.BeforeFault()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("End did not end a pass that was begun")

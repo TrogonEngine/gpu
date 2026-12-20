@@ -134,6 +134,19 @@ type Allocation struct {
 	Offset uint64     // offset within the buffer
 }
 
+// The belt exclusively owns these MapWrite buffers under the pending-writes
+// lock. Finish removes whole chunks from allocation before submission, even
+// if their tails are unused. Only Recall after fence completion (or discard
+// before submission) makes them writable again.
+func (b *Belt) write(buffer hal.Buffer, offset uint64, data []byte) error {
+	if q, ok := b.halQueue.(interface {
+		WriteFreshBuffer(hal.Buffer, uint64, []byte) error
+	}); ok {
+		return q.WriteFreshBuffer(buffer, offset, data)
+	}
+	return b.halQueue.WriteBuffer(buffer, offset, data)
+}
+
 // Allocate reserves `size` bytes from the belt and writes `data` into
 // the allocated region. Returns the buffer and offset for use in
 // CopyBufferToBuffer commands.
@@ -172,7 +185,7 @@ func (b *Belt) AllocateAligned(size, alignment uint64, data []byte) (Allocation,
 	for i := range b.activeChunks {
 		alloc, prev, ok := b.activeChunks[i].tryAllocate(alignedSize, alignment)
 		if ok {
-			if err := b.halQueue.WriteBuffer(alloc.Buffer, alloc.Offset, data); err != nil {
+			if err := b.write(alloc.Buffer, alloc.Offset, data); err != nil {
 				b.activeChunks[i].rollback(prev)
 				return Allocation{}, fmt.Errorf("staging belt: write to active chunk: %w", err)
 			}
@@ -186,7 +199,7 @@ func (b *Belt) AllocateAligned(size, alignment uint64, data []byte) (Allocation,
 		b.freeChunks = b.freeChunks[:len(b.freeChunks)-1]
 		alloc, prev, _ := chunk.tryAllocate(alignedSize, alignment)
 		b.activeChunks = append(b.activeChunks, chunk)
-		if err := b.halQueue.WriteBuffer(alloc.Buffer, alloc.Offset, data); err != nil {
+		if err := b.write(alloc.Buffer, alloc.Offset, data); err != nil {
 			b.activeChunks[len(b.activeChunks)-1].rollback(prev)
 			return Allocation{}, fmt.Errorf("staging belt: write to recycled chunk: %w", err)
 		}
@@ -200,7 +213,7 @@ func (b *Belt) AllocateAligned(size, alignment uint64, data []byte) (Allocation,
 	}
 	alloc, prev, _ := chunk.tryAllocate(alignedSize, alignment)
 	b.activeChunks = append(b.activeChunks, chunk)
-	if err := b.halQueue.WriteBuffer(alloc.Buffer, alloc.Offset, data); err != nil {
+	if err := b.write(alloc.Buffer, alloc.Offset, data); err != nil {
 		chunk.rollback(prev)
 		return Allocation{}, fmt.Errorf("staging belt: write to new chunk: %w", err)
 	}
@@ -245,7 +258,7 @@ func (b *Belt) allocateSingleOversized(size uint64, data []byte) (Allocation, er
 	if err != nil {
 		return Allocation{}, fmt.Errorf("staging belt: create oversized buffer (%d bytes): %w", size, err)
 	}
-	if err := b.halQueue.WriteBuffer(buf, 0, data); err != nil {
+	if err := b.write(buf, 0, data); err != nil {
 		b.halDevice.DestroyBuffer(buf)
 		return Allocation{}, fmt.Errorf("staging belt: write oversized buffer: %w", err)
 	}
@@ -389,8 +402,11 @@ func (b *Belt) DiscardLastClosed() {
 // actual GPU submission index (known only after HAL Submit returns).
 // Must be called after finish() and after HAL Submit.
 func (b *Belt) SetLastSubmissionIndex(index uint64) {
-	if len(b.closedSubmissions) > 0 {
-		b.closedSubmissions[len(b.closedSubmissions)-1].submissionIndex = index
+	// A submit without uploads has no placeholder. Leave the previous
+	// submission's fence intact even if the empty submit returned zero.
+	last := len(b.closedSubmissions) - 1
+	if last >= 0 && b.closedSubmissions[last].submissionIndex == 0 {
+		b.closedSubmissions[last].submissionIndex = index
 	}
 }
 
@@ -399,7 +415,9 @@ func (b *Belt) SetLastSubmissionIndex(index uint64) {
 func (b *Belt) Recall(completedIndex uint64) {
 	cutoff := 0
 	for i, sub := range b.closedSubmissions {
-		if sub.submissionIndex > completedIndex {
+		// Maintain can run after Flush and before RecordSubmission.
+		// Until the placeholder is assigned a fence the batch must stay closed.
+		if sub.submissionIndex == 0 || sub.submissionIndex > completedIndex {
 			break
 		}
 		cutoff = i + 1

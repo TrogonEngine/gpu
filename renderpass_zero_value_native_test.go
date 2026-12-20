@@ -5,6 +5,8 @@ package wgpu
 import (
 	"testing"
 
+	"github.com/trogonengine/gpu/internal/teststack"
+
 	"github.com/gogpu/gputypes"
 )
 
@@ -43,6 +45,7 @@ func TestRenderPassEncoderZeroValuePanics(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			teststack.BeforeFault()
 			defer func() {
 				if recover() == nil {
 					t.Fatalf("%s on a zero-value RenderPassEncoder did not panic", tt.name)

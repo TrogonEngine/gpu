@@ -217,6 +217,15 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*BindGroup, error) 
 // Normalising the three to defined errors is a good change that is carded for
 // after this moves-only window.
 func bindGroupEntry(e BindGroupEntry) (device.BindGroupEntry, error) {
+	if scene := e.AccelerationStructure; scene != nil {
+		if e.Buffer != nil || e.Sampler != nil || e.TextureView != nil || e.Offset != 0 || e.Size != 0 {
+			return device.BindGroupEntry{}, fmt.Errorf("wgpu: acceleration structure binding %d must contain only a scene", e.Binding)
+		}
+		if scene.impl == nil {
+			return device.BindGroupEntry{}, ErrReleased
+		}
+		return device.BindGroupEntry{Binding: e.Binding, Scene: scene.impl}, nil
+	}
 	if e.TextureView != nil && e.TextureView.impl == nil {
 		return device.BindGroupEntry{}, ErrReleased
 	}

@@ -1047,12 +1047,17 @@ func ValidateBindGroupDescriptor(
 		}
 
 		// Check that each entry binding has a corresponding declaration in the layout.
-		if layoutByBinding.find(entry.Binding) == nil {
+		layout := layoutByBinding.find(entry.Binding)
+		if layout == nil {
 			return &CreateBindGroupError{
 				Kind:    CreateBindGroupErrorMissingBindingDeclaration,
 				Label:   desc.Label,
 				Binding: entry.Binding,
 			}
+		}
+		accel, isScene := entry.Resource.(gputypes.AccelerationStructureBinding)
+		if isScene != (layout.AccelerationStructure != nil) || (isScene && (accel.AccelerationStructure == 0 || !features.Contains(gputypes.FeatureRayQuery))) {
+			return fmt.Errorf("bind group %q: invalid acceleration structure at binding %d", desc.Label, entry.Binding)
 		}
 	}
 

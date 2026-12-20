@@ -273,6 +273,17 @@ func (q *Queue) submitTimeline(
 // VK-SYNC-001: Every submission chains through relay semaphores to guarantee
 // GPU-side execution ordering between consecutive vkQueueSubmit calls.
 func (q *Queue) Submit(commandBuffers []hal.CommandBuffer) (uint64, error) {
+	return q.submit(commandBuffers, false)
+}
+
+// SubmitOffscreen enqueues work that never touches a swapchain image.
+// It participates in the regular relay and fence sequence without consuming
+// acquired images or changing the caller's swapchain suppression state.
+func (q *Queue) SubmitOffscreen(commandBuffers []hal.CommandBuffer) (uint64, error) {
+	return q.submit(commandBuffers, true)
+}
+
+func (q *Queue) submit(commandBuffers []hal.CommandBuffer, offscreen bool) (uint64, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -283,6 +294,9 @@ func (q *Queue) Submit(commandBuffers []hal.CommandBuffer) (uint64, error) {
 	vkCmdBuffers, err := q.scratch.handles(commandBuffers)
 	if err != nil {
 		return 0, err
+	}
+	if offscreen {
+		return q.submitLocked(vkCmdBuffers, nil)
 	}
 	return q.submitLocked(vkCmdBuffers, q.activeSwapchains)
 }
@@ -527,6 +541,34 @@ func (q *Queue) WriteBuffer(buffer hal.Buffer, offset uint64, data []byte) error
 		}
 	}
 	return nil
+}
+
+// WriteFreshBuffer writes an exclusively owned MapWrite buffer without
+// waiting. The entire buffer must be new or retired by a completed fence,
+// and must remain unsubmitted until all host writes finish.
+func (q *Queue) WriteFreshBuffer(buffer hal.Buffer, offset uint64, data []byte) error {
+	vkBuffer, ok := buffer.(*Buffer)
+	if !ok || vkBuffer == nil || vkBuffer.memory == nil || vkBuffer.device != q.device {
+		return fmt.Errorf("vulkan: WriteFreshBuffer: invalid buffer")
+	}
+	if vkBuffer.usage&gputypes.BufferUsageMapWrite == 0 {
+		return fmt.Errorf("vulkan: WriteFreshBuffer: expected a MapWrite buffer")
+	}
+	if block := vkBuffer.memory; !block.IsCoherent {
+		// A flush covers whole atoms. The buffer must not share one with
+		// an adjacent allocation that may still be in use.
+		start, span := q.device.alignedMappedRange(block.Offset, block.Size)
+		if uint64(start) != block.Offset || uint64(span) != block.Size {
+			return fmt.Errorf("vulkan: WriteFreshBuffer: allocation is not atom aligned")
+		}
+	}
+	size := min(vkBuffer.size, vkBuffer.memory.MappedSize)
+	if vkBuffer.memory.MappedPtr == 0 || offset > size || uint64(len(data)) > size-offset {
+		return fmt.Errorf("vulkan: WriteFreshBuffer: invalid mapped range")
+	}
+	copyToMappedMemory(vkBuffer.memory.MappedPtr, offset, data)
+	// Vulkan mappings persist. UnmapBuffer flushes non-coherent writes.
+	return q.device.UnmapBuffer(vkBuffer)
 }
 
 // WriteTexture writes data to a texture immediately.

@@ -683,6 +683,10 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 		return nil, err
 	}
 
+	var rays rayBindings
+	if err := rays.add(halDesc.Entries, d.core.Features, d.core.Limits); err != nil {
+		return nil, err
+	}
 	halLayout, err := halDevice.CreateBindGroupLayout(halDesc)
 	if err != nil {
 		return nil, fmt.Errorf("wgpu: failed to create bind group layout: %w", err)
@@ -692,6 +696,12 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 	// This matches Rust wgpu-core's pattern where binder compares layouts by entries.
 	entriesCopy := make([]gputypes.BindGroupLayoutEntry, len(halDesc.Entries))
 	copy(entriesCopy, halDesc.Entries)
+	for i := range entriesCopy {
+		if layout := entriesCopy[i].AccelerationStructure; layout != nil {
+			snapshot := *layout
+			entriesCopy[i].AccelerationStructure = &snapshot
+		}
+	}
 
 	return resource.NewBindGroupLayout(halLayout, d, entriesCopy), nil
 }
@@ -713,6 +723,7 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 		return nil, core.ErrReleased
 	}
 
+	var rays rayBindings
 	halLayouts := make([]hal.BindGroupLayout, len(layouts))
 	for i, layout := range layouts {
 		if layout == nil {
@@ -722,6 +733,9 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 		// handle must not back a new pipeline layout (P2-CORE-023).
 		if layout.IsReleased() {
 			return nil, core.ErrReleased
+		}
+		if err := rays.add(layout.Entries(), d.core.Features, d.core.Limits); err != nil {
+			return nil, err
 		}
 		halLayouts[i] = layout.HAL()
 	}
@@ -777,6 +791,9 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		return nil, core.ErrReleased
 	}
 
+	// Pin each scene until the group acquires its own references, including
+	// validation failures after a partial set of successful bindings.
+	defer dropSceneBindings(desc.Entries)
 	halEntries := make([]gputypes.BindGroupEntry, len(desc.Entries))
 	for i, entry := range desc.Entries {
 		if entry.TextureView != nil && entry.TextureView.ResolveHAL() == nil {
@@ -786,6 +803,14 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		// it would revive its reference count and name a dying sampler.
 		if entry.Sampler != nil && entry.Sampler.IsReleased() {
 			return nil, core.ErrReleased
+		}
+		if entry.Scene != nil {
+			as, ref, err := entry.Scene.binding(d)
+			if err != nil {
+				return nil, err
+			}
+			entry.AccelerationStructure, entry.SceneRef = as, ref
+			desc.Entries[i] = entry
 		}
 		halEntries[i] = bindGroupEntryToHAL(entry)
 	}
@@ -869,6 +894,8 @@ func bindGroupEntryToHAL(e BindGroupEntry) gputypes.BindGroupEntry {
 	}
 
 	switch {
+	case e.AccelerationStructure != nil:
+		entry.Resource = gputypes.AccelerationStructureBinding{AccelerationStructure: e.AccelerationStructure.NativeHandle()}
 	case e.Buffer != nil:
 		halBuf := e.Buffer.HALBuffer()
 		if halBuf != nil {
@@ -1002,6 +1029,7 @@ func cloneBindGroupResourceRefs(entries []BindGroupEntry) []*core.ResourceRef {
 		}
 	}
 	for i := range entries {
+		hold(entries[i].SceneRef)
 		if view := entries[i].TextureView; view != nil {
 			hold(view.Ref())
 		}
@@ -1365,13 +1393,17 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 // and the fragment stage to the overrides of each stage's entry point, as
 // validateComputeShader does for compute.
 func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) error {
-	if _, _, _, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants); err != nil {
+	mod, info, index, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants)
+	if err != nil {
 		return &core.CreateRenderPipelineError{
 			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
 			Label: halDesc.Label,
 			Stage: "vertex",
 			Cause: err,
 		}
+	}
+	if err := validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
+		return err
 	}
 	if !extras.HasFragment {
 		return nil
@@ -1380,7 +1412,8 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 	if halDesc.Fragment != nil {
 		fs = *halDesc.Fragment
 	}
-	if _, _, _, err := extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants); err != nil {
+	mod, info, index, err = extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants)
+	if err != nil {
 		return &core.CreateRenderPipelineError{
 			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
 			Label: halDesc.Label,
@@ -1388,7 +1421,7 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 			Cause: err,
 		}
 	}
-	return nil
+	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageFragment)
 }
 
 // fragmentBindingSizes returns the binding sizes of the fragment entry point,
@@ -1532,7 +1565,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 		return nil, err
 	}
 
-	if err := d.validateComputeShader(halDesc, module); err != nil {
+	if err := d.validateComputeShader(halDesc, module, layout); err != nil {
 		return nil, err
 	}
 
@@ -1588,7 +1621,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 
 // validateComputeShader checks the compute entry point against the device
 // limits, after the pipeline constants are applied.
-func (d *Device) validateComputeShader(halDesc *hal.ComputePipelineDescriptor, module *resource.ShaderModule) error {
+func (d *Device) validateComputeShader(halDesc *hal.ComputePipelineDescriptor, module *resource.ShaderModule, layout *resource.PipelineLayout) error {
 	entryPoint := halDesc.Compute.EntryPoint
 	if module.IRModule() == nil {
 		if size, ok := module.SPIRVWorkgroupSize(entryPoint); ok {
@@ -1619,7 +1652,7 @@ func (d *Device) validateComputeShader(halDesc *hal.ComputePipelineDescriptor, m
 			Limit:            limit,
 		}
 	}
-	return nil
+	return validateRayShader(irMod, info, index, layout, gputypes.ShaderStageCompute)
 }
 
 // validateComputeWorkgroupSize checks shader workgroup_size against device limits.

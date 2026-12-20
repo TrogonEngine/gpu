@@ -39,6 +39,59 @@ type testQueue struct{ hal.Queue }
 
 func (q *testQueue) WriteBuffer(buffer hal.Buffer, offset uint64, data []byte) error { return nil }
 
+type freshQueue struct {
+	hal.Queue
+	writes int
+}
+
+func (q *freshQueue) WriteFreshBuffer(hal.Buffer, uint64, []byte) error {
+	q.writes++
+	return nil
+}
+
+func (q *freshQueue) WriteBuffer(hal.Buffer, uint64, []byte) error {
+	return errors.New("unexpected synchronized write")
+}
+
+func TestFreshWritesRespectSubmissionFences(t *testing.T) {
+	dev, q := newTestDevice(), &freshQueue{}
+	belt := New(dev, q, 32, 0, 0)
+	defer belt.Destroy()
+	write := func(size int) hal.Buffer {
+		t.Helper()
+		a, err := belt.Allocate(uint64(size), make([]byte, size))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Buffer
+	}
+	first := write(8)
+	if write(8) != first {
+		t.Fatal("active chunk was not suballocated")
+	}
+	large := write(64)
+	belt.Finish(0)
+	// A concurrent maintenance pass between Flush and RecordSubmission
+	// must not recycle this pending batch or its oversized allocation.
+	belt.Recall(8)
+	if write(32) == first || len(dev.destroyed) != 0 {
+		t.Fatal("reused the batch before it received its fence")
+	}
+	belt.SetLastSubmissionIndex(9)
+	belt.SetLastSubmissionIndex(0) // empty submission
+	belt.Recall(8)
+	if write(32) == first || len(dev.destroyed) != 0 {
+		t.Fatal("reused an in-flight batch")
+	}
+	belt.Recall(9)
+	if write(32) != first || len(dev.destroyed) != 1 || dev.destroyed[0] != large {
+		t.Fatal("completed chunk was not recycled or oversized buffer was not retired")
+	}
+	if q.writes != 6 {
+		t.Fatalf("got %d fresh writes, want 6", q.writes)
+	}
+}
+
 func createTestBelt(t *testing.T, chunkSize uint64) *Belt {
 	t.Helper()
 	dev := newTestDevice()
