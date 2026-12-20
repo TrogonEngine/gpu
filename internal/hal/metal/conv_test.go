@@ -209,7 +209,7 @@ func TestCompressedTextureFormatToMTL(t *testing.T) {
 // feature the adapter offers has a Metal pixel format: an offered feature
 // whose format maps to Invalid fails CreateTexture on every device.
 func TestAdapterFeatureFormatsMap(t *testing.T) {
-	features := adapterFeatures()
+	features := adapterFeatures(true, true, true)
 	families := []struct {
 		feature gputypes.Feature
 		first   gputypes.TextureFormat
