@@ -11,6 +11,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"github.com/trogonengine/gpu/internal/indirect"
 )
@@ -87,6 +88,10 @@ type CommandEncoder struct {
 	// the rest.
 	computeBatch bool
 
+	// hazards decides where the compute pass being recorded needs a barrier
+	// between dispatches.
+	hazards computehazard.Tracker
+
 	// memBarrier is the global memory barrier computeMemoryBarrier records
 	// with vkCmdPipelineBarrier on a device without synchronization2.
 	memBarrier vk.MemoryBarrier
@@ -107,6 +112,8 @@ type CommandEncoder struct {
 	imageBarriers   []vk.ImageMemoryBarrier
 	bufferBarriers2 []vk.BufferMemoryBarrier2
 	imageBarriers2  []vk.ImageMemoryBarrier2
+	// keptBuffers holds the barriers uncoveredBuffers keeps.
+	keptBuffers []hal.BufferBarrier
 
 	label       string
 	poolManaged bool // true when managed by wgpu-level encoder pool
@@ -536,6 +543,7 @@ func (e *CommandEncoder) flushHeld() {
 func (e *CommandEncoder) discardHeld() {
 	if e != nil {
 		e.computeBatch = false
+		e.hazards.End()
 	}
 	if e != nil && e.held != nil {
 		e.held.SetHold(false)
@@ -565,9 +573,15 @@ func (e *CommandEncoder) ReleaseRenderPass(buffers []hal.BufferBarrier, textures
 // batched compute pass the barriers go into the command list after the
 // dispatches it holds (transitionBuffers).
 func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
+	if e.hazards.Active() {
+		if barriers = e.uncoveredBuffers(barriers); len(barriers) == 0 {
+			return
+		}
+	}
 	if !e.computeBatch {
 		e.flushHeld()
 	}
+	e.fenceComputeForTransition()
 	e.transitionBuffers(barriers)
 }
 
@@ -592,9 +606,10 @@ func (e *CommandEncoder) transitionBuffers(barriers []hal.BufferBarrier) {
 		return
 	}
 
-	// A compute dispatch already ends with a global memory barrier. When
-	// the next command fences storage against storage, widen that barrier
-	// to cover the same stages and accesses as every buffer dependency.
+	// In a compute pass with writes in flight, fenceComputeForTransition
+	// has just recorded a global memory barrier. When the next command
+	// fences storage against storage, widen that barrier to cover the same
+	// stages and accesses as every buffer dependency.
 	// There is no ownership transfer or layout change in this case.
 	if e.computeBatch && storageOnlyBarriers(barriers) && e.held.ExtendMemoryBarrier2(e.active,
 		vk.PipelineStageFlags2(vk.PipelineStage2AllCommandsBit),
@@ -672,6 +687,7 @@ func (e *CommandEncoder) TransitionTextures(barriers []hal.TextureBarrier) {
 	if !e.computeBatch {
 		e.flushHeld()
 	}
+	e.fenceComputeForTransition()
 	e.transitionTextures(barriers)
 }
 
@@ -1391,6 +1407,7 @@ func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.C
 	cpe.encoder = e
 	cpe.pipeline = nil
 	cpe.endTimestamp = passEndTimestamp{}
+	e.hazards.Begin()
 
 	if desc != nil && desc.TimestampWrites != nil {
 		tw := desc.TimestampWrites
@@ -1406,9 +1423,10 @@ func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.C
 	return cpe
 }
 
-// endComputeBatch makes the calls a compute pass recorded and stops
-// recording.
+// endComputeBatch ends the compute pass: it makes the calls the pass
+// recorded and stops recording.
 func (e *CommandEncoder) endComputeBatch() {
+	e.hazards.End()
 	if !e.computeBatch {
 		return
 	}
@@ -1810,8 +1828,9 @@ func (e *CommandEncoder) finishComputeWrites() {
 	// Global memory barrier: compute writes → everything after.
 	e.computeMemoryBarrier(
 		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit|vk.PipelineStageTransferBit|vk.PipelineStageHostBit),
-		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessTransferReadBit|vk.AccessTransferWriteBit|vk.AccessHostReadBit),
+		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessShaderWriteBit|vk.AccessTransferReadBit|vk.AccessTransferWriteBit|vk.AccessHostReadBit),
 	)
+	e.hazards.Fenced()
 }
 
 // TryBatchIndirectValidation keeps the two logical pass boundaries and their
@@ -1859,47 +1878,32 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 	}
 
 	e.encoder.rec().BindDescriptorSet(e.encoder.active, vk.PipelineBindPointCompute, e.pipeline.layout, index, bg.handle, offsets)
+	e.encoder.hazards.Bind(index, &bg.access)
 }
 
-// Dispatch dispatches compute work.
+// Dispatch dispatches compute work, after a barrier when it may depend on
+// an earlier dispatch of the pass (VAL-008, computehazard).
 func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	if e.encoder.active == 0 {
 		return
 	}
 
+	e.beforeDispatch(0)
 	e.encoder.rec().Dispatch(e.encoder.active, x, y, z)
-	e.insertComputeBarrier()
+	e.afterDispatch(0)
 }
 
-// DispatchIndirect dispatches compute work with GPU-generated parameters.
+// DispatchIndirect dispatches compute work with GPU-generated parameters,
+// after a barrier when it may depend on an earlier dispatch of the pass.
 func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) {
 	buf, ok := buffer.(*Buffer)
 	if !ok || e.encoder.active == 0 {
 		return
 	}
 
+	e.beforeDispatch(buf.handle)
 	e.encoder.rec().DispatchIndirect(e.encoder.active, buf.handle, vk.DeviceSize(offset))
-	e.insertComputeBarrier()
-}
-
-// insertComputeBarrier inserts a compute→compute memory barrier after a dispatch.
-// VAL-008: ensures storage buffer writes from one dispatch are visible to subsequent
-// dispatches. This is the "global barrier" approach (Option B) — always correct,
-// slightly over-synchronizes but avoids the complexity of per-resource usage tracking.
-// Core does not replace it: its tracker records no barrier between two
-// dispatches that use a binding read-write, the state being the same.
-func (e *ComputePassEncoder) insertComputeBarrier() {
-	enc := e.encoder
-	enc.computeMemoryBarrier(
-		vk.PipelineStageFlags(vk.PipelineStageComputeShaderBit),
-		vk.AccessFlags(vk.AccessShaderReadBit|vk.AccessShaderWriteBit),
-	)
-	// A batched pass may make its calls at any point; doing so every few
-	// chunks keeps a pass of thousands of dispatches from holding megabytes
-	// of recorded calls.
-	if enc.computeBatch && enc.held.Chunks() >= computeBatchChunks {
-		enc.flushHeld()
-	}
+	e.afterDispatch(buf.handle)
 }
 
 // computeBatchChunks is how many command list chunks (512 calls each) a

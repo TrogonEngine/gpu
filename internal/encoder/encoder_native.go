@@ -230,7 +230,7 @@ func (e *CommandEncoder) TrackBuffer(buf *resource.Buffer) {
 		return
 	}
 	if e.usedBuffers == nil {
-		e.usedBuffers = make(map[*resource.Buffer]struct{})
+		e.usedBuffers = bufferSets.get()
 	}
 	e.usedBuffers[buf] = struct{}{}
 }
@@ -259,7 +259,7 @@ func (e *CommandEncoder) trackTexture(tex *resource.Texture) {
 		return
 	}
 	if e.usedTextures == nil {
-		e.usedTextures = make(map[*resource.Texture]struct{})
+		e.usedTextures = textureSets.get()
 	}
 	if _, seen := e.usedTextures[tex]; !seen {
 		e.usedTextures[tex] = struct{}{}
@@ -275,7 +275,7 @@ func (e *CommandEncoder) trackBindGroupUsage(bg *resource.BindGroup, passID uint
 		return
 	}
 	if e.usedBindGroups == nil {
-		e.usedBindGroups = make(map[*resource.BindGroup]uint64)
+		e.usedBindGroups = bindGroupSets.get()
 	}
 	e.usedBindGroups[bg] = passID
 }
@@ -290,7 +290,7 @@ func (e *CommandEncoder) trackQuerySet(qs *resource.QuerySet) {
 		return
 	}
 	if e.usedQuerySets == nil {
-		e.usedQuerySets = make(map[*resource.QuerySet]struct{})
+		e.usedQuerySets = querySetSets.get()
 	}
 	if _, seen := e.usedQuerySets[qs]; seen {
 		return
@@ -395,11 +395,22 @@ func (e *CommandEncoder) transitionCopyBuffers(raw hal.CommandEncoder, requests 
 
 // BeginRenderPass starts recording a render pass on this encoder.
 func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
+	pass := new(RenderPassEncoder)
+	if err := e.BeginRenderPassInto(desc, pass); err != nil {
+		return nil, err
+	}
+	return pass, nil
+}
+
+// BeginRenderPassInto is BeginRenderPass recording the pass into pass, which
+// the caller allocated (with its own pass wrapper, for one allocation) and
+// must not have used.
+func (e *CommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *RenderPassEncoder) error {
 	if e.released {
-		return nil, core.ErrReleased
+		return core.ErrReleased
 	}
 	if err := validateRenderPassTextureViews(desc); err != nil {
-		return nil, err
+		return err
 	}
 	trackRenderPassTextureViews(e, desc)
 
@@ -410,11 +421,11 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 
 	corePass, err := e.core.BeginRenderPass(coreDesc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	e.renderPassID++
-	pass := &RenderPassEncoder{core: corePass, encoder: e, test: e.test, passID: e.renderPassID}
+	pass.core, pass.encoder, pass.test, pass.passID = corePass, e, e.test, e.renderPassID
 	if e.test != nil {
 		label := ""
 		var loadOps []gputypes.LoadOp
@@ -439,7 +450,7 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	return pass, nil
+	return nil
 }
 
 // BeginComputePass starts recording a compute pass on this encoder.
@@ -1026,6 +1037,7 @@ func (e *CommandEncoder) Finish() (*CommandBuffer, error) {
 		usedTextures:   e.usedTextures,
 		usedBindGroups: e.usedBindGroups,
 		usedQuerySets:  e.usedQuerySets,
+		pooledSets:     true,
 		internal:       e.internal,
 	}
 	e.trackedRefs = nil
@@ -1303,6 +1315,10 @@ type CommandBuffer struct {
 	// error, as Rust wgpu-core's query_set.try_raw does (device/queue.rs:2167-2168).
 	usedQuerySets map[*resource.QuerySet]struct{}
 
+	// pooledSets is true when the sets above came from the encoder's set
+	// pools (setPool), which get them back once the command buffer is spent.
+	pooledSets bool
+
 	// internal is CommandEncoder.internal, released once the command buffer
 	// is spent.
 	internal []stencilblit.Releasable
@@ -1406,6 +1422,7 @@ func NewTestCommandBuffer(coreBuf *core.CoreCommandBuffer, device DeviceHost) *C
 func (cb *CommandBuffer) SetUsedSetsForTest(buffers map[*resource.Buffer]struct{}, textures map[*resource.Texture]struct{}, groups map[*resource.BindGroup]struct{}) {
 	cb.usedBuffers, cb.usedTextures = buffers, textures
 	cb.usedBindGroups = nil
+	cb.pooledSets = false // the caller's sets never go to the pools
 	if groups != nil {
 		cb.usedBindGroups = make(map[*resource.BindGroup]uint64, len(groups))
 		for bg := range groups {
@@ -1465,6 +1482,13 @@ func (cb *CommandBuffer) Core() *core.CoreCommandBuffer { return cb.core }
 // or released — they are hard references pinning every resource the frame
 // touched for as long as the command buffer stays reachable.
 func (cb *CommandBuffer) dropUsedSets() {
+	if cb.pooledSets {
+		cb.pooledSets = false
+		bufferSets.put(cb.usedBuffers)
+		textureSets.put(cb.usedTextures)
+		bindGroupSets.put(cb.usedBindGroups)
+		querySetSets.put(cb.usedQuerySets)
+	}
 	cb.usedBuffers = nil
 	cb.usedTextures = nil
 	cb.usedBindGroups = nil

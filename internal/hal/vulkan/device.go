@@ -16,6 +16,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"github.com/trogonengine/gpu/internal/shaderir"
@@ -1114,6 +1115,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 	// Convert entries to Vulkan descriptor set layout bindings and track counts
 	bindings := make([]vk.DescriptorSetLayoutBinding, 0, len(desc.Entries))
 	bindingTypes := make(map[uint32]vk.DescriptorType, len(desc.Entries))
+	var computeAccess map[uint32]computehazard.Kind
 	var counts DescriptorCounts
 
 	for _, entry := range desc.Entries {
@@ -1161,6 +1163,12 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 
 		bindingTypes[entry.Binding] = binding.DescriptorType
 		bindings = append(bindings, binding)
+		if kind, ok := computehazard.BindingKind(&entry); ok {
+			if computeAccess == nil {
+				computeAccess = make(map[uint32]computehazard.Kind, len(desc.Entries))
+			}
+			computeAccess[entry.Binding] = kind
+		}
 	}
 
 	createInfo := vk.DescriptorSetLayoutCreateInfo{
@@ -1179,10 +1187,11 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 	}
 
 	bgl := &BindGroupLayout{
-		handle:       layout,
-		counts:       counts,
-		bindingTypes: bindingTypes,
-		device:       d,
+		handle:        layout,
+		counts:        counts,
+		bindingTypes:  bindingTypes,
+		computeAccess: computeAccess,
+		device:        d,
 	}
 	if desc.Label != "" {
 		d.setObjectName(vk.ObjectTypeDescriptorSetLayout, uint64(layout), desc.Label)
@@ -1247,6 +1256,7 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 		handle: set,
 		pool:   pool,
 		device: d,
+		access: newBindGroupAccess(desc.Entries, vkLayout.computeAccess),
 	}, nil
 }
 

@@ -31,11 +31,12 @@ type CommandEncoder struct {
 // Call RenderPassEncoder.End() when done.
 func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
 	var converted encoder.RenderPassDescriptor
-	pass, err := e.impl.BeginRenderPass(encoderRenderPassDescriptor(desc, &converted))
-	if err != nil {
+	pass := &RenderPassEncoder{encoder: e}
+	if err := e.impl.BeginRenderPassInto(encoderRenderPassDescriptor(desc, &converted, pass.colorOne[:0]), &pass.pass); err != nil {
 		return nil, err
 	}
-	return &RenderPassEncoder{impl: pass, encoder: e}, nil
+	pass.impl = &pass.pass
+	return pass, nil
 }
 
 // BeginComputePass begins a compute pass.
@@ -171,14 +172,17 @@ func encoderQuerySet(qs *QuerySet) *resource.QuerySet {
 }
 
 // encoderRenderPassDescriptor converts a public render pass descriptor to the
-// encoder's handle types, field by field.
-func encoderRenderPassDescriptor(desc *RenderPassDescriptor, out *encoder.RenderPassDescriptor) *encoder.RenderPassDescriptor {
+// encoder's handle types, field by field. The color attachments go into
+// colors when they fit its capacity.
+func encoderRenderPassDescriptor(desc *RenderPassDescriptor, out *encoder.RenderPassDescriptor, colors []encoder.RenderPassColorAttachment) *encoder.RenderPassDescriptor {
 	if desc == nil {
 		return nil
 	}
 	*out = encoder.RenderPassDescriptor{Label: desc.Label}
-	if n := len(desc.ColorAttachments); n > 0 {
+	if n := len(desc.ColorAttachments); n > cap(colors) {
 		out.ColorAttachments = make([]encoder.RenderPassColorAttachment, n)
+	} else if n > 0 {
+		out.ColorAttachments = colors[:n]
 	}
 	for i, ca := range desc.ColorAttachments {
 		out.ColorAttachments[i] = encoder.RenderPassColorAttachment{
