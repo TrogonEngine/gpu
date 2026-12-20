@@ -3,7 +3,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-package wgpu
+package device
 
 import (
 	"errors"
@@ -32,12 +32,12 @@ type raySceneSnapshot struct {
 
 func (s *RayScene) snapshot(d *Device) (raySceneSnapshot, error) {
 	if s == nil {
-		return raySceneSnapshot{}, ErrReleased
+		return raySceneSnapshot{}, core.ErrReleased
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ref == nil {
-		return raySceneSnapshot{}, ErrReleased
+		return raySceneSnapshot{}, core.ErrReleased
 	}
 	if d != s.owner {
 		return raySceneSnapshot{}, errors.New("wgpu: ray scene belongs to another device")

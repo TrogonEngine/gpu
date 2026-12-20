@@ -791,6 +791,9 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		return nil, core.ErrReleased
 	}
 
+	// Pin each scene until the group acquires its own references, including
+	// validation failures after a partial set of successful bindings.
+	defer dropSceneBindings(desc.Entries)
 	halEntries := make([]gputypes.BindGroupEntry, len(desc.Entries))
 	for i, entry := range desc.Entries {
 		if entry.TextureView != nil && entry.TextureView.ResolveHAL() == nil {
@@ -800,6 +803,14 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		// it would revive its reference count and name a dying sampler.
 		if entry.Sampler != nil && entry.Sampler.IsReleased() {
 			return nil, core.ErrReleased
+		}
+		if entry.Scene != nil {
+			as, ref, err := entry.Scene.binding(d)
+			if err != nil {
+				return nil, err
+			}
+			entry.AccelerationStructure, entry.SceneRef = as, ref
+			desc.Entries[i] = entry
 		}
 		halEntries[i] = bindGroupEntryToHAL(entry)
 	}

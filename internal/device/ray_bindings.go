@@ -21,14 +21,8 @@ type rayBindings struct {
 func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gputypes.Features, limits gputypes.Limits) error {
 	for _, e := range entries {
 		if e.AccelerationStructure != nil {
-			if err := core.RequireFeature(features, gputypes.FeatureRayQuery, "acceleration structure binding"); err != nil {
+			if err := checkRayLayout(e, features); err != nil {
 				return err
-			}
-			if e.AccelerationStructure.VertexReturn {
-				return fmt.Errorf("wgpu: scene binding %d does not support vertex return", e.Binding)
-			}
-			if e.Buffer != nil || e.Sampler != nil || e.Texture != nil || e.StorageTexture != nil {
-				return fmt.Errorf("wgpu: conflicting types at acceleration structure binding %d", e.Binding)
 			}
 		}
 		if e.AccelerationStructure == nil && e.Buffer == nil {
@@ -86,4 +80,27 @@ func validateRayShader(mod *ir.Module, info valid.ModuleInfo, index int, layout 
 		}
 	}
 	return nil
+}
+
+func checkRayLayout(e gputypes.BindGroupLayoutEntry, features gputypes.Features) error {
+	if err := core.RequireFeature(features, gputypes.FeatureRayQuery, "acceleration structure binding"); err != nil {
+		return err
+	}
+	if e.AccelerationStructure.VertexReturn {
+		return fmt.Errorf("wgpu: scene binding %d does not support vertex return", e.Binding)
+	}
+	if e.Buffer != nil || e.Sampler != nil || e.Texture != nil || e.StorageTexture != nil {
+		return fmt.Errorf("wgpu: conflicting types at acceleration structure binding %d", e.Binding)
+	}
+	return nil
+}
+
+func dropSceneBindings(entries []BindGroupEntry) {
+	for i := range entries {
+		if entries[i].SceneRef != nil {
+			entries[i].SceneRef.Drop()
+			entries[i].SceneRef = nil
+			entries[i].AccelerationStructure = nil
+		}
+	}
 }

@@ -3,7 +3,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-package wgpu
+package device
 
 import (
 	"errors"
@@ -35,6 +35,8 @@ type rayBuildDevice struct {
 	structures     []hal.AccelerationStructure
 	buffers, freed int
 }
+type testRayBuffer struct{ hal.Buffer }
+type testRayCommand struct{ hal.CommandBuffer }
 type testRayAS struct{ hal.AccelerationStructure }
 
 func (d *rayBuildDevice) GetAccelerationStructureBuildSizes(*hal.GetAccelerationStructureBuildSizesDescriptor) hal.AccelerationStructureBuildSizes {
@@ -57,7 +59,7 @@ func (d *rayBuildDevice) CreateBuffer(*hal.BufferDescriptor) (hal.Buffer, error)
 		return nil, errors.New("scratch allocation failed")
 	}
 	d.buffers++
-	return nil, nil
+	return &testRayBuffer{}, nil
 }
 func (d *rayBuildDevice) DestroyBuffer(hal.Buffer)            { d.buffers-- }
 func (d *rayBuildDevice) FreeCommandBuffer(hal.CommandBuffer) { d.freed++ }
@@ -71,7 +73,7 @@ type rayBuildEncoder struct{ hal.CommandEncoder }
 func (rayBuildEncoder) BeginEncoding(string) error                                             { return nil }
 func (rayBuildEncoder) BuildAccelerationStructures([]hal.BuildAccelerationStructureDescriptor) {}
 func (rayBuildEncoder) PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier)     {}
-func (rayBuildEncoder) EndEncoding() (hal.CommandBuffer, error)                                { return nil, nil }
+func (rayBuildEncoder) EndEncoding() (hal.CommandBuffer, error)                                { return &testRayCommand{}, nil }
 
 type rayBuildQueue struct {
 	fail bool
@@ -101,7 +103,7 @@ func TestRaySceneBuildRetirement(t *testing.T) {
 			t.Fatal("expected an out-of-place refit")
 		}
 		err := b.submit()
-		if fail != errors.Is(err, ErrDeviceLost) || !fail && err != nil {
+		if fail != errors.Is(err, hal.ErrDeviceLost) || !fail && err != nil {
 			t.Fatalf("unexpected submit result: %v", err)
 		}
 		if !fail {

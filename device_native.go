@@ -188,20 +188,6 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*BindGroup, error) 
 		}
 		entries := make([]device.BindGroupEntry, len(desc.Entries))
 		for i, e := range desc.Entries {
-			if scene := e.AccelerationStructure; scene != nil {
-				if e.Buffer != nil || e.Sampler != nil || e.TextureView != nil || e.Offset != 0 || e.Size != 0 {
-					return nil, fmt.Errorf("wgpu: acceleration structure binding %d must contain only a scene", e.Binding)
-				}
-				tlas, ref, err := scene.binding(d)
-				if err != nil {
-					return nil, err
-				}
-				// Retain the scene until the device has cloned all group
-				// references or returned a validation error.
-				defer ref.Drop()
-				entries[i] = device.BindGroupEntry{Binding: e.Binding, AccelerationStructure: tlas, SceneRef: ref}
-				continue
-			}
 			entry, err := bindGroupEntry(e)
 			if err != nil {
 				return nil, err
@@ -231,6 +217,15 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*BindGroup, error) 
 // Normalising the three to defined errors is a good change that is carded for
 // after this moves-only window.
 func bindGroupEntry(e BindGroupEntry) (device.BindGroupEntry, error) {
+	if scene := e.AccelerationStructure; scene != nil {
+		if e.Buffer != nil || e.Sampler != nil || e.TextureView != nil || e.Offset != 0 || e.Size != 0 {
+			return device.BindGroupEntry{}, fmt.Errorf("wgpu: acceleration structure binding %d must contain only a scene", e.Binding)
+		}
+		if scene.impl == nil {
+			return device.BindGroupEntry{}, ErrReleased
+		}
+		return device.BindGroupEntry{Binding: e.Binding, Scene: scene.impl}, nil
+	}
 	if e.TextureView != nil && e.TextureView.impl == nil {
 		return device.BindGroupEntry{}, ErrReleased
 	}

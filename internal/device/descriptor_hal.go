@@ -44,6 +44,7 @@ type BindGroupEntry struct {
 	Size                  uint64
 	Sampler               *resource.Sampler
 	TextureView           *resource.TextureView
+	Scene                 *RayScene
 	AccelerationStructure hal.AccelerationStructure
 	SceneRef              *core.ResourceRef
 }

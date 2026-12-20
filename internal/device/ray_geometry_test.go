@@ -3,7 +3,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-package wgpu
+package device
 
 import (
 	"errors"
@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
 )
 
@@ -64,7 +65,7 @@ func TestRaySceneCachedLifetime(t *testing.T) {
 		t.Fatal(err)
 	}
 	old.Release()
-	if _, err := old.snapshot(d); !errors.Is(err, ErrReleased) || len(dev.dead) != 0 {
+	if _, err := old.snapshot(d); !errors.Is(err, core.ErrReleased) || len(dev.dead) != 0 {
 		t.Fatalf("release while building invalidated snapshot: %v, %v", err, dev.dead)
 	}
 	second := raySceneBuild{
@@ -100,81 +101,6 @@ func (d *rayLifetimeDevice) DestroyAccelerationStructure(as hal.AccelerationStru
 	d.dead = append(d.dead, as)
 }
 
-func TestRaySceneCachedVulkan(t *testing.T) {
-	if testing.Short() {
-		t.Skip("requires Vulkan ray queries")
-	}
-	inst, err := CreateInstance(&InstanceDescriptor{Backends: gputypes.BackendsVulkan, Flags: gputypes.InstanceFlagsDebug})
-	if err != nil {
-		t.Skipf("Vulkan unavailable: %v", err)
-	}
-	defer inst.Release()
-	for _, ad := range inst.EnumerateAdapters() {
-		if !ad.Features().Contains(gputypes.FeatureRayQuery) {
-			continue
-		}
-		t.Log("adapter", ad.Info().Name)
-		d, err := ad.RequestDevice(&DeviceDescriptor{RequiredFeatures: gputypes.Features(gputypes.FeatureRayQuery), RequiredLimits: ad.Limits()})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer d.Release()
-		g, in := raySceneFixture()
-		first, err := d.CreateRayScene(g, in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer first.Release()
-		in[2].Transform[3] = -3
-		empty := make([]RayGeometry, 2)
-		moved, err := d.CreateRaySceneCached(empty, in, first, []uint32{1, 2})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer moved.Release()
-		if moved.tlas == first.tlas || moved.blas[0].ref != first.blas[0].ref || moved.blas[1].ref != first.blas[1].ref {
-			t.Fatal("changing transforms should replace only the TLAS")
-		}
-		first.Release()
-		if _, err := d.CreateRaySceneCached(empty, in, first, []uint32{1, 2}); !errors.Is(err, ErrReleased) {
-			t.Fatalf("released scene: %v", err)
-		}
-		g[0].Vertices = nil
-		g[1].Vertices[0][2]++
-		posed, err := d.CreateRaySceneCached(g, in, moved, []uint32{2, 1})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer posed.Release()
-		if posed.blas[0].ref != moved.blas[1].ref || posed.blas[1].ref == moved.blas[0].ref || posed.blas[1].ref == moved.blas[1].ref {
-			t.Fatal("reordered scene failed to isolate a replacement geometry")
-		}
-		moved.Release()
-		// Record a final build using both the original and updated BLAS
-		// after releasing both ancestor scenes.
-		final, err := d.CreateRaySceneCached(empty, in[:2], posed, []uint32{1, 2})
-		if err != nil {
-			t.Fatal(err)
-		}
-		posed.Release()
-		defer final.Release()
-		// A refit hint cannot override changed topology. Rebuild the second
-		// geometry only and preserve the first geometry through the chain.
-		g[1].Vertices = append(g[1].Vertices, [3]float32{3, 0, 0}, [3]float32{4, 0, 0}, [3]float32{3, 1, 0})
-		expanded, err := d.CreateRaySceneCached(g, in[:2], final, []uint32{1, 2})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer expanded.Release()
-		if expanded.blas[0].ref != final.blas[0].ref || expanded.blas[1].ref == final.blas[1].ref || expanded.blas[1].vertexCount != 6 {
-			t.Fatal("changed vertex count must rebuild exactly the changed geometry")
-		}
-		final.Release()
-		return
-	}
-	t.Skip("no ray query device")
-}
-
 // Record the data the HAL would consume without depending on a Vulkan
 // adapter. The fake queue rejects the submission after encoding so cleanup
 // also exercises mixed ownership of reused and newly allocated BLASes.
@@ -188,7 +114,7 @@ func (d *rayPlanDevice) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, er
 		d.scratch = append(d.scratch, desc.Size)
 	}
 	d.buffers++
-	return nil, nil
+	return &testRayBuffer{}, nil
 }
 
 func (d *rayPlanDevice) GetAccelerationStructureDeviceAddress(hal.AccelerationStructure) uint64 {

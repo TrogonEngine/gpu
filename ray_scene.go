@@ -5,18 +5,7 @@
 
 package wgpu
 
-import (
-	"encoding/binary"
-	"errors"
-	"fmt"
-	"math"
-	"sync"
-
-	"github.com/gogpu/gputypes"
-	interop "github.com/trogonengine/gpu/hal"
-	"github.com/trogonengine/gpu/internal/core"
-	"github.com/trogonengine/gpu/internal/hal"
-)
+import "github.com/trogonengine/gpu/internal/device"
 
 // RayGeometry holds opaque triangles in object space. Each consecutive
 // triple of vertices is one primitive, in shader primitive_index order.
@@ -40,36 +29,27 @@ type RayInstance struct {
 // RayScene owns one top-level acceleration structure and an immutable
 // bottom-level structure for each geometry. Multiple instances can refer
 // to the same geometry. Release the scene before releasing the device.
-type RayScene struct {
-	mu            sync.Mutex
-	owner         *Device
-	tlas          hal.AccelerationStructure
-	instanceCount uint32
-	blas          []rayBLAS
-	ref           *core.ResourceRef
+type RayScene struct{ impl *device.RayScene }
+
+func raySceneImpl(s *RayScene) *device.RayScene {
+	if s == nil {
+		return nil
+	}
+	return s.impl
 }
 
 // Release drops the application's reference. Live bind groups continue to
 // hold the acceleration structures until the GPU is finished using them.
-func (s *RayScene) Release() {
-	if s == nil {
-		return
+func (s *RayScene) Release() { raySceneImpl(s).Release() }
+
+func (g RayGeometry) unwrap() (device.RayGeometry, error) {
+	if g.VertexBuffer != nil && g.VertexBuffer.impl == nil {
+		return device.RayGeometry{}, ErrReleased
 	}
-	s.mu.Lock()
-	ref := s.ref
-	s.ref, s.owner, s.tlas, s.blas = nil, nil, nil, nil
-	s.mu.Unlock()
-	if ref != nil {
-		ref.Drop()
-	}
+	return device.RayGeometry{Vertices: g.Vertices, VertexBuffer: bufferImpl(g.VertexBuffer), FirstVertex: g.FirstVertex, VertexCount: g.VertexCount}, nil
 }
 
-// binding temporarily pins both levels while a bind group is constructed.
-// The caller must drop this reference after acquiring its own or on error.
-func (s *RayScene) binding(d *Device) (hal.AccelerationStructure, *core.ResourceRef, error) {
-	prev, err := s.snapshot(d)
-	return prev.tlas, prev.ref, err
-}
+func (i RayInstance) unwrap() device.RayInstance { return device.RayInstance(i) }
 
 // CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
 // and the adapter's acceleration structure limits when creating the device.
@@ -92,387 +72,12 @@ func (d *Device) CreateRayScene(geometry []RayGeometry, instances []RayInstance)
 // Only triangles that need building are uploaded. The previous scene
 // remains valid and can be released independently after the call.
 func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse []uint32) (*RayScene, error) {
-	if d == nil || d.impl == nil || d.impl.IsReleased() {
+	if d == nil || d.impl == nil {
 		return nil, ErrReleased
 	}
-	if !d.Features().Contains(gputypes.FeatureRayQuery) || d.HAL().Kind != interop.KindVulkan {
-		return nil, errors.New("wgpu: ray scenes require a Vulkan device with FeatureRayQuery")
-	}
-	limits := d.Limits()
-	queue, ok := d.impl.HALQueue().(rayBuildQueueAPI)
-	if !ok {
-		return nil, errors.New("wgpu: missing Vulkan ray build queue")
-	}
-	build := raySceneBuild{
-		owner: d, dev: d.impl.HALDevice(), queue: queue,
-		destroy: d.impl.DestroyQueue(), limit: limits.MaxBufferSize,
-	}
-	if build.dev == nil || build.queue == nil || build.destroy == nil {
-		return nil, ErrReleased
-	}
-	defer d.impl.DispatchPending()
-	defer build.cleanup()
-	if previous != nil {
-		snapshot, err := previous.snapshot(d)
-		if err != nil {
-			return nil, err
-		}
-		build.previous = snapshot
-	}
-	vertexBytes, err := validateRaySceneCached(limits, geometry, instances, len(build.previous.blas), reuse)
+	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, RayGeometry.unwrap, RayInstance.unwrap)
 	if err != nil {
 		return nil, err
 	}
-	if err := build.create(geometry, instances, vertexBytes, reuse); err != nil {
-		if errors.Is(err, ErrDeviceLost) {
-			d.impl.MarkDeviceLost(err.Error())
-		}
-		return nil, fmt.Errorf("wgpu: build ray scene: %w", err)
-	}
-	return build.finish(d), nil
-}
-
-const rayInstanceStride = 64 // VkAccelerationStructureInstanceKHR
-
-// Vulkan-only operations. CPU uploads use fresh buffers. Previously
-// submitted GPU inputs are synchronized separately by the build.
-type rayBuildQueueAPI interface {
-	PollCompleted() uint64
-	SubmitOffscreen([]hal.CommandBuffer) (uint64, error)
-	WriteFreshBuffer(hal.Buffer, uint64, []byte) error
-}
-
-func validateRayScene(limits gputypes.Limits, geometry []RayGeometry, instances []RayInstance) (int, error) {
-	return validateRaySceneCached(limits, geometry, instances, 0, nil)
-}
-
-func validateRaySceneCached(limits gputypes.Limits, geometry []RayGeometry, instances []RayInstance, previousCount int, reuse []uint32) (int, error) {
-	if reuse != nil && len(reuse) != len(geometry) {
-		return 0, errors.New("wgpu: expected one ray reuse entry per geometry")
-	}
-	if len(geometry) == 0 || limits.MaxBlasGeometryCount == 0 {
-		return 0, errors.New("wgpu: ray scene requires triangle geometry and enabled BLAS limits")
-	}
-	maxBytes := min(limits.MaxBufferSize, uint64(math.MaxInt))
-	if len(instances) == 0 || uint64(len(instances)) > uint64(limits.MaxTlasInstanceCount) || uint64(len(instances)) > maxBytes/rayInstanceStride {
-		return 0, fmt.Errorf("wgpu: invalid ray instance count %d", len(instances))
-	}
-	var count uint64
-	for i, g := range geometry {
-		if reuse != nil && reuse[i] != 0 {
-			if uint64(reuse[i]) > uint64(previousCount) {
-				return 0, fmt.Errorf("wgpu: unknown previous geometry %d for ray geometry %d", reuse[i]-1, i)
-			}
-			if len(g.Vertices) == 0 && g.VertexBuffer == nil && g.VertexCount == 0 && g.FirstVertex == 0 {
-				continue
-			}
-		}
-		if g.VertexBuffer != nil {
-			if len(g.Vertices) != 0 || g.VertexCount == 0 || g.VertexCount%3 != 0 || g.VertexCount/3 > limits.MaxBlasPrimitiveCount {
-				return 0, fmt.Errorf("wgpu: invalid buffered geometry %d", i)
-			}
-			if g.VertexBuffer.impl == nil || g.VertexBuffer.impl.IsReleased() {
-				return 0, ErrReleased
-			}
-			if (uint64(g.FirstVertex)+uint64(g.VertexCount))*16 > g.VertexBuffer.Size() {
-				return 0, fmt.Errorf("wgpu: ray input exceeds buffer size at geometry %d", i)
-			}
-			continue
-		}
-		if g.FirstVertex != 0 || g.VertexCount != 0 {
-			return 0, fmt.Errorf("wgpu: missing ray input buffer for geometry %d", i)
-		}
-		n := uint64(len(g.Vertices))
-		if n == 0 || n%3 != 0 || n/3 > uint64(limits.MaxBlasPrimitiveCount) {
-			return 0, fmt.Errorf("wgpu: invalid vertex count %d for ray geometry %d", n, i)
-		}
-		count += n
-		if count > math.MaxUint32 || count > maxBytes/12 {
-			return 0, errors.New("wgpu: ray scene vertex upload exceeds device limits")
-		}
-		for _, p := range g.Vertices {
-			if !finiteRayValues(p[:]) {
-				return 0, fmt.Errorf("wgpu: nonfinite position in ray geometry %d", i)
-			}
-		}
-	}
-	for i, in := range instances {
-		if uint64(in.Geometry) >= uint64(len(geometry)) || in.CustomData >= 1<<24 {
-			return 0, fmt.Errorf("wgpu: invalid geometry or 24-bit custom data in ray instance %d", i)
-		}
-		m := in.Transform
-		if !finiteRayValues(m[:]) || !invertibleRayTransform(m) {
-			return 0, fmt.Errorf("wgpu: invalid transform in ray instance %d", i)
-		}
-	}
-	return int(count) * 12, nil
-}
-
-func finiteRayValues(values []float32) bool {
-	for _, v := range values {
-		if !(v >= -math.MaxFloat32 && v <= math.MaxFloat32) {
-			return false
-		}
-	}
-	return true
-}
-
-func invertibleRayTransform(m [12]float32) bool {
-	a, b, c := float64(m[0]), float64(m[1]), float64(m[2])
-	d, e, f := float64(m[4]), float64(m[5]), float64(m[6])
-	g, h, i := float64(m[8]), float64(m[9]), float64(m[10])
-	return a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g) != 0
-}
-
-// A build owns every partially allocated resource until construction and
-// submission succeed. All scratch and input buffers are temporary.
-type raySceneBuild struct {
-	owner         *Device
-	inputRefs     []*core.ResourceRef
-	inputs        []hal.BufferBarrier
-	dev           hal.Device
-	queue         rayBuildQueueAPI
-	destroy       *core.DestroyQueue
-	limit         uint64
-	previous      raySceneSnapshot
-	blas          []rayBLAS
-	instanceCount uint32
-	buffers       []hal.Buffer
-	structures    []hal.AccelerationStructure
-	builds        []hal.BuildAccelerationStructureDescriptor
-	submission    uint64
-	cmd           hal.CommandBuffer
-}
-
-func (b *raySceneBuild) cleanup() {
-	releaseRayStructures(b.dev, b.structures)
-	for _, ref := range b.inputRefs {
-		ref.Drop()
-	}
-	if b.previous.ref != nil {
-		b.previous.ref.Drop()
-	}
-	for _, buffer := range b.buffers {
-		b.dev.DestroyBuffer(buffer)
-	}
-}
-
-func releaseRayStructures(dev hal.Device, structures []hal.AccelerationStructure) {
-	// The final element is the TLAS which references all earlier BLASes.
-	for i := len(structures) - 1; i >= 0; i-- {
-		dev.DestroyAccelerationStructure(structures[i])
-	}
-}
-
-func (b *raySceneBuild) buffer(size uint64, usage gputypes.BufferUsage) (hal.Buffer, error) {
-	if size == 0 || size > b.limit {
-		return nil, fmt.Errorf("invalid ray build buffer size %d", size)
-	}
-	buf, err := b.dev.CreateBuffer(&hal.BufferDescriptor{Label: "ray-build", Size: size, Usage: usage})
-	if err != nil {
-		return nil, err
-	}
-	b.buffers = append(b.buffers, buf)
-	return buf, nil
-}
-
-func (b *raySceneBuild) upload(data []byte, usage gputypes.BufferUsage) (hal.Buffer, error) {
-	buf, err := b.buffer(uint64(len(data)), usage|gputypes.BufferUsageMapWrite)
-	if err != nil {
-		return nil, err
-	}
-	if err = b.queue.WriteFreshBuffer(buf, 0, data); err != nil {
-		return nil, err
-	}
-	return buf, nil
-}
-
-func (b *raySceneBuild) add(entries *hal.AccelerationStructureEntries, format hal.AccelerationStructureFormat, source hal.AccelerationStructure) error {
-	flags := gputypes.ASFlagPreferFastTrace | gputypes.ASFlagAllowUpdate
-	sizes := b.dev.GetAccelerationStructureBuildSizes(&hal.GetAccelerationStructureBuildSizesDescriptor{Entries: entries, Flags: flags})
-	if sizes.AccelerationStructureSize == 0 {
-		return errors.New("device returned no acceleration structure size")
-	}
-	structure, err := b.dev.CreateAccelerationStructure(&hal.AccelerationStructureDescriptor{Label: "ray-scene", Size: sizes.AccelerationStructureSize, Format: format})
-	if err != nil {
-		return err
-	}
-	b.structures = append(b.structures, structure)
-	// Separate buffers let the HAL align each scratch allocation for the
-	// adapter. Parallel builds must never alias each other's scratch.
-	mode, scratchBytes := hal.AccelerationStructureBuildModeBuild, sizes.BuildScratchSize
-	if source != nil {
-		mode, scratchBytes = hal.AccelerationStructureBuildModeUpdate, sizes.UpdateScratchSize
-	}
-	scratch, err := b.buffer(max(1, scratchBytes), gputypes.BufferUsageAccelerationStructureScratch)
-	if err != nil {
-		return err
-	}
-	b.builds = append(b.builds, hal.BuildAccelerationStructureDescriptor{
-		Entries: entries, Mode: mode, Flags: flags, SourceAccelerationStructure: source,
-		DestinationAccelerationStructure: structure, ScratchBuffer: scratch,
-	})
-	return nil
-}
-
-// vertexInput borrows the buffer through the build fence. The public
-// tracker still sees storage usage, so restore it after the BLAS build.
-func (b *raySceneBuild) vertexInput(v *Buffer) (hal.Buffer, error) {
-	buf := v.impl.CoreBuffer()
-	const required = gputypes.BufferUsageStorage | gputypes.BufferUsageBlasInput
-	if buf == nil || buf.Device() != b.owner.impl.Core() || v.Usage()&required != required || v.MapState() != MapStateUnmapped {
-		return nil, errors.New("invalid ray vertex input buffer")
-	}
-	raw := v.impl.HALBuffer()
-	if raw == nil || buf.Ref == nil {
-		return nil, ErrReleased
-	}
-	for _, ref := range b.inputRefs {
-		if ref == buf.Ref {
-			return raw, nil
-		}
-	}
-	buf.Ref.Clone()
-	b.inputRefs = append(b.inputRefs, buf.Ref)
-	b.inputs = append(b.inputs, hal.BufferBarrier{Buffer: raw, Usage: hal.BufferUsageTransition{
-		OldUsage: gputypes.BufferUsageStorage | gputypes.BufferUsageCopyDst, NewUsage: gputypes.BufferUsageBlasInput,
-	}})
-	return raw, nil
-}
-
-func (b *raySceneBuild) create(geometry []RayGeometry, instances []RayInstance, vertexBytes int, reuse []uint32) error {
-	data := make([]byte, 0, vertexBytes)
-	for _, g := range geometry {
-		for _, p := range g.Vertices {
-			for _, v := range p {
-				data = binary.LittleEndian.AppendUint32(data, math.Float32bits(v))
-			}
-		}
-	}
-	var vertices hal.Buffer
-	if len(data) != 0 {
-		var err error
-		vertices, err = b.upload(data, gputypes.BufferUsageBlasInput)
-		if err != nil {
-			return err
-		}
-	}
-	b.blas = make([]rayBLAS, len(geometry))
-	b.instanceCount = uint32(len(instances))
-	var first uint32
-	for i, g := range geometry {
-		n := uint32(len(g.Vertices))
-		input, base, stride := vertices, first, uint64(12)
-		if g.VertexBuffer != nil {
-			var err error
-			input, err = b.vertexInput(g.VertexBuffer)
-			if err != nil {
-				return err
-			}
-			base, n, stride = g.FirstVertex, g.VertexCount, 16
-		} else if n == 0 {
-			b.blas[i] = b.previous.blas[reuse[i]-1]
-			continue
-		}
-		entries := &hal.AccelerationStructureEntries{Triangles: []hal.AccelerationStructureTriangles{{
-			VertexBuffer: input, VertexFormat: gputypes.VertexFormatFloat32x3, FirstVertex: base, VertexCount: n, VertexStride: stride, Flags: gputypes.ASGeometryFlagOpaque,
-		}}}
-		// All BLASes use a single non-indexed, opaque float3 triangle
-		// list. Equal vertex counts therefore preserve the build layout.
-		var source hal.AccelerationStructure
-		if reuse != nil && reuse[i] != 0 {
-			if old := b.previous.blas[reuse[i]-1]; old.vertexCount == n {
-				source = old.as
-			}
-		}
-		if err := b.add(entries, hal.AccelerationStructureFormatBottomLevel, source); err != nil {
-			return err
-		}
-		as := b.structures[len(b.structures)-1]
-		b.blas[i] = rayBLAS{as: as, address: b.dev.GetAccelerationStructureDeviceAddress(as), vertexCount: n}
-		if b.blas[i].address == 0 {
-			return errors.New("missing BLAS device address")
-		}
-		if g.VertexBuffer == nil {
-			first += n
-		}
-	}
-	data = data[:0]
-	if cap(data) < len(instances)*rayInstanceStride {
-		data = make([]byte, 0, len(instances)*rayInstanceStride)
-	}
-	for _, in := range instances {
-		raw := b.dev.TlasInstanceToBytes(hal.TlasInstance{Transform: in.Transform, CustomData: in.CustomData, Mask: 0xff, BlasAddress: b.blas[in.Geometry].address})
-		if len(raw) != rayInstanceStride {
-			return errors.New("invalid Vulkan instance encoding")
-		}
-		data = append(data, raw...)
-	}
-	records, err := b.upload(data, gputypes.BufferUsageTlasInput)
-	if err != nil {
-		return err
-	}
-	entries := &hal.AccelerationStructureEntries{Instances: &hal.AccelerationStructureInstances{Buffer: records, Count: uint32(len(instances))}}
-	var source hal.AccelerationStructure
-	if b.previous.instanceCount == b.instanceCount {
-		source = b.previous.tlas
-	}
-	if err = b.add(entries, hal.AccelerationStructureFormatTopLevel, source); err != nil {
-		return err
-	}
-	return b.submit()
-}
-
-func (b *raySceneBuild) submit() error {
-	enc, err := b.dev.CreateCommandEncoder(&hal.CommandEncoderDescriptor{Label: "ray-scene"})
-	if err != nil {
-		return err
-	}
-	if err = enc.BeginEncoding("ray-scene"); err != nil {
-		enc.DiscardEncoding()
-		return err
-	}
-	last := len(b.builds) - 1
-	if last != 0 {
-		if b.previous.ref != nil {
-			// An earlier submission may have just built the refit source.
-			enc.PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier{Usage: hal.AccelerationStructureUsageTransition{
-				OldUsage: hal.AccelerationStructureUsesBuildOutput, NewUsage: hal.AccelerationStructureUsesBuildInput,
-			}})
-		}
-		if len(b.inputs) != 0 {
-			enc.TransitionBuffers(b.inputs)
-		}
-		enc.BuildAccelerationStructures(b.builds[:last])
-		if len(b.inputs) != 0 {
-			for i := range b.inputs {
-				u := &b.inputs[i].Usage
-				u.OldUsage, u.NewUsage = u.NewUsage, u.OldUsage
-			}
-			enc.TransitionBuffers(b.inputs)
-		}
-	}
-	enc.PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier{Usage: hal.AccelerationStructureUsageTransition{
-		OldUsage: hal.AccelerationStructureUsesBuildOutput, NewUsage: hal.AccelerationStructureUsesBuildInput,
-	}})
-	enc.BuildAccelerationStructures(b.builds[last:])
-	enc.PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier{Usage: hal.AccelerationStructureUsageTransition{
-		OldUsage: hal.AccelerationStructureUsesBuildOutput, NewUsage: hal.AccelerationStructureUsesShaderInput,
-	}})
-	cmd, err := enc.EndEncoding()
-	if err != nil {
-		enc.DiscardEncoding()
-		return err
-	}
-	// Building an offscreen structure cannot consume the next image's
-	// acquire semaphore or signal its present semaphore.
-	idx, err := b.queue.SubmitOffscreen([]hal.CommandBuffer{cmd})
-	if err != nil {
-		b.dev.FreeCommandBuffer(cmd)
-		// The driver may already have advanced the queue's relay and
-		// fence. A follow-up submission could wait on an unsignaled relay.
-		return fmt.Errorf("%w: ray build submission failed: %w", ErrDeviceLost, err)
-	}
-	b.submission, b.cmd = idx, cmd
-	return nil
+	return &RayScene{impl: scene}, nil
 }
