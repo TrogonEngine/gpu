@@ -2832,7 +2832,7 @@ func (c *ResolveQuerySetCommand) Execute(ctx *gl.Context) {
 		if int(idx) >= len(c.querySet.queries) {
 			break
 		}
-		ctx.GetQueryObjectui64v(c.querySet.queries[idx], gl.QUERY_RESULT, &results[i])
+		results[i] = ctx.QueryResult(c.querySet.queries[idx])
 	}
 
 	// Write results into the destination GL buffer via glBufferSubData.

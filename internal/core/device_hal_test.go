@@ -114,9 +114,19 @@ func (mockComputePassEncoder) SetPipeline(_ hal.ComputePipeline)                
 func (mockComputePassEncoder) SetBindGroup(_ uint32, _ hal.BindGroup, _ []uint32) {}
 func (mockComputePassEncoder) Dispatch(_, _, _ uint32)                            {}
 func (mockComputePassEncoder) DispatchIndirect(_ hal.Buffer, _ uint64)            {}
-func (mockComputePassEncoder) PushDebugGroup(_ string)                            {}
-func (mockComputePassEncoder) PopDebugGroup()                                     {}
+func (mockComputePassEncoder) BeginDebugMarker(_ string)                          {}
+func (mockComputePassEncoder) EndDebugMarker()                                    {}
 func (mockComputePassEncoder) InsertDebugMarker(_ string)                         {}
+
+// Debug markers and occlusion queries of the mock render pass and encoder.
+func (mockRenderPassEncoder) BeginDebugMarker(_ string)  {}
+func (mockRenderPassEncoder) EndDebugMarker()            {}
+func (mockRenderPassEncoder) InsertDebugMarker(_ string) {}
+func (mockRenderPassEncoder) BeginOcclusionQuery(uint32) {}
+func (mockRenderPassEncoder) EndOcclusionQuery(uint32)   {}
+func (mockCommandEncoder) BeginDebugMarker(_ string)     {}
+func (mockCommandEncoder) EndDebugMarker()               {}
+func (mockCommandEncoder) InsertDebugMarker(_ string)    {}
 
 type mockHALDevice struct {
 	destroyed bool

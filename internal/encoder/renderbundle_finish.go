@@ -40,6 +40,9 @@ type bundleState struct {
 	vertexBufferCount uint32
 	indexBufferSet    bool
 	indexFormat       gputypes.IndexFormat
+	// debugGroups counts the debug groups the bundle opened and has not
+	// closed; Finish requires none.
+	debugGroups uint32
 
 	commands []bundleCommand
 	scope    *core.RenderBundleScope
@@ -75,6 +78,8 @@ func (s *bundleState) apply(cmd *bundleCommand) error {
 		return s.draw(cmd.draw)
 	case bundleDrawIndexed:
 		return s.drawIndexed(cmd.drawIndexed)
+	case bundlePushDebugGroup, bundlePopDebugGroup, bundleInsertDebugMarker:
+		return s.debugCommand(cmd)
 	default:
 		return fmt.Errorf("%w: unknown command %d", ErrBundleCommand, cmd.kind)
 	}

@@ -483,6 +483,10 @@ type noopEncoder struct {
 	bufferTransitionCount int
 }
 
+func (e *noopEncoder) BeginDebugMarker(string)  {}
+func (e *noopEncoder) EndDebugMarker()          {}
+func (e *noopEncoder) InsertDebugMarker(string) {}
+
 func (e *noopEncoder) BeginEncoding(_ string) error            { return nil }
 func (e *noopEncoder) EndEncoding() (hal.CommandBuffer, error) { return &noopCB{}, nil }
 func (e *noopEncoder) DiscardEncoding()                        {}

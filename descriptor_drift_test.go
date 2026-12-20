@@ -486,6 +486,7 @@ var renderPassDescriptorDrift = DriftSpec{
 		"DepthStencilAttachment.StencilClearValue", "DepthStencilAttachment.StencilReadOnly",
 		"TimestampWrites.QuerySet", "TimestampWrites.BeginningOfPassWriteIndex",
 		"TimestampWrites.EndOfPassWriteIndex",
+		"OcclusionQuerySet",
 	),
 	IgnoredOnMirrorOnly: map[string]string{
 		"Hold": "core sets it per pass for a hal.RenderPassHolder encoder; no user input",

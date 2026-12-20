@@ -79,6 +79,10 @@ type CommandEncoder struct {
 	// every command in order.
 	held *vk.CmdList
 
+	// occlusion are the occlusion queries of the render pass being
+	// recorded, which must be reset ahead of the pass (debug_occlusion.go).
+	occlusion occlusionResets
+
 	// computeBatch is true while a compute pass records into held (the
 	// device has synchronization2, Device.barrier2). Unlike a held render
 	// pass, the list may be made in the middle of the pass (every few
@@ -553,6 +557,7 @@ func (e *CommandEncoder) CanHoldRenderPass(desc *hal.RenderPassDescriptor) bool 
 // straight into the command buffer, ahead of the held pass, which then
 // follows them.
 func (e *CommandEncoder) ReleaseRenderPass(buffers []hal.BufferBarrier, textures []hal.TextureBarrier) {
+	e.resetOcclusionQueries()
 	e.transitionBuffers(buffers)
 	e.transitionTextures(textures)
 	if e.held != nil {
@@ -1347,6 +1352,7 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 	if desc.Hold && e.CanHoldRenderPass(desc) {
 		rec.SetHold(true)
 	}
+	e.beginOcclusion(desc.OcclusionQuerySet, rec)
 	rec.BeginRenderPass(e.active, &renderPassBegin, vk.SubpassContentsInline)
 	runtime.KeepAlive(clearValues)
 	rpe.begun = true
@@ -1494,6 +1500,7 @@ func (e *RenderPassEncoder) End() {
 			rec.WriteTimestamp(e.encoder.active, vk.PipelineStageBottomOfPipeBit, t.pool, t.index)
 		}
 	}
+	e.encoder.endOcclusion()
 
 	// Return to pool for reuse.
 	e.encoder = nil

@@ -399,10 +399,10 @@ func (e *CommandEncoder) CopyTextureToTexture(src, dst hal.Texture, regions []ha
 	_ = MsgSend(blitEncoder, Sel("endEncoding"))
 }
 
-// ResolveQuerySet copies query results from a query set into a destination buffer.
-// TODO: implement using Metal counter sample buffer readback.
-func (e *CommandEncoder) ResolveQuerySet(_ hal.QuerySet, _, _ uint32, _ hal.Buffer, _ uint64) {
-	// Stub: Metal timestamp query implementation pending.
+// ResolveQuerySet copies query results from an occlusion query set into a
+// destination buffer. Timestamp query sets are not created on Metal yet.
+func (e *CommandEncoder) ResolveQuerySet(set hal.QuerySet, first, count uint32, dst hal.Buffer, offset uint64) {
+	e.resolveQuerySet(set, first, count, dst, offset)
 }
 
 // BuildAccelerationStructures builds one or more acceleration structures.
@@ -540,8 +540,10 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 	// until the first draw. Metal requires the ICB translator to run on a compute
 	// encoder before the render encoder exists; retaining the descriptor gives
 	// that backend-private lowering a narrow seam without journaling draw calls.
+	occlusion := e.beginOcclusion(rpDesc, desc.OcclusionQuerySet)
 	e.passState = renderPassPendingState{}
-	return &RenderPassEncoder{descriptor: rpDesc, commandEncoder: e, device: e.device, pending: &e.passState}
+	return &RenderPassEncoder{descriptor: rpDesc, commandEncoder: e, device: e.device, pending: &e.passState,
+		debugOcclusion: passDebugOcclusion{set: occlusion}}
 }
 
 // BeginComputePass begins a compute pass.
@@ -627,6 +629,7 @@ type RenderPassEncoder struct {
 	indexFormat    gputypes.IndexFormat
 	indexOffset    uint64
 	pending        *renderPassPendingState
+	debugOcclusion passDebugOcclusion // debug_occlusion.go
 
 	// bindingSizes holds the usable byte size of each bound buffer, by group
 	// and binding. A draw copies these sizes into naga's `_buffer_sizes`
@@ -689,6 +692,7 @@ func (e *RenderPassEncoder) beginNative() bool {
 	e.raw = encoder
 	pool.Drain()
 	e.replayPendingState()
+	e.replayDebugOcclusion()
 	return true
 }
 
@@ -737,6 +741,7 @@ func (e *RenderPassEncoder) End() {
 		Release(e.descriptor)
 		e.descriptor = 0
 	}
+	e.endOcclusion()
 }
 
 // SetPipeline sets the render pipeline.

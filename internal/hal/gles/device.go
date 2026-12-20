@@ -787,6 +787,11 @@ func (d *Device) CreateQuerySet(desc *hal.QuerySetDescriptor) (hal.QuerySet, err
 			return nil, hal.ErrTimestampsNotSupported
 		}
 		target = gl.TIMESTAMP
+	case hal.QueryTypeOcclusion:
+		if !glCtx.SupportsOcclusionQueries() {
+			return nil, fmt.Errorf("gles: occlusion queries need glBeginQuery and glEndQuery (GL 3.3, ES 3.0)")
+		}
+		target = gl.ANY_SAMPLES_PASSED
 	default:
 		return nil, fmt.Errorf("gles: unsupported query type %d", desc.Type)
 	}

@@ -38,6 +38,8 @@ var (
 	cifVoid4Shader       types.CallInterface // void fn(uint32, int32, void*, void*)
 	cifVoid3Shader       types.CallInterface // void fn(uint32, uint32, void*)
 	cifVoid4Log          types.CallInterface // void fn(uint32, uint32, void*, void*)
+	cifVoid4DebugGroup   types.CallInterface // void fn(uint32, uint32, int32, void*) - PushDebugGroup
+	cifVoid6DebugInsert  types.CallInterface // void fn(uint32, uint32, uint32, uint32, int32, void*) - DebugMessageInsert
 	cifVoid4Buffer       types.CallInterface // void fn(uint32, uintptr, void*, uint32)
 	cifVoid4SubBuf       types.CallInterface // void fn(uint32, uintptr, uintptr, void*)
 	cifVoid6Attrib       types.CallInterface // void fn(uint32, int32, uint32, uint8, int32, uintptr)
@@ -291,6 +293,34 @@ func initCommonCallInterfaces() error {
 			types.UInt32TypeDescriptor,
 			types.UInt32TypeDescriptor,
 			types.PointerTypeDescriptor,
+			types.PointerTypeDescriptor,
+		})
+	if err != nil {
+		return err
+	}
+
+	// void fn(uint32, uint32, int32, void*) - PushDebugGroup
+	err = ffi.PrepareCallInterface(&cifVoid4DebugGroup, types.DefaultCall,
+		types.VoidTypeDescriptor,
+		[]*types.TypeDescriptor{
+			types.UInt32TypeDescriptor,
+			types.UInt32TypeDescriptor,
+			types.SInt32TypeDescriptor,
+			types.PointerTypeDescriptor,
+		})
+	if err != nil {
+		return err
+	}
+
+	// void fn(uint32, uint32, uint32, uint32, int32, void*) - DebugMessageInsert
+	err = ffi.PrepareCallInterface(&cifVoid6DebugInsert, types.DefaultCall,
+		types.VoidTypeDescriptor,
+		[]*types.TypeDescriptor{
+			types.UInt32TypeDescriptor,
+			types.UInt32TypeDescriptor,
+			types.UInt32TypeDescriptor,
+			types.UInt32TypeDescriptor,
+			types.SInt32TypeDescriptor,
 			types.PointerTypeDescriptor,
 		})
 	if err != nil {
@@ -859,9 +889,19 @@ type Context struct {
 	glDeleteQueries       unsafe.Pointer
 	glQueryCounter        unsafe.Pointer
 	glGetQueryObjectui64v unsafe.Pointer
-	glCopyBufferSubData   unsafe.Pointer
-	glCopyTexSubImage2D   unsafe.Pointer
-	glGetSynciv           unsafe.Pointer
+	glGetQueryObjectuiv   unsafe.Pointer
+	glBeginQuery          unsafe.Pointer
+	glEndQuery            unsafe.Pointer
+
+	// Debug groups (GL 4.3+ / ES 3.2+ / GL_KHR_debug)
+	glPushDebugGroup     unsafe.Pointer
+	glPopDebugGroup      unsafe.Pointer
+	glDebugMessageInsert unsafe.Pointer
+
+	// Copies and sync
+	glCopyBufferSubData unsafe.Pointer
+	glCopyTexSubImage2D unsafe.Pointer
+	glGetSynciv         unsafe.Pointer
 
 	// Indexed string query (GL 3.0+ / ES 3.0+)
 	glGetStringi unsafe.Pointer
@@ -1115,6 +1155,15 @@ func (c *Context) Load(getProcAddr ProcAddressFunc) error {
 	c.glDeleteQueries = getProcAddr("glDeleteQueries")
 	c.glQueryCounter = getProcAddr("glQueryCounter")
 	c.glGetQueryObjectui64v = getProcAddr("glGetQueryObjectui64v")
+	c.glGetQueryObjectuiv = getProcAddr("glGetQueryObjectuiv")
+	c.glBeginQuery = getProcAddr("glBeginQuery")
+	c.glEndQuery = getProcAddr("glEndQuery")
+
+	// Debug groups (optional - GL 4.3+ / ES 3.2+, or GL_KHR_debug, whose ES
+	// entry points carry the KHR suffix)
+	c.glPushDebugGroup = getProcAddrEither(getProcAddr, "glPushDebugGroup", "glPushDebugGroupKHR")
+	c.glPopDebugGroup = getProcAddrEither(getProcAddr, "glPopDebugGroup", "glPopDebugGroupKHR")
+	c.glDebugMessageInsert = getProcAddrEither(getProcAddr, "glDebugMessageInsert", "glDebugMessageInsertKHR")
 	c.glCopyBufferSubData = getProcAddr("glCopyBufferSubData")
 	c.glCopyTexSubImage2D = getProcAddr("glCopyTexSubImage2D")
 	c.glGetSynciv = getProcAddr("glGetSynciv")
@@ -3148,4 +3197,113 @@ func cString(s string) (*byte, func()) {
 	buf := make([]byte, len(s)+1)
 	copy(buf, s)
 	return &buf[0], func() {} // No-op free since Go manages memory
+}
+
+// --- Occlusion queries and debug groups ---
+
+// SupportsOcclusionQueries reports whether glBeginQuery and glEndQuery are
+// loaded (GL 3.3+ / ES 3.0+ for ANY_SAMPLES_PASSED).
+func (c *Context) SupportsOcclusionQueries() bool {
+	return c.glBeginQuery != nil && c.glEndQuery != nil && c.glGenQueries != nil
+}
+
+// SupportsDebugGroups reports whether glPushDebugGroup, glPopDebugGroup and
+// glDebugMessageInsert are loaded (GL 4.3+ / ES 3.2+ / GL_KHR_debug).
+func (c *Context) SupportsDebugGroups() bool {
+	return c.glPushDebugGroup != nil && c.glPopDebugGroup != nil && c.glDebugMessageInsert != nil
+}
+
+// debugMessage returns the address and length of a debug message. An empty
+// message points at a NUL byte, never at nil.
+func debugMessage(message string) (unsafe.Pointer, int32) {
+	if message == "" {
+		return unsafe.Pointer(&emptyDebugMessage[0]), 0
+	}
+	return unsafe.Pointer(unsafe.StringData(message)), int32(len(message))
+}
+
+// emptyDebugMessage is what an empty debug message points at.
+var emptyDebugMessage = [1]byte{}
+
+// BeginQuery starts query id on target (glBeginQuery).
+func (c *Context) BeginQuery(target, id uint32) {
+	if c.glBeginQuery == nil {
+		return
+	}
+	args := [2]unsafe.Pointer{unsafe.Pointer(&target), unsafe.Pointer(&id)}
+	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBeginQuery, nil, args[:])
+}
+
+// EndQuery ends the active query on target (glEndQuery).
+func (c *Context) EndQuery(target uint32) {
+	if c.glEndQuery == nil {
+		return
+	}
+	args := [1]unsafe.Pointer{unsafe.Pointer(&target)}
+	_, _ = ffi.CallFunction(&cifVoid1, c.glEndQuery, nil, args[:])
+}
+
+// PushDebugGroup opens a debug group (glPushDebugGroup).
+func (c *Context) PushDebugGroup(source, id uint32, message string) {
+	if c.glPushDebugGroup == nil {
+		return
+	}
+	p, n := debugMessage(message)
+	args := [4]unsafe.Pointer{unsafe.Pointer(&source), unsafe.Pointer(&id), unsafe.Pointer(&n), unsafe.Pointer(&p)}
+	_, _ = ffi.CallFunction(&cifVoid4DebugGroup, c.glPushDebugGroup, nil, args[:])
+}
+
+// PopDebugGroup closes the debug group opened last (glPopDebugGroup).
+func (c *Context) PopDebugGroup() {
+	if c.glPopDebugGroup == nil {
+		return
+	}
+	_, _ = ffi.CallFunction(&cifVoid, c.glPopDebugGroup, nil, nil)
+}
+
+// DebugMessageInsert inserts a debug message (glDebugMessageInsert).
+func (c *Context) DebugMessageInsert(source, typ, id, severity uint32, message string) {
+	if c.glDebugMessageInsert == nil {
+		return
+	}
+	p, n := debugMessage(message)
+	args := [6]unsafe.Pointer{
+		unsafe.Pointer(&source), unsafe.Pointer(&typ), unsafe.Pointer(&id),
+		unsafe.Pointer(&severity), unsafe.Pointer(&n), unsafe.Pointer(&p),
+	}
+	_, _ = ffi.CallFunction(&cifVoid6DebugInsert, c.glDebugMessageInsert, nil, args[:])
+}
+
+// getProcAddrEither returns the first of names the loader finds.
+func getProcAddrEither(getProcAddr ProcAddressFunc, names ...string) unsafe.Pointer {
+	for _, name := range names {
+		if p := getProcAddr(name); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+// QueryResult returns the result of query: glGetQueryObjectui64v, or on a
+// context without it (ES 3.0 without GL_EXT_disjoint_timer_query)
+// glGetQueryObjectuiv, which holds an occlusion result.
+func (c *Context) QueryResult(query uint32) uint64 {
+	if c.glGetQueryObjectui64v != nil {
+		var result uint64
+		c.GetQueryObjectui64v(query, QUERY_RESULT, &result)
+		return result
+	}
+	if c.glGetQueryObjectuiv == nil {
+		return 0
+	}
+	var result uint32
+	pname := uint32(QUERY_RESULT)
+	pResult := &result
+	args := [3]unsafe.Pointer{
+		unsafe.Pointer(&query),
+		unsafe.Pointer(&pname),
+		unsafe.Pointer(&pResult),
+	}
+	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glGetQueryObjectuiv, nil, args[:])
+	return uint64(result)
 }
