@@ -13,6 +13,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/backend"
@@ -66,6 +67,10 @@ type BindGroupLayoutEntry struct {
 	// adds to: a uniform buffer becomes a root CBV, a storage buffer reads
 	// its offset from root constants (dynamicBuffer).
 	HasDynamicOffset bool
+	// computeAccess is how a compute shader may access the binding
+	// (computehazard.BindingKind); zero when no compute shader reaches it
+	// or it binds a sampler.
+	computeAccess computehazard.Kind
 }
 
 // isDynamicUniform reports whether the entry is a uniform buffer with a
@@ -200,6 +205,12 @@ type BindGroup struct {
 	// dynamicBuffers are the buffers with a dynamic offset, in binding
 	// order: the order of SetBindGroup's offsets.
 	dynamicBuffers []dynamicBuffer
+
+	// access is what a dispatch with the group bound may read and write
+	// (computehazard); accessKnown is false when the group binds something
+	// the tracker does not follow (newBindGroupAccess).
+	access      computehazard.Access
+	accessKnown bool
 }
 
 // dynamicBuffer is a buffer binding with a dynamic offset, as Rust wgpu-hal's

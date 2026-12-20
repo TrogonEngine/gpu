@@ -59,6 +59,10 @@ type CommandEncoder struct {
 
 	stateTracker commandStateTracker
 
+	// compute decides where the compute pass being recorded needs a UAV
+	// barrier between dispatches.
+	compute computeBarriers
+
 	// tempRTVs are the rtvHeap slots of the per-pass render target views of
 	// 3D color attachments (see texture3DRTVDesc). They are freed in ResetAll,
 	// once the GPU is done with every command buffer of this encoder, or in
@@ -548,6 +552,7 @@ func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.C
 	cpe := &ComputePassEncoder{
 		encoder: e,
 	}
+	e.compute.begin()
 
 	if e.isRecording && desc != nil && desc.TimestampWrites != nil {
 		tw := computeTSW{desc.TimestampWrites}
@@ -965,12 +970,16 @@ type ComputePassEncoder struct {
 	endOfPassTimerIndex uint32
 }
 
-// End finishes the compute pass.
-// Writes end-of-pass timestamp if requested.
+// End finishes the compute pass, after a UAV barrier that orders its
+// dispatches before what follows when one accessed anything since the last
+// barrier (computeBarriers). Writes end-of-pass timestamp if requested.
 // Rust wgpu-hal reference: dx12/command.rs end_compute_pass.
 func (e *ComputePassEncoder) End() {
 	if e.encoder == nil || !e.encoder.isRecording {
 		return
+	}
+	if e.encoder.compute.end() {
+		e.insertUAVBarrier()
 	}
 	if e.endOfPassTimerHeap != nil {
 		e.encoder.cmdList.EndQuery(e.endOfPassTimerHeap, d3d12.D3D12_QUERY_TYPE_TIMESTAMP, e.endOfPassTimerIndex)
@@ -1025,6 +1034,7 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 
 	e.bindGroups.set(index, bg, offsets)
 	e.encoder.trackBindGroupState(bg)
+	e.encoder.compute.bind(index, bg)
 
 	// Track storage buffers from this bind group for state tracking.
 	// After Dispatch(), these buffers will be marked as UNORDERED_ACCESS
@@ -1034,7 +1044,8 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 	e.boundStorageBuffers = append(e.boundStorageBuffers, bg.storageBuffers...)
 }
 
-// Dispatch dispatches compute work.
+// Dispatch dispatches compute work, after a UAV barrier when it may depend
+// on an earlier dispatch of the pass (VAL-008, computeBarriers).
 func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	if !e.encoder.isRecording {
 		return
@@ -1048,8 +1059,11 @@ func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	}
 	e.encoder.emitStateBarrierPlans(plans)
 	e.prepareDispatch(x, y, z)
+	if e.encoder.compute.before(0) {
+		e.insertUAVBarrier()
+	}
 	e.encoder.cmdList.Dispatch(x, y, z)
-	e.insertUAVBarrier()
+	e.encoder.compute.dispatched(0)
 
 	// Mark all bound storage buffers as UNORDERED_ACCESS. After a compute
 	// dispatch, storage buffers are left in UAV state. This enables correct
@@ -1061,8 +1075,9 @@ func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	e.boundStorageBuffers = e.boundStorageBuffers[:0]
 }
 
-// DispatchIndirect dispatches compute work with GPU-generated parameters.
-// The buffer must contain a D3D12_DISPATCH_ARGUMENTS struct at the given offset
+// DispatchIndirect dispatches compute work with GPU-generated parameters,
+// after a UAV barrier when it may depend on an earlier dispatch of the pass,
+// its arguments included. The buffer must contain a D3D12_DISPATCH_ARGUMENTS struct at the given offset
 // (threadGroupCountX, threadGroupCountY, threadGroupCountZ — 12 bytes).
 func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) {
 	buf, ok := buffer.(*Buffer)
@@ -1084,11 +1099,14 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 	// it into the special constants (Rust's INDIRECT_BUILTIN_UPDATE), Rust
 	// wgpu-hal passes zeros, as here.
 	e.prepareDispatch(0, 0, 0)
+	if e.encoder.compute.before(uint64(buf.nativeHandle)) {
+		e.insertUAVBarrier()
+	}
 	e.encoder.cmdList.ExecuteIndirect(
 		e.encoder.device.cmdSignatures.dispatch,
 		1, buf.raw, offset, nil, 0,
 	)
-	e.insertUAVBarrier()
+	e.encoder.compute.dispatched(uint64(buf.nativeHandle))
 
 	// Mark bound storage buffers as UNORDERED_ACCESS, matching Dispatch() pattern.
 	// After an indirect dispatch, storage buffers are left in UAV state for correct
@@ -1096,9 +1114,9 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 	e.boundStorageBuffers = e.boundStorageBuffers[:0]
 }
 
-// insertUAVBarrier inserts a global UAV barrier after a dispatch.
-// VAL-008: ensures UAV writes from one dispatch are visible to subsequent
-// dispatches. NULL resource = global barrier across all UAV resources.
+// insertUAVBarrier inserts a global UAV barrier: the UAV accesses of the
+// dispatches before it complete before those after it begin (VAL-008).
+// NULL resource = global barrier across all UAV resources.
 func (e *ComputePassEncoder) insertUAVBarrier() {
 	barrier := d3d12.NewUAVBarrier(nil)
 	e.encoder.cmdList.ResourceBarrier(1, &barrier)
