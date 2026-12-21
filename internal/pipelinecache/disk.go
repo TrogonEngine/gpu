@@ -60,7 +60,7 @@ func SaveBlob(path string, data []byte) error {
 	if err != nil {
 		return fmt.Errorf("pipelinecache: write %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := publishBlob(tmp, path); err != nil {
 		return fmt.Errorf("pipelinecache: rename %s: %w", path, err)
 	}
 	return nil
