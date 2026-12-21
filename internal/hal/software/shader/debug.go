@@ -263,6 +263,10 @@ func valuesEqual(a, b Value) bool {
 	case TagUVec2, TagUVec3, TagUVec4, TagIVec2, TagIVec3, TagIVec4, TagBVec2, TagBVec3, TagBVec4:
 		n := vectorLanes(a.Tag)
 		return slices.Equal(a.U[:n], b.U[:n])
+	case TagSubPointer:
+		pa, ia := a.subPath()
+		pb, ib := b.subPath()
+		return pa == pb && slices.Equal(ia, ib)
 	default:
 		// For complex types (Array, Pointer), fall back to pointer equality.
 		return a.Ref == b.Ref

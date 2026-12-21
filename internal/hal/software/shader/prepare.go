@@ -44,7 +44,7 @@ type entryPrep struct {
 type interfaceVar struct {
 	id      uint32
 	builtIn int   // its BuiltIn decoration, -1 without one
-	zero    Value // the zero value of its pointee type; cloneValue it before use
+	zero    Value // the zero value of its pointee type, shared (composites are immutable)
 }
 
 // memberLayout is what a buffer access needs of one struct member: its type,
@@ -217,10 +217,15 @@ func (interp *interpreter) resourceValues(prep *modulePrep) []Value {
 	if vals, ok := ctx.resolved.byModule[interp.module]; ok {
 		return vals
 	}
+	// The values outlive this invocation: a uniform block read from its
+	// buffer must not take its backing from the invocation arena.
+	inv := interp.inv
+	interp.inv = nil
 	vals := make([]Value, len(prep.resources))
 	for i, varID := range prep.resources {
 		vals[i] = interp.resolveResource(varID)
 	}
+	interp.inv = inv
 	if ctx.resolved.byModule == nil {
 		ctx.resolved.byModule = make(map[*Module][]Value)
 	}

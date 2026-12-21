@@ -210,9 +210,12 @@ type interpreter struct {
 
 	// ptrPool is a pre-allocated pool of Pointer objects to avoid heap
 	// allocation for the common case of OpVariable and OpAccessChain.
-	// ptrPoolIdx tracks the next available slot.
-	ptrPool    []Pointer
-	ptrPoolIdx int
+	// ptrPoolIdx tracks the next available slot; ptrPoolMiss counts the
+	// Pointers taken from the heap since the pool was last reset, by which
+	// resetPointerPool grows it.
+	ptrPool     []Pointer
+	ptrPoolIdx  int
+	ptrPoolMiss int
 
 	// inv is the per-invocation scratch arena every frame of one invocation
 	// shares: callFunction gives a callee interp.inv. Composite backings,
@@ -223,8 +226,10 @@ type interpreter struct {
 	// resets it in beginInvocation; the arena is reused only once the
 	// invocation that filled it has ended, and a Value never outlives its
 	// invocation (outputs are scalars, vectors, or an array copied out in
-	// collectOutputs). A bump past a buffer falls back to the heap, so a loop
-	// that builds composites without bound stays bounded.
+	// collectOutputs). A bump past a buffer falls back to the heap; the next
+	// invocation starts with buffers grown to what this one asked for, up to
+	// the inv*Max sizes, so a loop that builds composites without bound stays
+	// bounded.
 	inv    *invState
 	ownInv invState
 
@@ -241,26 +246,49 @@ type interpreter struct {
 
 // Per-invocation scratch arena sizes: room for a typical fragment, vertex or
 // compute invocation. A shader that builds more than this in one invocation
-// falls back to the heap for the excess (still correct, just allocating).
+// falls back to the heap for the excess (still correct, just allocating), and
+// the next invocation of the same interpreter gets a buffer grown to fit,
+// never past the Max size: the invocations of a draw or dispatch run the same
+// code, so after the first one they fit.
 const (
 	invArrayCap        = 64 // Value slots holding composite backings
 	invSubCap          = 32 // SubPointer objects, each with its inline index path
 	invBufPtrCap       = 64 // BufferPointer objects (storage and workgroup access chains)
 	invSampledImageCap = 16 // SampledImageValue boxes
+
+	invArrayMax        = 4096
+	invSubMax          = 1024
+	invBufPtrMax       = 1024
+	invSampledImageMax = 256
 )
 
 // invState is the scratch arena of one entry-point invocation (see
-// interpreter.inv). Its buffers are sized once and reused across invocations
-// of the interpreter object that owns it.
+// interpreter.inv). Its buffers are reused across invocations of the
+// interpreter object that owns it. The *Miss counts are what the current
+// invocation took from the heap because a buffer was full; beginInvocation
+// grows the buffer by that much.
 type invState struct {
-	arrays     []Value
-	arrayIdx   int
-	subs       []SubPointer
-	subIdx     int
-	bufPtrs    []BufferPointer
-	bufPtrIdx  int
-	sampled    []SampledImageValue
-	sampledIdx int
+	arrays      []Value
+	arrayIdx    int
+	arrayMiss   int
+	subs        []SubPointer
+	subIdx      int
+	subMiss     int
+	bufPtrs     []BufferPointer
+	bufPtrIdx   int
+	bufPtrMiss  int
+	sampled     []SampledImageValue
+	sampledIdx  int
+	sampledMiss int
+}
+
+// grownSize is the size of an arena buffer of size n after an invocation
+// that needed miss more slots than it had, at most limit.
+func grownSize(n, miss, limit int) int {
+	if miss == 0 || n >= limit {
+		return n
+	}
+	return min(n+miss, limit)
 }
 
 // beginInvocation gives a top-level interpreter a fresh scratch arena for one
@@ -276,10 +304,25 @@ func (interp *interpreter) beginInvocation() {
 		inv.bufPtrs = make([]BufferPointer, invBufPtrCap)
 		inv.sampled = make([]SampledImageValue, invSampledImageCap)
 	}
-	inv.arrayIdx = 0
-	inv.subIdx = 0
-	inv.bufPtrIdx = 0
-	inv.sampledIdx = 0
+	// The previous invocation has ended and nothing points into its arena
+	// any more (see interpreter.inv), so a full buffer is replaced, not
+	// extended.
+	if n := grownSize(len(inv.arrays), inv.arrayMiss, invArrayMax); n != len(inv.arrays) {
+		inv.arrays = make([]Value, n)
+	}
+	if n := grownSize(len(inv.subs), inv.subMiss, invSubMax); n != len(inv.subs) {
+		inv.subs = make([]SubPointer, n)
+	}
+	if n := grownSize(len(inv.bufPtrs), inv.bufPtrMiss, invBufPtrMax); n != len(inv.bufPtrs) {
+		inv.bufPtrs = make([]BufferPointer, n)
+	}
+	if n := grownSize(len(inv.sampled), inv.sampledMiss, invSampledImageMax); n != len(inv.sampled) {
+		inv.sampled = make([]SampledImageValue, n)
+	}
+	inv.arrayIdx, inv.arrayMiss = 0, 0
+	inv.subIdx, inv.subMiss = 0, 0
+	inv.bufPtrIdx, inv.bufPtrMiss = 0, 0
+	inv.sampledIdx, inv.sampledMiss = 0, 0
 	interp.inv = inv
 }
 
@@ -289,10 +332,13 @@ func (interp *interpreter) beginInvocation() {
 // backing cannot silently reach into the next arena slot — the invariant is
 // structural, not by convention (gpuexpert hardening note, #419 lever 2).
 func (interp *interpreter) allocArray(n int) []Value {
-	if inv := interp.inv; inv != nil && inv.arrayIdx+n <= len(inv.arrays) {
-		s := inv.arrays[inv.arrayIdx : inv.arrayIdx+n : inv.arrayIdx+n]
-		inv.arrayIdx += n
-		return s
+	if inv := interp.inv; inv != nil {
+		if inv.arrayIdx+n <= len(inv.arrays) {
+			s := inv.arrays[inv.arrayIdx : inv.arrayIdx+n : inv.arrayIdx+n]
+			inv.arrayIdx += n
+			return s
+		}
+		inv.arrayMiss += n
 	}
 	return make([]Value, n)
 }
@@ -304,12 +350,15 @@ func (interp *interpreter) allocArray(n int) []Value {
 // allocated earlier in the invocation, so extending a path into a new
 // SubPointer never aliases the one it extends.
 func (interp *interpreter) allocSubPointer(parent *Pointer, n int) *SubPointer {
-	if inv := interp.inv; inv != nil && inv.subIdx < len(inv.subs) {
-		sp := &inv.subs[inv.subIdx]
-		inv.subIdx++
-		sp.Parent = parent
-		sp.setIndexes(n)
-		return sp
+	if inv := interp.inv; inv != nil {
+		if inv.subIdx < len(inv.subs) {
+			sp := &inv.subs[inv.subIdx]
+			inv.subIdx++
+			sp.Parent = parent
+			sp.setIndexes(n)
+			return sp
+		}
+		inv.subMiss++
 	}
 	sp := &SubPointer{Parent: parent}
 	sp.setIndexes(n)
@@ -326,11 +375,14 @@ func (interp *interpreter) allocSubPointer(parent *Pointer, n int) *SubPointer {
 // a binding or a workgroup variable starts from (resolveResource,
 // newWorkgroupMemory) outlive invocations and are not taken from here.
 func (interp *interpreter) allocBufferPointer(bp BufferPointer) *BufferPointer {
-	if inv := interp.inv; inv != nil && inv.bufPtrIdx < len(inv.bufPtrs) {
-		p := &inv.bufPtrs[inv.bufPtrIdx]
-		inv.bufPtrIdx++
-		*p = bp
-		return p
+	if inv := interp.inv; inv != nil {
+		if inv.bufPtrIdx < len(inv.bufPtrs) {
+			p := &inv.bufPtrs[inv.bufPtrIdx]
+			inv.bufPtrIdx++
+			*p = bp
+			return p
+		}
+		inv.bufPtrMiss++
 	}
 	// A copy, not &bp: taking the parameter's address would move it to the
 	// heap on every call, the arena one included.
@@ -356,19 +408,36 @@ func (sp *SubPointer) setIndexes(n int) {
 // function argument, or a return value, all within the invocation, so the
 // invocation lifetime is the right one and a frame boundary needs no copy.
 func (interp *interpreter) allocSampledImage(image, sampler Value) Value {
-	if inv := interp.inv; inv != nil && inv.sampledIdx < len(inv.sampled) {
-		si := &inv.sampled[inv.sampledIdx]
-		inv.sampledIdx++
-		si.Image = image
-		si.Sampler = sampler
-		return ValSampledImage(si)
+	if inv := interp.inv; inv != nil {
+		if inv.sampledIdx < len(inv.sampled) {
+			si := &inv.sampled[inv.sampledIdx]
+			inv.sampledIdx++
+			si.Image = image
+			si.Sampler = sampler
+			return ValSampledImage(si)
+		}
+		inv.sampledMiss++
 	}
 	return ValSampledImage(&SampledImageValue{Image: image, Sampler: sampler})
 }
 
 // ptrPoolSize is the initial capacity of the Pointer pool per interpreter.
-// Most shaders use fewer than 32 pointer allocations per Execute call.
-const ptrPoolSize = 32
+// Most shaders use fewer than 32 pointer allocations per Execute call; the
+// pool of one that uses more grows to fit, up to ptrPoolMax.
+const (
+	ptrPoolSize = 32
+	ptrPoolMax  = 1024
+)
+
+// resetPointerPool makes every Pointer of the pool free again, for a new
+// invocation or a new call of a callee frame, whose earlier Pointers are no
+// longer reachable. A pool the last run outgrew is replaced by a larger one.
+func (interp *interpreter) resetPointerPool() {
+	if n := grownSize(len(interp.ptrPool), interp.ptrPoolMiss, ptrPoolMax); n != len(interp.ptrPool) {
+		interp.ptrPool = make([]Pointer, n)
+	}
+	interp.ptrPoolIdx, interp.ptrPoolMiss = 0, 0
+}
 
 // allocPointer returns a Pointer initialized with the given value.
 // Uses the pre-allocated pool when possible, falling back to heap allocation.
@@ -379,6 +448,7 @@ func (interp *interpreter) allocPointer(val Value) *Pointer {
 		interp.ptrPoolIdx++
 		return p
 	}
+	interp.ptrPoolMiss++
 	return &Pointer{Val: val}
 }
 
@@ -391,7 +461,7 @@ func (m *Module) getInterpreter() *interpreter {
 		// This is O(n) but avoids map creation which is the dominant cost.
 		clear(interp.values)
 		// Reset pointer pool index so pooled Pointers are reused.
-		interp.ptrPoolIdx = 0
+		interp.resetPointerPool()
 		return interp
 	}
 	return &interpreter{
@@ -444,16 +514,17 @@ func (interp *interpreter) initVariables(inputs map[uint32]Value) {
 	e := interp.module.entry(interp.ep)
 	for i := range e.inputs {
 		in := &e.inputs[i]
-		// Seed from caller-provided inputs, zero without one.
+		// Seed from caller-provided inputs, zero without one. A composite
+		// zero is shared: stores copy it (see ValArray).
 		val := inputs[in.id]
 		if val.IsNone() {
-			val = cloneValue(in.zero)
+			val = in.zero
 		}
 		interp.values[in.id] = ValPointer(interp.allocPointer(val))
 	}
 	for i := range e.outputs {
 		out := &e.outputs[i]
-		interp.values[out.id] = ValPointer(interp.allocPointer(cloneValue(out.zero)))
+		interp.values[out.id] = ValPointer(interp.allocPointer(out.zero))
 	}
 	interp.initPrivateVariables()
 }
@@ -479,18 +550,20 @@ func (interp *interpreter) seedConstants() {
 }
 
 // initialValue returns the starting value of a variable of pointer type
-// ptrTypeID: a copy of its initializer constant, or zero without one.
+// ptrTypeID: its initializer constant, or zero without one. Both are shared,
+// not copied: composites are immutable and a store into one copies it (see
+// ValArray), so a store through the variable never reaches the constant.
 func (interp *interpreter) initialValue(ptrTypeID, initializer uint32) Value {
 	if initializer != 0 {
 		if c, ok := interp.module.Constants[initializer]; ok {
-			return cloneValue(c)
+			return c
 		}
 	}
 	return zeroValueForVar(interp.module, ptrTypeID)
 }
 
-// cloneValue copies v deeply enough that stores through a pointer to the
-// copy never reach the original (array elements are copied).
+// cloneValue copies v to the heap, array elements included, for a value that
+// must outlive the invocation whose arena it may point into.
 func cloneValue(v Value) Value {
 	if v.Tag != TagArray {
 		return v
@@ -615,7 +688,7 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 			return ValArray(nil)
 		}
 		colStride := matrixColumnStride(m, ti, matStride)
-		cols := make([]Value, ti.Components)
+		cols := interp.allocArray(int(ti.Components))
 		for i := uint32(0); i < ti.Components; i++ {
 			cols[i] = interp.readValueFromBuffer(data, offset+i*colStride, colType, 0)
 		}
@@ -627,14 +700,14 @@ func (interp *interpreter) readValueFromBuffer(data []byte, offset uint32, ti *T
 			return ValArray(nil)
 		}
 		stride := arrayStride(m, ti)
-		arr := make([]Value, ti.Length)
+		arr := interp.allocArray(int(ti.Length))
 		for i := uint32(0); i < ti.Length; i++ {
 			arr[i] = interp.readValueFromBuffer(data, offset+i*stride, elemType, matStride)
 		}
 		return ValArray(arr)
 
 	case TypeStruct:
-		members := make([]Value, len(ti.MemberIDs))
+		members := interp.allocArray(len(ti.MemberIDs))
 		// Each member at its MemberDecorate Offset.
 		for i, ml := range m.structMembers(ti) {
 			if ml.typ == nil {
@@ -934,7 +1007,7 @@ func (interp *interpreter) run() error {
 				interp.values[inst.ResultID] = pv.AsPointer().Val
 			case TagSubPointer:
 				// Read through parent pointer, navigating the index path.
-				interp.values[inst.ResultID] = subPointerLoad(pv.AsSubPointer())
+				interp.values[inst.ResultID] = subPointerLoad(pv.subPath())
 			case TagBufferPointer:
 				// Read directly from the raw buffer.
 				bp := pv.AsBufferPointer()
@@ -961,7 +1034,8 @@ func (interp *interpreter) run() error {
 				pv.AsPointer().Val = interp.values[valID]
 			case TagSubPointer:
 				// Write through parent pointer, updating the composite at each level.
-				subPointerStore(pv.AsSubPointer(), interp.values[valID])
+				parent, path := pv.subPath()
+				interp.subPointerStore(parent, path, interp.values[valID])
 			case TagBufferPointer:
 				// Write directly to the raw buffer, laid out by the pointee type.
 				bp := pv.AsBufferPointer()
@@ -995,7 +1069,7 @@ func (interp *interpreter) run() error {
 			// The result is a copy of composite with object at indexes.
 			if len(inst.Operands) >= 3 {
 				obj := interp.values[inst.Operands[0]]
-				interp.values[inst.ResultID] = setCompositeElement(interp.values[inst.Operands[1]], inst.Operands[2:], obj)
+				interp.values[inst.ResultID] = interp.setCompositeElement(interp.values[inst.Operands[1]], inst.Operands[2:], obj)
 			}
 
 		case OpVectorExtractDynamic:
@@ -1013,7 +1087,7 @@ func (interp *interpreter) run() error {
 			if len(inst.Operands) >= 3 {
 				idx := [1]uint32{toUint32(interp.values[inst.Operands[2]])}
 				comp := interp.values[inst.Operands[1]]
-				interp.values[inst.ResultID] = setCompositeElement(interp.values[inst.Operands[0]], idx[:], comp)
+				interp.values[inst.ResultID] = interp.setCompositeElement(interp.values[inst.Operands[0]], idx[:], comp)
 			}
 
 		case OpConvertUToF:
@@ -1704,7 +1778,7 @@ func (interp *interpreter) callFunction(funcID uint32, argIDs []uint32) (result 
 		interp.callee = child
 	}
 	child.values = interp.values
-	child.ptrPoolIdx = 0
+	child.resetPointerPool()
 	child.inv = interp.inv
 	child.ep = interp.ep
 	child.fn = fn
@@ -1800,23 +1874,13 @@ func (interp *interpreter) accessChain(baseID uint32, indexes []uint32) Value {
 
 	// If base is a SubPointer, extend the index path.
 	if baseVal.Tag == TagSubPointer {
-		sp := baseVal.AsSubPointer()
-		base := len(sp.Indexes)
-		resolved := interp.allocSubPointer(sp.Parent, base+len(indexes))
-		copy(resolved.Indexes, sp.Indexes)
-		for i, idxID := range indexes {
-			resolved.Indexes[base+i] = toUint32(interp.values[idxID])
-		}
-		return ValSubPointer(resolved)
+		parent, path := baseVal.subPath()
+		return interp.subPointer(parent, path, indexes)
 	}
 
 	// If base is a Pointer to a composite, return a SubPointer for write-through.
 	if baseVal.Tag == TagPointer {
-		sp := interp.allocSubPointer(baseVal.AsPointer(), len(indexes))
-		for i, idxID := range indexes {
-			sp.Indexes[i] = toUint32(interp.values[idxID])
-		}
-		return ValSubPointer(sp)
+		return interp.subPointer(baseVal.AsPointer(), nil, indexes)
 	}
 
 	// Fallback: navigate through each index on a raw value.
@@ -1920,11 +1984,33 @@ func (interp *interpreter) bufferAccessChain(bp *BufferPointer, indexes []uint32
 	return interp.allocBufferPointer(BufferPointer{Buffer: bp.Buffer, Offset: offset, Type: currentType, MatrixStride: matStride})
 }
 
+// subPointer returns a sub-pointer to the element of parent at path followed
+// by the indexes the IDs idxIDs hold. A path of up to subPointerInline
+// indexes is kept in the Value itself, so the access chains of a loop
+// allocate nothing; a longer one goes in a SubPointer (allocSubPointer).
+func (interp *interpreter) subPointer(parent *Pointer, path, idxIDs []uint32) Value {
+	n := len(path) + len(idxIDs)
+	if n <= subPointerInline {
+		v := valInlineSubPointer(parent, n)
+		copy(v.U[:], path)
+		for i, id := range idxIDs {
+			v.U[len(path)+i] = toUint32(interp.values[id])
+		}
+		return v
+	}
+	sp := interp.allocSubPointer(parent, n)
+	copy(sp.Indexes, path)
+	for i, id := range idxIDs {
+		sp.Indexes[len(path)+i] = toUint32(interp.values[id])
+	}
+	return ValSubPointer(sp)
+}
+
 // subPointerLoad reads the current value of a sub-element through the parent
 // Pointer by navigating the index path.
-func subPointerLoad(sp *SubPointer) Value {
-	current := sp.Parent.Val
-	for _, idx := range sp.Indexes {
+func subPointerLoad(parent *Pointer, path []uint32) Value {
+	current := parent.Val
+	for _, idx := range path {
 		current = indexComposite(current, idx)
 	}
 	return current
@@ -1932,12 +2018,12 @@ func subPointerLoad(sp *SubPointer) Value {
 
 // subPointerStore writes a value to a sub-element of the parent Pointer's
 // composite, rebuilding the composite at each level so the parent reflects the change.
-func subPointerStore(sp *SubPointer, val Value) {
-	if len(sp.Indexes) == 0 {
-		sp.Parent.Val = val
+func (interp *interpreter) subPointerStore(parent *Pointer, path []uint32, val Value) {
+	if len(path) == 0 {
+		parent.Val = val
 		return
 	}
-	sp.Parent.Val = setCompositeElement(sp.Parent.Val, sp.Indexes, val)
+	parent.Val = interp.setCompositeElement(parent.Val, path, val)
 }
 
 // compositeConstruct builds a composite value of result type typeID, shape

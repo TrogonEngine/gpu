@@ -30,7 +30,7 @@ const (
 	TagVec4                   // [4]float32 in F[0..3]
 	TagArray                  // []Value: U[0] is the length, Ref the backing data pointer
 	TagPointer                // *Pointer stored via Ref
-	TagSubPointer             // *SubPointer stored via Ref
+	TagSubPointer             // parent *Pointer and inline path, or a *SubPointer, via Ref (see subPath)
 	TagBufferPointer          // *BufferPointer stored via Ref
 	TagSampledImage           // *SampledImageValue stored via Ref
 	TagBindingKey             // BindingKey stored in U[0..1]
@@ -56,14 +56,18 @@ const (
 // Scalars and vectors (up to vec4) are stored inline with zero heap allocation.
 // Composite types (arrays, pointers) use the Ref field.
 //
-// Size: 48 bytes (1 tag + 3 pad + 16 F + 16 U + 4 pad + 8 Ref on 64-bit).
-// This is intentionally larger than an interface (16 bytes) because it eliminates
-// the heap allocation that every interface boxing requires.
+// Size: 48 bytes (1 tag + 1 subLen + 2 pad + 16 F + 16 U + 4 pad + 8 Ref on
+// 64-bit). This is intentionally larger than an interface (16 bytes) because
+// it eliminates the heap allocation that every interface boxing requires.
 type Value struct {
 	Tag ValueTag
-	F   [4]float32     // float scalars + vectors
-	U   [4]uint32      // uint/int scalars, bool, binding key
-	Ref unsafe.Pointer // Array data, or the Pointer, SubPointer, BufferPointer, SampledImageValue
+	// subLen is set only on a TagSubPointer that keeps its index path inline
+	// (see subPath): the path is U[:subLen-1] and Ref is the parent
+	// *Pointer. A TagSubPointer with subLen 0 holds a *SubPointer in Ref.
+	subLen uint8
+	F      [4]float32     // float scalars + vectors
+	U      [4]uint32      // uint/int scalars, bool, binding key
+	Ref    unsafe.Pointer // Array data, or the Pointer, SubPointer, BufferPointer, SampledImageValue
 }
 
 // Type aliases kept for backward compatibility with external code and tests.
@@ -196,9 +200,10 @@ type BufferPointer struct {
 	MatrixStride uint32
 }
 
-// subPointerInline is how many indexes a SubPointer keeps inside itself, so
-// a short OpAccessChain path allocates nothing. A longer path keeps a heap
-// slice. It must match the size of SubPointer.inline.
+// subPointerInline is how many indexes a sub-pointer Value keeps in its U
+// words, and a SubPointer inside itself, so a short OpAccessChain path
+// allocates nothing. A longer path keeps a heap slice. It must match the size
+// of SubPointer.inline and be at most len(Value.U).
 const subPointerInline = 4
 
 // SubPointer provides write-through access to a member of a composite value
@@ -335,6 +340,27 @@ func ValPointer(p *Pointer) Value {
 // ValSubPointer returns a SubPointer Value.
 func ValSubPointer(sp *SubPointer) Value {
 	return Value{Tag: TagSubPointer, Ref: unsafe.Pointer(sp)}
+}
+
+// valInlineSubPointer returns a sub-pointer Value to parent with an inline
+// path of n indexes, n at most subPointerInline, all zero: the caller sets
+// them in U[:n].
+func valInlineSubPointer(parent *Pointer, n int) Value {
+	return Value{Tag: TagSubPointer, subLen: uint8(n + 1), Ref: unsafe.Pointer(parent)}
+}
+
+// subPath returns the parent Pointer and the index path of a TagSubPointer
+// value, nil for a SubPointer value without one. An inline path is a slice of
+// v.U, valid while v is.
+func (v *Value) subPath() (*Pointer, []uint32) {
+	if v.subLen != 0 {
+		return (*Pointer)(v.Ref), v.U[:v.subLen-1]
+	}
+	sp := (*SubPointer)(v.Ref)
+	if sp == nil {
+		return nil, nil
+	}
+	return sp.Parent, sp.Indexes
 }
 
 // ValBufferPointer returns a BufferPointer Value.
@@ -532,10 +558,19 @@ func (v Value) AsPointer() *Pointer {
 	return (*Pointer)(v.Ref)
 }
 
-// AsSubPointer extracts a *SubPointer from the Ref field.
+// AsSubPointer extracts a *SubPointer from the Ref field. A sub-pointer
+// that keeps its path inline in the Value gets a new SubPointer holding a
+// copy of it; the interpreter itself reads paths with subPath.
 func (v Value) AsSubPointer() *SubPointer {
 	if v.Ref == nil {
 		return nil
+	}
+	if v.subLen != 0 {
+		parent, path := v.subPath()
+		sp := &SubPointer{Parent: parent}
+		sp.setIndexes(len(path))
+		copy(sp.Indexes, path)
+		return sp
 	}
 	return (*SubPointer)(v.Ref)
 }
@@ -896,7 +931,8 @@ func indexComposite(composite Value, index uint32) Value {
 
 // setCompositeElement returns a copy of composite with the element at the
 // given index path replaced by val. Handles Array, Vec2, Vec3, Vec4 composites.
-func setCompositeElement(composite Value, indexes []uint32, val Value) Value {
+// The arrays it copies come from the invocation arena (allocArray).
+func (interp *interpreter) setCompositeElement(composite Value, indexes []uint32, val Value) Value {
 	if len(indexes) == 0 {
 		return val
 	}
@@ -909,12 +945,12 @@ func setCompositeElement(composite Value, indexes []uint32, val Value) Value {
 		if int(idx) >= len(arr) {
 			return composite
 		}
-		newArr := make([]Value, len(arr))
+		newArr := interp.allocArray(len(arr))
 		copy(newArr, arr)
 		if len(rest) == 0 {
 			newArr[idx] = val
 		} else {
-			newArr[idx] = setCompositeElement(arr[idx], rest, val)
+			newArr[idx] = interp.setCompositeElement(arr[idx], rest, val)
 		}
 		return ValArray(newArr)
 
@@ -1058,6 +1094,11 @@ func valueByteSize(val Value) uint32 {
 
 // zeroValueForVar creates a zero value matching the pointee type of a pointer type.
 func zeroValueForVar(m *Module, ptrTypeID uint32) Value {
+	if ptrTypeID < uint32(len(m.typeTab)) {
+		if z := m.typeTab[ptrTypeID].zero; z != nil {
+			return *z
+		}
+	}
 	ptrType := m.typeInfo(ptrTypeID)
 	if ptrType == nil || ptrType.Kind != TypePointer {
 		return ValUint(0)

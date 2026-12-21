@@ -86,8 +86,8 @@ func (interp *interpreter) storeThrough(ptr, val Value) {
 			p.Val = val
 		}
 	case TagSubPointer:
-		if sp := ptr.AsSubPointer(); sp != nil {
-			subPointerStore(sp, val)
+		if parent, path := ptr.subPath(); parent != nil {
+			interp.subPointerStore(parent, path, val)
 		}
 	case TagBufferPointer:
 		if bp := ptr.AsBufferPointer(); bp != nil {
