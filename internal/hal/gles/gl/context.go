@@ -212,9 +212,19 @@ type Context struct {
 	glDeleteQueries       uintptr
 	glQueryCounter        uintptr
 	glGetQueryObjectui64v uintptr
-	glCopyBufferSubData   uintptr
-	glCopyTexSubImage2D   uintptr
-	glGetSynciv           uintptr
+	glGetQueryObjectuiv   uintptr
+	glBeginQuery          uintptr
+	glEndQuery            uintptr
+
+	// Debug groups (GL 4.3+ / ES 3.2+ / GL_KHR_debug)
+	glPushDebugGroup     uintptr
+	glPopDebugGroup      uintptr
+	glDebugMessageInsert uintptr
+
+	// Copies and sync
+	glCopyBufferSubData uintptr
+	glCopyTexSubImage2D uintptr
+	glGetSynciv         uintptr
 
 	// Indexed string query (GL 3.0+ / ES 3.0+)
 	glGetStringi uintptr
@@ -426,6 +436,15 @@ func (c *Context) Load(getProcAddr ProcAddressFunc) error {
 	c.glDeleteQueries = getProcAddr("glDeleteQueries")
 	c.glQueryCounter = getProcAddr("glQueryCounter")
 	c.glGetQueryObjectui64v = getProcAddr("glGetQueryObjectui64v")
+	c.glGetQueryObjectuiv = getProcAddr("glGetQueryObjectuiv")
+	c.glBeginQuery = getProcAddr("glBeginQuery")
+	c.glEndQuery = getProcAddr("glEndQuery")
+
+	// Debug groups (optional - GL 4.3+ / ES 3.2+, or GL_KHR_debug, whose ES
+	// entry points carry the KHR suffix)
+	c.glPushDebugGroup = getProcAddrEither(getProcAddr, "glPushDebugGroup", "glPushDebugGroupKHR")
+	c.glPopDebugGroup = getProcAddrEither(getProcAddr, "glPopDebugGroup", "glPopDebugGroupKHR")
+	c.glDebugMessageInsert = getProcAddrEither(getProcAddr, "glDebugMessageInsert", "glDebugMessageInsertKHR")
 	c.glCopyBufferSubData = getProcAddr("glCopyBufferSubData")
 	c.glCopyTexSubImage2D = getProcAddr("glCopyTexSubImage2D")
 	c.glGetSynciv = getProcAddr("glGetSynciv")
@@ -1755,4 +1774,99 @@ func cString(s string) (*byte, func()) {
 	buf := make([]byte, len(s)+1)
 	copy(buf, s)
 	return &buf[0], func() {} // No-op free since Go manages memory
+}
+
+// --- Occlusion queries and debug groups ---
+
+// SupportsOcclusionQueries reports whether glBeginQuery and glEndQuery are
+// loaded (GL 3.3+ / ES 3.0+ for ANY_SAMPLES_PASSED).
+func (c *Context) SupportsOcclusionQueries() bool {
+	return c.glBeginQuery != 0 && c.glEndQuery != 0 && c.glGenQueries != 0
+}
+
+// SupportsDebugGroups reports whether glPushDebugGroup, glPopDebugGroup and
+// glDebugMessageInsert are loaded (GL 4.3+ / ES 3.2+ / GL_KHR_debug).
+func (c *Context) SupportsDebugGroups() bool {
+	return c.glPushDebugGroup != 0 && c.glPopDebugGroup != 0 && c.glDebugMessageInsert != 0
+}
+
+// debugMessage returns the address and length of a debug message. An empty
+// message points at a NUL byte, never at nil.
+func debugMessage(message string) (unsafe.Pointer, int32) {
+	if message == "" {
+		return unsafe.Pointer(&emptyDebugMessage[0]), 0
+	}
+	return unsafe.Pointer(unsafe.StringData(message)), int32(len(message))
+}
+
+// emptyDebugMessage is what an empty debug message points at.
+var emptyDebugMessage = [1]byte{}
+
+// BeginQuery starts query id on target (glBeginQuery).
+func (c *Context) BeginQuery(target, id uint32) {
+	if c.glBeginQuery == 0 {
+		return
+	}
+	syscall.SyscallN(c.glBeginQuery, uintptr(target), uintptr(id))
+}
+
+// EndQuery ends the active query on target (glEndQuery).
+func (c *Context) EndQuery(target uint32) {
+	if c.glEndQuery == 0 {
+		return
+	}
+	syscall.SyscallN(c.glEndQuery, uintptr(target))
+}
+
+// PushDebugGroup opens a debug group (glPushDebugGroup).
+func (c *Context) PushDebugGroup(source, id uint32, message string) {
+	if c.glPushDebugGroup == 0 {
+		return
+	}
+	p, n := debugMessage(message)
+	syscall.SyscallN(c.glPushDebugGroup, uintptr(source), uintptr(id), uintptr(n), uintptr(p))
+}
+
+// PopDebugGroup closes the debug group opened last (glPopDebugGroup).
+func (c *Context) PopDebugGroup() {
+	if c.glPopDebugGroup == 0 {
+		return
+	}
+	syscall.SyscallN(c.glPopDebugGroup)
+}
+
+// DebugMessageInsert inserts a debug message (glDebugMessageInsert).
+func (c *Context) DebugMessageInsert(source, typ, id, severity uint32, message string) {
+	if c.glDebugMessageInsert == 0 {
+		return
+	}
+	p, n := debugMessage(message)
+	syscall.SyscallN(c.glDebugMessageInsert, uintptr(source), uintptr(typ), uintptr(id), uintptr(severity), uintptr(n), uintptr(p))
+}
+
+// getProcAddrEither returns the first of names the loader finds.
+func getProcAddrEither(getProcAddr ProcAddressFunc, names ...string) uintptr {
+	for _, name := range names {
+		if p := getProcAddr(name); p != 0 {
+			return p
+		}
+	}
+	return 0
+}
+
+// QueryResult returns the result of query: glGetQueryObjectui64v, or on a
+// context without it (ES 3.0 without GL_EXT_disjoint_timer_query)
+// glGetQueryObjectuiv, which holds an occlusion result.
+func (c *Context) QueryResult(query uint32) uint64 {
+	if c.glGetQueryObjectui64v != 0 {
+		var result uint64
+		c.GetQueryObjectui64v(query, QUERY_RESULT, &result)
+		return result
+	}
+	if c.glGetQueryObjectuiv == 0 {
+		return 0
+	}
+	var result uint32
+	syscall.SyscallN(c.glGetQueryObjectuiv, uintptr(query), uintptr(QUERY_RESULT), uintptr(unsafe.Pointer(&result)))
+	return uint64(result)
 }

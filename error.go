@@ -88,6 +88,22 @@ var (
 // errors.Is working through the public API (§15.1). The dispatch sentinels
 // stay local to this package until the compute pass moves (S6).
 var (
+	// ErrDebugGroupUnderflow is reported when PopDebugGroup is called on a
+	// command encoder, pass or render bundle encoder without an open debug
+	// group.
+	ErrDebugGroupUnderflow = core.ErrDebugGroupUnderflow
+
+	// ErrDebugGroupOpen is reported when a command encoder is finished, a
+	// pass ended or a render bundle finished with debug groups still open.
+	ErrDebugGroupOpen = core.ErrDebugGroupOpen
+
+	// ErrOcclusionQuery is reported for an occlusion query command that
+	// breaks the WebGPU rules: BeginOcclusionQuery in a pass without an
+	// OcclusionQuerySet, with an index out of range or already written in the
+	// pass, or while another query is active; EndOcclusionQuery without an
+	// active query; or End with a query still active.
+	ErrOcclusionQuery = core.ErrOcclusionQuery
+
 	// ErrDrawMissingPipeline is returned when Draw/DrawIndexed/DrawIndirect is
 	// called before SetPipeline on a render pass encoder.
 	ErrDrawMissingPipeline = core.ErrDrawMissingPipeline

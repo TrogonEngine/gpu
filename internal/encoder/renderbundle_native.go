@@ -159,6 +159,9 @@ func (e *RenderBundleEncoder) Finish(desc *RenderBundleDescriptor) (*RenderBundl
 			return nil, fmt.Errorf("wgpu: RenderBundleEncoder.Finish: encoder %q, command %d: %w", e.label, i, err)
 		}
 	}
+	if err := state.checkDebugGroups(); err != nil {
+		return nil, fmt.Errorf("wgpu: RenderBundleEncoder.Finish: encoder %q: %w", e.label, err)
+	}
 	return state.build(label), nil
 }
 
@@ -232,6 +235,12 @@ func (b *RenderBundle) replay(raw hal.RenderPassEncoder) error {
 			raw.Draw(cmd.draw)
 		case bundleDrawIndexed:
 			raw.DrawIndexed(cmd.drawIndexed)
+		case bundlePushDebugGroup:
+			raw.BeginDebugMarker(cmd.label)
+		case bundlePopDebugGroup:
+			raw.EndDebugMarker()
+		case bundleInsertDebugMarker:
+			raw.InsertDebugMarker(cmd.label)
 		}
 	}
 	return nil

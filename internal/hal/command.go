@@ -94,6 +94,19 @@ type CommandEncoder interface {
 	// ReadAccelerationStructureCompactSize reads the post-compact size of an AS
 	// into the given buffer. Used for the compaction state machine.
 	ReadAccelerationStructureCompactSize(as AccelerationStructure, buffer Buffer, offset uint64)
+
+	// BeginDebugMarker opens a debug group named label in the command
+	// buffer, for GPU debuggers and validation messages. Core keeps the
+	// groups balanced: every group opened is closed by EndDebugMarker in the
+	// same encoder (or the same pass, for a pass encoder). A backend without
+	// debug labels ignores the three marker methods.
+	BeginDebugMarker(label string)
+
+	// EndDebugMarker closes the debug group opened last.
+	EndDebugMarker()
+
+	// InsertDebugMarker inserts a single debug label.
+	InsertDebugMarker(label string)
 }
 
 // RenderPassEncoder records render commands within a render pass.
@@ -156,6 +169,31 @@ type RenderPassEncoder interface {
 	// ExecuteBundle executes a pre-recorded render bundle.
 	// Bundles are an optimization for repeated draw calls.
 	ExecuteBundle(bundle RenderBundle)
+
+	// BeginOcclusionQuery starts counting the samples that pass the depth
+	// and stencil tests into query index of the pass's OcclusionQuerySet
+	// (RenderPassDescriptor). Core validates the index, that no other
+	// occlusion query is active in the pass and that the pass uses each
+	// index once, so a backend may reset the queries it was given before the
+	// pass.
+	BeginOcclusionQuery(index uint32)
+
+	// EndOcclusionQuery ends the occlusion query started last, which wrote
+	// query index.
+	EndOcclusionQuery(index uint32)
+
+	// BeginDebugMarker opens a debug group named label in the command
+	// buffer, for GPU debuggers and validation messages. Core keeps the
+	// groups balanced: every group opened is closed by EndDebugMarker in the
+	// same encoder (or the same pass, for a pass encoder). A backend without
+	// debug labels ignores the three marker methods.
+	BeginDebugMarker(label string)
+
+	// EndDebugMarker closes the debug group opened last.
+	EndDebugMarker()
+
+	// InsertDebugMarker inserts a single debug label.
+	InsertDebugMarker(label string)
 }
 
 // ComputePassEncoder records compute commands within a compute pass.
@@ -182,6 +220,19 @@ type ComputePassEncoder interface {
 	// DispatchIndirect dispatches compute work with GPU-generated parameters.
 	// buffer contains DispatchIndirectArgs at the given offset.
 	DispatchIndirect(buffer Buffer, offset uint64)
+
+	// BeginDebugMarker opens a debug group named label in the command
+	// buffer, for GPU debuggers and validation messages. Core keeps the
+	// groups balanced: every group opened is closed by EndDebugMarker in the
+	// same encoder (or the same pass, for a pass encoder). A backend without
+	// debug labels ignores the three marker methods.
+	BeginDebugMarker(label string)
+
+	// EndDebugMarker closes the debug group opened last.
+	EndDebugMarker()
+
+	// InsertDebugMarker inserts a single debug label.
+	InsertDebugMarker(label string)
 }
 
 // RenderBundle is a pre-recorded set of render commands.

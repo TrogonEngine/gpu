@@ -197,6 +197,10 @@ type CoreCommandEncoder struct {
 	// label is the debug label for this encoder.
 	label string
 
+	// debugGroups counts the debug groups PushDebugGroup opened on the
+	// encoder and PopDebugGroup has not closed; Finish requires none.
+	debugGroups debugGroups
+
 	// cbList accumulates command buffers from multiple open/close cycles.
 	// All CBs in this list are submitted together in one HAL queue submit.
 	// This enables inserting barrier CBs before/after render pass CBs.
@@ -555,6 +559,12 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 			return nil, err
 		}
 	}
+	if qs := desc.OcclusionQuerySet; qs != nil {
+		if err := ValidateOcclusionQuerySet(e.device, qs, "BeginRenderPass"); err != nil {
+			e.setError(err)
+			return nil, err
+		}
+	}
 
 	// The pass is one usage scope: validate its attachments against each
 	// other before anything is recorded. Usages by earlier commands of this
@@ -624,6 +634,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 		held:        hold,
 	}
 	e.mutable.activePass = pass
+	pass.occlusion.set = desc.OcclusionQuerySet
 
 	return pass, nil
 }
@@ -794,6 +805,10 @@ func (e *CoreCommandEncoder) Finish() (*CoreCommandBuffer, error) {
 
 	if e.Status() != CommandEncoderStatusRecording {
 		return nil, e.statusError("finish")
+	}
+	if err := e.debugGroups.open("CommandEncoder.Finish"); err != nil {
+		e.setError(err)
+		return nil, err
 	}
 
 	// Get HAL encoder
@@ -1258,6 +1273,11 @@ func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescrip
 			}
 		}
 	}
+	if qs := desc.OcclusionQuerySet; qs != nil {
+		guard := e.device.snatchLock.Read()
+		halDesc.OcclusionQuerySet = qs.Raw(guard)
+		guard.Release()
+	}
 
 	return halDesc
 }
@@ -1494,6 +1514,10 @@ type RenderPassDescriptor struct {
 	// TimestampWrites are timestamp queries to write at pass boundaries (optional).
 	TimestampWrites *RenderPassTimestampWrites
 
+	// OcclusionQuerySet is the occlusion query set the pass's occlusion
+	// queries write (optional).
+	OcclusionQuerySet *QuerySet
+
 	// ResolveAttachmentTexture returns the HAL texture an attachment view
 	// renders into. It is used for the transitions recorded before the pass
 	// begins (for example CopyDst -> ColorTarget when an earlier command of
@@ -1605,6 +1629,12 @@ type CoreRenderPassEncoder struct {
 
 	// ended indicates whether End() has been called.
 	ended bool
+
+	// occlusion is the pass's occlusion query state.
+	occlusion occlusionState
+
+	// debugGroups counts the debug groups open in the pass.
+	debugGroups debugGroups
 
 	// passContext stores the resolved attachment configuration of this
 	// render pass. Used for draw-time validation: when SetPipeline is
@@ -1890,11 +1920,18 @@ func (p *CoreRenderPassEncoder) End() error {
 	}
 	p.ended = true
 
+	checkErr := p.endPassChecks()
 	if p.raw != nil {
 		p.raw.End()
 	}
 
-	return p.encoder.EndRenderPass(p)
+	if err := p.encoder.EndRenderPass(p); err != nil {
+		return err
+	}
+	if checkErr != nil {
+		p.encoder.SetError(checkErr)
+	}
+	return checkErr
 }
 
 // =============================================================================
@@ -1945,6 +1982,13 @@ type CoreComputePassEncoder struct {
 
 	// ended indicates whether End() has been called.
 	ended bool
+
+	// debugGroups counts the debug groups open in the pass, and
+	// debugLabels names them, outermost first, to reopen them on the HAL
+	// pass that continues the pass after an indirect dispatch validation
+	// (ResumeDebugGroups).
+	debugGroups debugGroups
+	debugLabels []string
 
 	// dispatchScope is the usage scope of the next dispatch, reused (cleared)
 	// for every dispatch.
@@ -2016,11 +2060,23 @@ func (p *CoreComputePassEncoder) End() error {
 	}
 	p.ended = true
 
+	var endGroup func()
+	if p.raw != nil {
+		endGroup = p.raw.EndDebugMarker
+	}
+	checkErr := closeDebugGroups(&p.debugGroups, endGroup, "ComputePass.End")
+	p.debugLabels = nil
 	if p.raw != nil {
 		p.raw.End()
 	}
 
-	return p.encoder.EndComputePass(p)
+	if err := p.encoder.EndComputePass(p); err != nil {
+		return err
+	}
+	if checkErr != nil {
+		p.encoder.SetError(checkErr)
+	}
+	return checkErr
 }
 
 // =============================================================================

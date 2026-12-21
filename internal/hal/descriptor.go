@@ -554,6 +554,10 @@ type RenderPassDescriptor struct {
 	// TimestampWrites are timestamp queries (optional).
 	TimestampWrites *RenderPassTimestampWrites
 
+	// OcclusionQuerySet is the occlusion query set that the pass's
+	// BeginOcclusionQuery and EndOcclusionQuery write (optional).
+	OcclusionQuerySet QuerySet
+
 	// Hold asks a RenderPassHolder to keep the pass back until
 	// ReleaseRenderPass. Core sets it only after CanHoldRenderPass said yes.
 	Hold bool

@@ -10,6 +10,9 @@ type RenderPassDescriptor struct {
 	ColorAttachments       []RenderPassColorAttachment
 	DepthStencilAttachment *RenderPassDepthStencilAttachment
 	TimestampWrites        *RenderPassTimestampWrites
+	// OcclusionQuerySet is the occlusion query set the pass's occlusion
+	// queries write (optional).
+	OcclusionQuerySet *resource.QuerySet
 }
 
 // RenderPassTimestampWrites describes timestamp query writes at render pass boundaries.

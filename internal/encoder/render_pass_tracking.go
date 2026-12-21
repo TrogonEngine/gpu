@@ -4,8 +4,9 @@ package encoder
 
 // The render-pass attachment checks, relocated from the root package by S4's
 // Move (the "staying-side shuttle" file render_pass_tracking_native.go of
-// commit ae8631e): BeginRenderPass validates its attachment views and keeps
-// their owners alive until the command buffer is spent.
+// commit ae8631e): BeginRenderPass validates its attachment views and its
+// occlusion query set, and keeps their owners alive until the command buffer
+// is spent.
 
 import (
 	"fmt"
@@ -28,6 +29,9 @@ func validateRenderPassTextureViews(desc *RenderPassDescriptor) error {
 	if attachment := desc.DepthStencilAttachment; attachment != nil && attachment.View != nil && attachment.View.ResolveHAL() == nil {
 		return fmt.Errorf("wgpu: BeginRenderPass: depth/stencil attachment view is released: %w", core.ErrReleased)
 	}
+	if qs := desc.OcclusionQuerySet; qs != nil && qs.LiveCore() == nil {
+		return fmt.Errorf("wgpu: BeginRenderPass: occlusion query set is released: %w", core.ErrReleased)
+	}
 	return nil
 }
 
@@ -46,4 +50,7 @@ func trackRenderPassTextureViews(e *CommandEncoder, desc *RenderPassDescriptor) 
 	if attachment := desc.DepthStencilAttachment; attachment != nil && attachment.View != nil {
 		e.trackTextureView(attachment.View)
 	}
+	// The occlusion query set is used by the pass too: it stays alive until
+	// the command buffer is spent, and a submit validates it.
+	e.trackQuerySet(desc.OcclusionQuerySet)
 }

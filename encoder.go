@@ -210,6 +210,9 @@ func encoderRenderPassDescriptor(desc *RenderPassDescriptor, out *encoder.Render
 			EndOfPassWriteIndex:       writes.EndOfPassWriteIndex,
 		}
 	}
+	if desc.OcclusionQuerySet != nil {
+		out.OcclusionQuerySet = encoderQuerySet(desc.OcclusionQuerySet)
+	}
 	return out
 }
 

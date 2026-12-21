@@ -479,6 +479,11 @@ type RenderPassDescriptor struct {
 	ColorAttachments       []RenderPassColorAttachment
 	DepthStencilAttachment *RenderPassDepthStencilAttachment
 	TimestampWrites        *RenderPassTimestampWrites
+	// OcclusionQuerySet is the occlusion query set that the pass's
+	// BeginOcclusionQuery and EndOcclusionQuery write (WebGPU
+	// GPURenderPassDescriptor.occlusionQuerySet). Optional; it must be a
+	// QueryTypeOcclusion set of the pass's device.
+	OcclusionQuerySet *QuerySet
 }
 
 // RenderPassTimestampWrites describes timestamp query writes at render pass boundaries.
@@ -558,6 +563,10 @@ func (d *RenderPassDescriptor) toHAL() *hal.RenderPassDescriptor {
 			halDS.View = ds.View.impl.ResolveHAL()
 		}
 		halDesc.DepthStencilAttachment = halDS
+	}
+
+	if qs := d.OcclusionQuerySet; qs != nil && qs.impl != nil {
+		halDesc.OcclusionQuerySet = qs.impl.HALQuerySet()
 	}
 
 	if writes := d.TimestampWrites; writes != nil {

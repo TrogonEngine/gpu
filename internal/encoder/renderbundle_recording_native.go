@@ -57,6 +57,9 @@ const (
 	bundleSetIndexBuffer
 	bundleDraw
 	bundleDrawIndexed
+	bundlePushDebugGroup
+	bundlePopDebugGroup
+	bundleInsertDebugMarker
 )
 
 // bundleCommand is one command recorded by a RenderBundleEncoder, or one
@@ -75,6 +78,8 @@ type bundleCommand struct {
 	offset      uint64
 	draw        gputypes.DrawArgs
 	drawIndexed gputypes.DrawIndexedArgs
+	// label is the label of a debug marker command.
+	label string
 }
 
 // renderBundleTarget is the render pass layout a bundle is recorded for:

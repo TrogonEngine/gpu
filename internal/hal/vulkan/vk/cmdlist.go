@@ -62,6 +62,8 @@ type directArgs struct {
 	clears      []ClearValue
 	barrier     MemoryBarrier2
 	barrierInfo DependencyInfo
+	label       DebugUtilsLabelEXT
+	labelName   []byte
 }
 
 // cmdChunk is one fixed block of records and the argument words they copy.
@@ -103,6 +105,11 @@ const (
 	opDispatchIndirect
 	opMemoryBarrier2
 	opPipelineBarrier2
+	opBeginDebugLabel
+	opEndDebugLabel
+	opInsertDebugLabel
+	opBeginQuery
+	opEndQuery
 )
 
 // cmdRecord is one recorded call: the command buffer, up to seven scalar
