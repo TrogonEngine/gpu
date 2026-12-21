@@ -16,7 +16,7 @@ import (
 // offering the feature would let a device enable it and then fail every
 // timestamp query set (FEAT-QUERY-METAL-001).
 func TestAdapterFeaturesNoTimestampQuery(t *testing.T) {
-	if adapterFeatures().Contains(gputypes.FeatureTimestampQuery) {
+	if adapterFeatures(true, true, true).Contains(gputypes.FeatureTimestampQuery) {
 		t.Error("Metal advertises TimestampQuery but cannot create timestamp query sets")
 	}
 }
