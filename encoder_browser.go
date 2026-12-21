@@ -3,6 +3,8 @@
 package wgpu
 
 import (
+	"fmt"
+
 	"github.com/trogonengine/gpu/internal/encoder"
 )
 
@@ -13,6 +15,11 @@ import (
 // the public surface.
 type CommandEncoder struct {
 	impl *encoder.CommandEncoder
+}
+
+// VulkanStoragePass is unavailable on WebGPU.
+func (e *CommandEncoder) VulkanStoragePass([]*Texture, func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	return fmt.Errorf("wgpu: Vulkan unavailable")
 }
 
 // BeginRenderPass begins a render pass.

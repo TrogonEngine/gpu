@@ -504,3 +504,12 @@ func copyViewFormats(formats []gputypes.TextureFormat) *[]gputypes.TextureFormat
 	copy(c, formats)
 	return &c
 }
+
+// VulkanStorageFeatures reports support for native storage passes with
+// linear derivatives and unformatted writes, and for unformatted reads.
+func (d *Device) VulkanStorageFeatures() (write, read bool) {
+	if v, ok := d.halDevice().(interface{ VulkanStorageFeatures() (bool, bool) }); ok {
+		return v.VulkanStorageFeatures()
+	}
+	return false, false
+}

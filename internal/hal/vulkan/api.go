@@ -86,6 +86,7 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 	}
 	extensions = append(extensions, selectAvailableExtensions(platformSurfaceExtensions(), availableExtensions)...)
 
+	extensions = append(extensions, selectAvailableExtensions([]string{"VK_EXT_swapchain_colorspace\x00"}, availableExtensions)...)
 	// Optional: validation layers for debug (only if available)
 	var layers []string
 	var validationEnabled bool

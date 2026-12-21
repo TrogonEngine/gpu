@@ -109,6 +109,27 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	featuresPNext, featureExtensions := a.ext.enable(&chain, requested, hasTimelineSemaphore)
 	extensions = append(extensions, featureExtensions...)
 
+	// External Vulkan compute kernels can import tracked storage images
+	// only on devices supporting unformatted stores and linear quads.
+	var derivatives vk.PhysicalDeviceComputeShaderDerivativesFeaturesKHR
+	const derivativeExt = "VK_KHR_compute_shader_derivatives"
+	if a.instance.cmds.HasPhysicalDeviceFeatures2() && a.ext.extensions[derivativeExt] &&
+		a.features.ShaderStorageImageWriteWithoutFormat != 0 {
+		derivatives.SType = vk.StructureTypePhysicalDeviceComputeShaderDerivativesFeaturesKhr
+		next := (*uintptr)(unsafe.Pointer(&derivatives))
+		query := vk.PhysicalDeviceFeatures2{SType: vk.StructureTypePhysicalDeviceFeatures2, PNext: next}
+		a.instance.cmds.GetPhysicalDeviceFeatures2(a.physicalDevice, &query)
+		if derivatives.ComputeDerivativeGroupLinear != 0 {
+			derivatives.ComputeDerivativeGroupQuads = 0
+			derivatives.PNext = featuresPNext
+			featuresPNext = next
+			extensions = append(extensions, derivativeExt+"\x00")
+			chain.core.ShaderStorageImageReadWithoutFormat = a.features.ShaderStorageImageReadWithoutFormat
+			chain.core.ShaderStorageImageWriteWithoutFormat = vk.True
+			chain.core.ShaderStorageImageExtendedFormats = a.features.ShaderStorageImageExtendedFormats
+		}
+	}
+
 	// The device create info references these through uintptr fields, which
 	// keep nothing alive or in place; pin them until vkCreateDevice returns
 	// (P1-VK-012).
@@ -151,6 +172,8 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	vkGetDeviceQueue(&deviceCmds, device, graphicsFamily, 0, &queue)
 
 	dev := &Device{
+		storageRead:                chain.core.ShaderStorageImageReadWithoutFormat != 0,
+		storageInterop:             derivatives.ComputeDerivativeGroupLinear != 0,
 		handle:                     device,
 		physicalDevice:             a.physicalDevice,
 		instance:                   a.instance,

@@ -133,7 +133,11 @@ method (*CommandEncoder) CopyTextureToBuffer(src *Texture, dst *Buffer, regions 
 method (*CommandEncoder) CopyTextureToTexture(src *Texture, dst *Texture, regions []TextureCopy)
 method (*CommandEncoder) DiscardEncoding()
 method (*CommandEncoder) Finish() (*CommandBuffer, error)
+method (*CommandEncoder) InsertDebugMarker(label string)
+method (*CommandEncoder) PopDebugGroup()
+method (*CommandEncoder) PushDebugGroup(label string)
 method (*CommandEncoder) TransitionTextures(barriers []TextureBarrier)
+method (*CommandEncoder) VulkanStoragePass([]*Texture, func(uintptr, uintptr, uintptr, []uintptr) error) error
 
 type CommandEncoderDescriptor struct {
     Label string
@@ -148,6 +152,9 @@ type ComputePassEncoder struct {
 method (*ComputePassEncoder) Dispatch(x uint32, y uint32, z uint32)
 method (*ComputePassEncoder) DispatchIndirect(buffer *Buffer, offset uint64)
 method (*ComputePassEncoder) End() error
+method (*ComputePassEncoder) InsertDebugMarker(label string)
+method (*ComputePassEncoder) PopDebugGroup()
+method (*ComputePassEncoder) PushDebugGroup(label string)
 method (*ComputePassEncoder) SetBindGroup(index uint32, group *BindGroup, offsets []uint32)
 method (*ComputePassEncoder) SetPipeline(pipeline *ComputePipeline)
 
@@ -544,8 +551,11 @@ method (*RenderPassEncoder) DrawIndexed(args github.com/gogpu/gputypes.DrawIndex
 method (*RenderPassEncoder) DrawIndexedIndirect(buffer *Buffer, offset uint64)
 method (*RenderPassEncoder) DrawIndirect(buffer *Buffer, offset uint64)
 method (*RenderPassEncoder) End() error
+method (*RenderPassEncoder) InsertDebugMarker(label string)
 method (*RenderPassEncoder) MultiDrawIndexedIndirect(buffer *Buffer, offset uint64, drawCount uint32)
 method (*RenderPassEncoder) MultiDrawIndirect(buffer *Buffer, offset uint64, drawCount uint32)
+method (*RenderPassEncoder) PopDebugGroup()
+method (*RenderPassEncoder) PushDebugGroup(label string)
 method (*RenderPassEncoder) SetBindGroup(index uint32, group *BindGroup, offsets []uint32)
 method (*RenderPassEncoder) SetBlendConstant(color *github.com/gogpu/gputypes.Color)
 method (*RenderPassEncoder) SetIndexBuffer(buffer *Buffer, format github.com/gogpu/gputypes.IndexFormat, offset uint64)

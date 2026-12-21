@@ -45,12 +45,22 @@ func SaveBlob(path string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("pipelinecache: mkdir %s: %w", dir, err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// Studio, its preview process and the game can exit concurrently.
+	// Give each writer its own inode until the completed blob is published.
+	f, err := os.CreateTemp(dir, ".pipeline-*")
+	if err != nil {
+		return fmt.Errorf("pipelinecache: create in %s: %w", dir, err)
+	}
+	tmp := f.Name()
+	defer func() { _ = os.Remove(tmp) }()
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
 		return fmt.Errorf("pipelinecache: write %s: %w", tmp, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
 		return fmt.Errorf("pipelinecache: rename %s: %w", path, err)
 	}
 	return nil
