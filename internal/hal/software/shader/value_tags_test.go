@@ -160,7 +160,7 @@ func checkLanes(t *testing.T, c tagCase) {
 		}
 		// Store the last lane's value into lane i and read it back.
 		last := indexComposite(c.val, uint32(n-1))
-		set := setCompositeElement(c.val, []uint32{uint32(i)}, last)
+		set := new(interpreter).setCompositeElement(c.val, []uint32{uint32(i)}, last)
 		if got := indexComposite(set, uint32(i)); laneWord(vectorKind(tag), got) != c.words[n-1] {
 			t.Errorf("tag %d: setCompositeElement lane %d = %+v, want word %#x", tag, i, got, c.words[n-1])
 		}

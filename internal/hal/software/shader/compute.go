@@ -506,8 +506,8 @@ func atomicLoad(pv Value) (uint32, bool) {
 			return toUint32(p.Val), true
 		}
 	case TagSubPointer:
-		if sp := pv.AsSubPointer(); sp != nil {
-			return toUint32(subPointerLoad(sp)), true
+		if parent, path := pv.subPath(); parent != nil {
+			return toUint32(subPointerLoad(parent, path)), true
 		}
 	case TagBufferPointer:
 		if bp := pv.AsBufferPointer(); bp != nil && uint64(bp.Offset)+4 <= uint64(len(bp.Buffer)) {

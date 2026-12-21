@@ -1001,10 +1001,14 @@ func (m *Module) typeShape(typeID uint32) shape {
 }
 
 // typeEntry is one type of Module.typeTab: the type (nil for an ID that is
-// not a type), its shape, and for a pointer type its pointee.
+// not a type), its shape, and for a pointer type its pointee. For a Function
+// or Private pointer to a composite, zero is the pointee's zero value, built
+// once: composites are immutable (see ValArray), so every variable of the
+// type starts from the same one and a store copies it.
 type typeEntry struct {
 	ti      *TypeInfo
 	pointee *TypeInfo
+	zero    *Value
 	shape   shape
 }
 
@@ -1025,6 +1029,14 @@ func (m *Module) buildTypeTable() {
 		}
 	}
 	m.typeTab = tab
+	for id, ti := range m.Types {
+		if ti.Kind != TypePointer || (ti.Storage != StorageClassFunction && ti.Storage != StorageClassPrivate) {
+			continue
+		}
+		if z := m.zeroValue(ti.ElemType); z.Tag == TagArray {
+			tab[id].zero = &z
+		}
+	}
 }
 
 // typeInfo returns the type typeID names, or nil.
