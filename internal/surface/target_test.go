@@ -102,6 +102,7 @@ func TestTargetFromLegacyHandles(t *testing.T) {
 	}{
 		{"windows", platformWindows, "", wayland, Target{Kind: TargetWindowsHWND, Display: dpy, Window: win}},
 		{"darwin", platformDarwin, "", xlib, Target{Kind: TargetMetalLayer, Window: win}},
+		{"ios", platformIOS, "", xlib, Target{Kind: TargetMetalLayer, Window: win}},
 		{"linux wayland display", platformLinux, "", wayland, Target{Kind: TargetWaylandSurface, Display: dpy, Window: win}},
 		{"linux xlib display under WAYLAND_DISPLAY", platformLinux, "wayland-0", xlib, Target{Kind: TargetXlibWindow, Display: dpy, Window: win}},
 		{"linux no display follows WAYLAND_DISPLAY", platformLinux, "wayland-0", DisplayHandle{}, Target{Kind: TargetWaylandSurface, Display: dpy, Window: win}},

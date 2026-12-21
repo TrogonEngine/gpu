@@ -271,28 +271,55 @@ func DeviceRegistryID(device ID) uint64 {
 	return uint64(MsgSend(device, Sel("registryID")))
 }
 
-// DeviceIsLowPower returns true if the device is low-power.
+// respondsTo reports whether obj implements sel. Some properties the Metal
+// path reads or sets are macOS-only (API_UNAVAILABLE(ios)): on iOS the
+// message raises an Objective-C exception, which ends the process.
+func respondsTo(obj ID, sel SEL) bool {
+	if obj == 0 || sel == 0 {
+		return false
+	}
+	return MsgSendBool(obj, Sel("respondsToSelector:"), uintptr(sel))
+}
+
+// DeviceIsLowPower returns true if the device is low-power. A device
+// without the property (iOS, where every GPU is the SoC's) is low-power.
 func DeviceIsLowPower(device ID) bool {
 	if device == 0 {
 		return false
 	}
-	return MsgSendBool(device, Sel("isLowPower"))
+	sel := Sel("isLowPower")
+	if !respondsTo(device, sel) {
+		return true
+	}
+	return MsgSendBool(device, sel)
+}
+
+// deviceSupportsDepth24Stencil8 reports whether the device has
+// MTLPixelFormatDepth24Unorm_Stencil8. Only some Macs do; iOS has neither
+// the format nor the property.
+func deviceSupportsDepth24Stencil8(device ID) bool {
+	sel := Sel("isDepth24Stencil8PixelFormatSupported")
+	return respondsTo(device, sel) && MsgSendBool(device, sel)
 }
 
 // DeviceIsHeadless returns true if the device is headless (no display).
+// False for a device without the property (iOS).
 func DeviceIsHeadless(device ID) bool {
 	if device == 0 {
 		return false
 	}
-	return MsgSendBool(device, Sel("isHeadless"))
+	sel := Sel("isHeadless")
+	return respondsTo(device, sel) && MsgSendBool(device, sel)
 }
 
-// DeviceIsRemovable returns true if the device is removable (eGPU).
+// DeviceIsRemovable returns true if the device is removable (eGPU). False
+// for a device without the property (iOS).
 func DeviceIsRemovable(device ID) bool {
 	if device == 0 {
 		return false
 	}
-	return MsgSendBool(device, Sel("isRemovable"))
+	sel := Sel("isRemovable")
+	return respondsTo(device, sel) && MsgSendBool(device, sel)
 }
 
 // DeviceMaxBufferLength returns the maximum buffer length for the device.
