@@ -1643,3 +1643,51 @@ func validateBufferTextureRegion(side core.CopySide, texture *resource.Texture, 
 	}
 	return texture.CoreTexture().Device().RequireDepthTextureAndBufferCopies(view.Format)
 }
+
+// VulkanStoragePass tracks all borrowed images through submission. Each
+// resource must be an ordinary, single-subresource storage image.
+func VulkanStoragePass[T any](e *CommandEncoder, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	if e == nil || e.released || e.core == nil || e.locked("VulkanStoragePass") || record == nil || len(textures) == 0 {
+		return fmt.Errorf("wgpu: invalid native pass")
+	}
+	raw := e.core.RawEncoder()
+	interop, ok := raw.(interface {
+		VulkanRecording() (uintptr, uintptr, uintptr)
+	})
+	if !ok {
+		return fmt.Errorf("wgpu: native Vulkan recording unsupported")
+	}
+	uses := make([]copyTextureUsage, len(textures))
+	handles := make([]uintptr, len(textures))
+	for i, image := range textures {
+		t := unwrap(image)
+		if t == nil || t.IsReleased() || t.CoreTexture() == nil || t.ResolveHAL() == nil {
+			return fmt.Errorf("wgpu: missing native image %d", i)
+		}
+		tex := t.CoreTexture()
+		if tex.Device() != e.core.Device() || tex.Usage()&gputypes.TextureUsageStorageBinding == 0 || tex.MipLevelCount() != 1 || tex.SampleCount() != 1 || tex.Size().DepthOrArrayLayers != 1 {
+			return fmt.Errorf("wgpu: invalid storage image %d", i)
+		}
+		handles[i] = t.ResolveHAL().NativeHandle()
+		uses[i] = copyTextureUsage{texture: t, usage: track.TextureUsesStorageWrite}
+	}
+	physical, device, _ := interop.VulkanRecording()
+	if device == 0 {
+		return fmt.Errorf("wgpu: Vulkan storage interop features unavailable")
+	}
+	if !e.recordCopyUsages(raw, uses, nil) {
+		return fmt.Errorf("wgpu: overlapping storage images")
+	}
+	for _, use := range uses {
+		e.trackTexture(use.texture)
+	}
+	_, _, cmd := interop.VulkanRecording()
+	if cmd == 0 {
+		return fmt.Errorf("wgpu: no active Vulkan recording")
+	}
+	if err := record(physical, device, cmd, handles); err != nil {
+		e.SetError(err)
+		return err
+	}
+	return nil
+}

@@ -241,3 +241,10 @@ func encoderComputePassDescriptor(desc *ComputePassDescriptor) *encoder.ComputeP
 // call it for the errors they detect while recording; the error surfaces at
 // Finish.
 func (e *CommandEncoder) setError(err error) { e.impl.SetError(err) }
+
+// VulkanStoragePass borrows physical device, device, active command buffer
+// and storage images in GENERAL layout. Record must restore GENERAL on all
+// images, must not submit, and must leave the command buffer recording.
+func (e *CommandEncoder) VulkanStoragePass(textures []*Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	return encoder.VulkanStoragePass(e.impl, textures, encoderTexture, record)
+}

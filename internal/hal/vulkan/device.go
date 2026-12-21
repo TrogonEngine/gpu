@@ -62,6 +62,7 @@ var renderPassPool = sync.Pool{
 
 // Device implements hal.Device for Vulkan.
 type Device struct {
+	storageRead, storageInterop bool
 	handle                      vk.Device
 	physicalDevice              vk.PhysicalDevice
 	instance                    *Instance
@@ -2089,4 +2090,9 @@ func vkWaitForFences(cmds *vk.Commands, device vk.Device, fenceCount uint32, fen
 
 func vkResetFences(cmds *vk.Commands, device vk.Device, fenceCount uint32, fences *vk.Fence) vk.Result {
 	return cmds.ResetFences(device, fenceCount, fences)
+}
+
+// VulkanStorageFeatures reflects the features actually enabled at device creation.
+func (d *Device) VulkanStorageFeatures() (write, read bool) {
+	return d.storageInterop, d.storageInterop && d.storageRead
 }

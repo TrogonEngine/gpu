@@ -177,3 +177,20 @@ func TestAdapterKeysDeterministic(t *testing.T) {
 		t.Fatal("revision should affect DX12AdapterKey")
 	}
 }
+
+func TestConcurrentCachePublication(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pipeline.cache")
+	results := make(chan error, 12)
+	for i := range cap(results) {
+		go func() { results <- SaveBlob(path, bytes.Repeat([]byte{byte(i)}, 32768)) }()
+	}
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	got, err := LoadBlob(path)
+	if err != nil || len(got) != 32768 || !bytes.Equal(got, bytes.Repeat(got[:1], 32768)) {
+		t.Fatal("partial pipeline cache", err)
+	}
+}
