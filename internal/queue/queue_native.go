@@ -76,6 +76,15 @@ type Queue struct {
 	writeDst    hal.ImageCopyTexture
 	writeLayout hal.ImageDataLayout
 	writeSize   hal.Extent3D
+
+	// texResolver and bufResolver map the tracker index of each resource
+	// injectBarriers transitions to its HAL resource, and texResolve and
+	// bufResolve read them. Kept between Submits; only injectBarriers uses
+	// them, with mu held, and empties the maps after each use.
+	texResolver map[track.TrackerIndex]hal.Texture
+	bufResolver map[track.TrackerIndex]hal.Buffer
+	texResolve  func(track.TrackerIndex) hal.Texture
+	bufResolve  func(track.TrackerIndex) hal.Buffer
 }
 
 // transitRecording is one barrier command buffer and the pooled encoder that
@@ -333,24 +342,16 @@ func (q *Queue) postSubmit(subIdx uint64, commandBuffers []*encoder.CommandBuffe
 			continue
 		}
 		halCmdBufs := cb.HALBufferList() // all CBs from this encoder
-
-		pool := q.device.EncoderPool()
-		dq.Defer(subIdx, "CmdEncoder", func() {
-			halEnc.ResetAll(halCmdBufs)
-			pool.Release(halEnc)
-		})
+		dq.DeferTask(subIdx, "CmdEncoder", newEncoderRecycle(halEnc, halCmdBufs, q.device.EncoderPool()))
 	}
 
 	// ADR-060: Defer transit encoder recycling with the CURRENT submission
 	// index (not the stale lastSubmissionIndex set before hal.Submit).
 	for _, t := range q.transits {
-		halEnc := t.encoder
-		barrierBuf := t.cmdBuf
-		pool := q.device.EncoderPool()
-		dq.Defer(subIdx, "BarrierEncoder", func() {
-			halEnc.ResetAll([]hal.CommandBuffer{barrierBuf})
-			pool.Release(halEnc)
-		})
+		r := newEncoderRecycle(t.encoder, nil, q.device.EncoderPool())
+		r.one[0] = t.cmdBuf
+		r.cmdBufs = r.one[:]
+		dq.DeferTask(subIdx, "BarrierEncoder", r)
 	}
 	q.transits = q.transits[:0]
 
@@ -936,7 +937,6 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 		return nil, nil //nolint:nilnil // no pool = cannot create barrier CB
 	}
 
-	// Keep the maps local to this call so small tables can stay on the stack.
 	// Build resolvers that map TrackerIndex -> hal resource for the indices
 	// that have a transition, looked up among the resources referenced by the
 	// submitted command buffers. Only the barrier recording reads them, so a
@@ -944,11 +944,18 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 	// build them. They read the resources' own HAL handles and tracker
 	// indices, which the merges above do not change, so building them after
 	// the merges resolves the same handles.
-	texResolver := make(map[track.TrackerIndex]hal.Texture, len(texTransitions))
-	resolveTrackedTextures(texResolver, commandBuffers, texTransitions)
-	bufResolver := make(map[track.TrackerIndex]hal.Buffer, len(bufTransitions))
-	resolveTrackedBuffers(bufResolver, commandBuffers, bufTransitions)
-	return q.recordAndTrackAllBarriers(texTransitions, bufTransitions, texResolver, bufResolver)
+	if q.texResolver == nil {
+		q.texResolver = make(map[track.TrackerIndex]hal.Texture, len(texTransitions))
+		q.bufResolver = make(map[track.TrackerIndex]hal.Buffer, len(bufTransitions))
+		q.texResolve = func(idx track.TrackerIndex) hal.Texture { return q.texResolver[idx] }
+		q.bufResolve = func(idx track.TrackerIndex) hal.Buffer { return q.bufResolver[idx] }
+	}
+	// Empty the maps after the recording, so they pin no HAL resource.
+	defer clear(q.texResolver)
+	defer clear(q.bufResolver)
+	resolveTrackedTextures(q.texResolver, commandBuffers, texTransitions)
+	resolveTrackedBuffers(q.bufResolver, commandBuffers, bufTransitions)
+	return q.recordAndTrackAllBarriers(texTransitions, bufTransitions)
 }
 
 // resolveTrackedTextures maps the TrackerIndex of every transitioned
@@ -1133,21 +1140,13 @@ func addTrackedBuffer(resolver map[track.TrackerIndex]hal.Buffer, missing int, b
 func (q *Queue) recordAndTrackAllBarriers(
 	texTransitions []track.TexturePendingTransition,
 	bufTransitions []track.PendingTransition,
-	texResolver map[track.TrackerIndex]hal.Texture,
-	bufResolver map[track.TrackerIndex]hal.Buffer,
 ) (hal.CommandBuffer, error) {
-	texResolveFunc := func(idx track.TrackerIndex) hal.Texture {
-		return texResolver[idx]
-	}
-	bufResolveFunc := func(idx track.TrackerIndex) hal.Buffer {
-		return bufResolver[idx]
-	}
 	halEnc, err := q.device.EncoderPool().Acquire()
 	if err != nil {
 		return nil, fmt.Errorf("acquire barrier encoder: %w", err)
 	}
 	barrierCB, err := core.BarrierCBFromAllTransitions(
-		halEnc, texTransitions, bufTransitions, texResolveFunc, bufResolveFunc,
+		halEnc, texTransitions, bufTransitions, q.texResolve, q.bufResolve,
 	)
 	if err != nil {
 		halEnc.DiscardEncoding()
@@ -1175,4 +1174,33 @@ func releaseSubmittedInternal(commandBuffers []*encoder.CommandBuffer) {
 			cb.ReleaseInternal()
 		}
 	}
+}
+
+// encoderRecycle resets a HAL encoder whose submission the GPU completed and
+// returns it to the device's pool: the DeferredTask postSubmit defers for
+// each submitted command buffer and transit, pooled so that deferring it
+// does not allocate.
+type encoderRecycle struct {
+	encoder hal.CommandEncoder
+	cmdBufs []hal.CommandBuffer
+	pool    core.HalEncoderPool
+	// one backs cmdBufs for a transit's single command buffer.
+	one [1]hal.CommandBuffer
+}
+
+var encoderRecycles = sync.Pool{New: func() any { return new(encoderRecycle) }}
+
+func newEncoderRecycle(enc hal.CommandEncoder, cmdBufs []hal.CommandBuffer, pool core.HalEncoderPool) *encoderRecycle {
+	r := encoderRecycles.Get().(*encoderRecycle)
+	r.encoder, r.cmdBufs, r.pool = enc, cmdBufs, pool
+	return r
+}
+
+// Run resets the encoder and its command buffers, releases it to the pool
+// and recycles r.
+func (r *encoderRecycle) Run() {
+	r.encoder.ResetAll(r.cmdBufs)
+	r.pool.Release(r.encoder)
+	*r = encoderRecycle{}
+	encoderRecycles.Put(r)
 }

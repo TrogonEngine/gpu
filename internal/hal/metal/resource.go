@@ -10,6 +10,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/ir"
@@ -182,6 +183,10 @@ type BindGroup struct {
 
 	// resources holds one resource per layout entry, in binding order.
 	resources []bindGroupResource
+
+	// access is what a dispatch with the group bound may read and write
+	// (computehazard).
+	access computehazard.Access
 }
 
 // bindGroupResource is one resource of a bind group with what the encoder

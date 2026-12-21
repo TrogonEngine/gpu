@@ -7,6 +7,7 @@ package vulkan
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"github.com/trogonengine/gpu/internal/shaderir"
@@ -179,7 +180,10 @@ type BindGroupLayout struct {
 	handle       vk.DescriptorSetLayout
 	counts       DescriptorCounts             // Descriptor counts for pool allocation
 	bindingTypes map[uint32]vk.DescriptorType // Descriptor type per binding index
-	device       *Device
+	// computeAccess is how a compute shader may access each binding it can
+	// reach (computehazard.BindingKind); nil when it reaches none.
+	computeAccess map[uint32]computehazard.Kind
+	device        *Device
 }
 
 // Destroy releases the bind group layout.
@@ -204,6 +208,9 @@ type BindGroup struct {
 	handle vk.DescriptorSet
 	pool   *DescriptorPool // Reference to the pool for freeing
 	device *Device
+	// access is what a dispatch with the group bound may read and write
+	// (computehazard).
+	access computehazard.Access
 }
 
 // Destroy releases the bind group.

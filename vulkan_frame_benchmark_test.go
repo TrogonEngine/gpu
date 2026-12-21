@@ -25,15 +25,17 @@ fn fs_main() -> @location(0) vec4<f32> {
 
 // BenchmarkVulkanFrame measures the CPU time to record and submit one frame on
 // the Vulkan backend: 10,000 draws in one pass, and 1,000 passes of one draw
-// each; and 10,000 dispatches in one compute pass, and 1,000 compute passes
-// of one dispatch each. Waiting for the GPU is outside the timer.
+// each; and 10,000 dispatches in one compute pass, all on one buffer or
+// taking turns on 16 buffers, and 1,000 compute passes of one dispatch each.
+// Waiting for the GPU is outside the timer.
 //
 //	go test -tags integration -run '^$' -bench VulkanFrame -benchmem -count 6 .
 func BenchmarkVulkanFrame(b *testing.B) {
 	b.Run("Draws10000", func(b *testing.B) { benchmarkVulkanFrame(b, 1, 10000) })
 	b.Run("Passes1000", func(b *testing.B) { benchmarkVulkanFrame(b, 1000, 1) })
-	b.Run("Dispatches10000", func(b *testing.B) { benchmarkVulkanCompute(b, 1, 10000) })
-	b.Run("ComputePasses1000", func(b *testing.B) { benchmarkVulkanCompute(b, 1000, 1) })
+	b.Run("Dispatches10000", func(b *testing.B) { benchmarkVulkanCompute(b, 1, 10000, 1) })
+	b.Run("Dispatches10000Buffers16", func(b *testing.B) { benchmarkVulkanCompute(b, 1, 10000, 16) })
+	b.Run("ComputePasses1000", func(b *testing.B) { benchmarkVulkanCompute(b, 1000, 1, 1) })
 }
 
 const vulkanComputeBenchmarkShader = `
@@ -47,8 +49,10 @@ fn main(@builtin(local_invocation_index) i: u32) {
 
 // benchmarkVulkanCompute is benchmarkVulkanFrame for compute: passes compute
 // passes of dispatchesPerPass dispatches each, all with one read-write
-// storage binding.
-func benchmarkVulkanCompute(b *testing.B, passes, dispatchesPerPass int) {
+// storage binding. The dispatches of a pass take turns on the given number of
+// buffers:
+// one that writes a buffer the one before it did not touch needs no barrier.
+func benchmarkVulkanCompute(b *testing.B, passes, dispatchesPerPass, buffers int) {
 	device := newVulkanBenchmarkDevice(b)
 	queue := device.Queue()
 
@@ -77,19 +81,23 @@ func benchmarkVulkanCompute(b *testing.B, passes, dispatchesPerPass int) {
 		b.Fatal(err)
 	}
 	defer pipeline.Release()
-	buffer, err := device.CreateBuffer(&wgpu.BufferDescriptor{Size: 256, Usage: wgpu.BufferUsageStorage})
-	if err != nil {
-		b.Fatal(err)
+	groups := make([]*wgpu.BindGroup, buffers)
+	for i := range groups {
+		buffer, err := device.CreateBuffer(&wgpu.BufferDescriptor{Size: 256, Usage: wgpu.BufferUsageStorage})
+		if err != nil {
+			b.Fatal(err)
+		}
+		defer buffer.Release()
+		group, err := device.CreateBindGroup(&wgpu.BindGroupDescriptor{
+			Layout:  bgl,
+			Entries: []wgpu.BindGroupEntry{{Binding: 0, Buffer: buffer, Size: 256}},
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+		defer group.Release()
+		groups[i] = group
 	}
-	defer buffer.Release()
-	group, err := device.CreateBindGroup(&wgpu.BindGroupDescriptor{
-		Layout:  bgl,
-		Entries: []wgpu.BindGroupEntry{{Binding: 0, Buffer: buffer, Size: 256}},
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer group.Release()
 
 	frame := func() {
 		encoder, err := device.CreateCommandEncoder(&wgpu.CommandEncoderDescriptor{})
@@ -102,8 +110,11 @@ func benchmarkVulkanCompute(b *testing.B, passes, dispatchesPerPass int) {
 				b.Fatal(err)
 			}
 			pass.SetPipeline(pipeline)
-			pass.SetBindGroup(0, group, nil)
-			for range dispatchesPerPass {
+			pass.SetBindGroup(0, groups[0], nil)
+			for d := range dispatchesPerPass {
+				if buffers > 1 {
+					pass.SetBindGroup(0, groups[d%buffers], nil)
+				}
 				pass.Dispatch(1, 1, 1)
 			}
 			if err := pass.End(); err != nil {

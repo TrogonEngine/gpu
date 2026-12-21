@@ -22,6 +22,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/dx12/d3d12"
 	"github.com/trogonengine/gpu/internal/hal/dx12/d3dcompile"
 	"github.com/trogonengine/gpu/internal/hal/dx12/dxgi"
@@ -1864,6 +1865,9 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 		case entry.StorageTexture != nil:
 			entries[i].Type = BindingTypeStorageTexture
 		}
+		if kind, ok := computehazard.BindingKind(&desc.Entries[i]); ok {
+			entries[i].computeAccess = kind
+		}
 	}
 
 	// Binding order: SetBindGroup's dynamic offsets come in binding order
@@ -1913,6 +1917,7 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 	}
 	viewEntries, samplerPoolIndices := ordered.views, ordered.samplerPoolIndices
 	bg.dynamicBuffers = ordered.dynamicBuffers
+	bg.access, bg.accessKnown = newBindGroupAccess(layout.entries, desc.Entries)
 
 	// Collect resource references for DX12 command-local state tracking. The
 	// descriptor table itself does not carry enough information to emit state

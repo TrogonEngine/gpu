@@ -15,6 +15,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/ir"
@@ -535,6 +536,9 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 		entry, found := findBindGroupEntry(desc.Entries, le.Binding)
 		if !found {
 			continue
+		}
+		if kind, ok := computehazard.BindingKind(le); ok {
+			group.access.Add(kind, entry.Resource)
 		}
 		switch r := entry.Resource.(type) {
 		case gputypes.BufferBinding:
