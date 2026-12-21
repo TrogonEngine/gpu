@@ -1282,8 +1282,8 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 // wrote, or write what one read (VAL-008, computehazard), with
 // memoryBarrierWithScope: on the compute encoder. indirect is the dispatch's
 // indirect buffer, zero for none.
-func (e *ComputePassEncoder) barrierBeforeDispatch(indirect uint64) {
-	if e.raw == 0 || !e.hazards.Conflicts(indirect) {
+func (e *ComputePassEncoder) barrierBeforeDispatch(indirectBuffer uint64) {
+	if e.raw == 0 || !e.hazards.Conflicts(indirectBuffer) {
 		return
 	}
 	scope := MTLBarrierScopeBuffers | MTLBarrierScopeTextures
