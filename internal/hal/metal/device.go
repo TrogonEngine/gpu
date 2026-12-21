@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
 	"github.com/trogonengine/gpu/internal/shaderir"
+	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/ir"
 	"github.com/trogonengine/shader/msl"
 )
@@ -594,6 +595,14 @@ func (d *Device) CreatePipelineLayout(desc *hal.PipelineLayoutDescriptor) (hal.P
 		if err != nil {
 			return nil, fmt.Errorf("metal: %w", err)
 		}
+		for _, r := range desc.PushConstantRanges {
+			if r.Stages&stageVisibility[s] != 0 {
+				if err := stage.ReserveImmediates(); err != nil {
+					return nil, fmt.Errorf("metal: %w", err)
+				}
+				break
+			}
+		}
 		layout.stages[s] = stage
 	}
 	return layout, nil
@@ -686,6 +695,10 @@ type librarySpec struct {
 	// are always one pixel (Rust wgpu-hal sets allow_and_force_point_size
 	// for point-list pipelines).
 	pointSize bool
+	// noWorkgroupZeroInit leaves a compute stage's workgroup memory as it
+	// is: the stage set ZeroInitializeWorkgroupMemory false. Otherwise naga
+	// zeroes it at the start of the entry point (Metal does not).
+	noWorkgroupZeroInit bool
 }
 
 // compileLibrary writes MSL for one pipeline stage, the entry point of spec,
@@ -738,6 +751,9 @@ func (d *Device) compileLibrary(module *ShaderModule, layout *PipelineLayout, sp
 	options.LangVersion = d.adapter.compileOptions.mslVersion
 	options.FixedSampleMask = spec.sampleMask
 	options.AllowAndForcePointSize = spec.pointSize
+	if spec.noWorkgroupZeroInit {
+		options.ZeroInitializeWorkgroupMemory = backend.ZeroInitWorkgroupNone
+	}
 
 	mslSource, info, err := msl.Compile(stage.IR, options)
 	if err != nil {
@@ -1139,9 +1155,8 @@ func (d *Device) DestroyRenderPipeline(pipeline hal.RenderPipeline) {
 // desc.Compute.Constants are applied by compileLibrary (naga.ProcessOverrides
 // before MSL emission, Rust metal/device.rs:174).
 //
-// TODO(zero-init-workgroup): Pass desc.Compute.ZeroInitializeWorkgroupMemory
-// to naga MSL options. Rust wgpu-hal sets pipeline_options.zero_initialize_workgroup_memory
-// per-stage (metal/device.rs:179).
+// desc.Compute.ZeroInitializeWorkgroupMemory false turns naga's workgroup
+// zeroing off, as Rust wgpu-hal does per stage (metal/device.rs:179).
 func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal.ComputePipeline, error) {
 	pool := NewAutoreleasePool()
 	defer pool.Drain()
@@ -1162,6 +1177,8 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 		stage:      ir.StageCompute,
 		entryPoint: desc.Compute.EntryPoint,
 		constants:  desc.Compute.Constants,
+
+		noWorkgroupZeroInit: !desc.Compute.ZeroInitializeWorkgroupMemory,
 	})
 	if err != nil {
 		return nil, err

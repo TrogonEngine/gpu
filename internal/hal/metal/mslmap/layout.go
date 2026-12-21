@@ -126,6 +126,14 @@ type StageLayout struct {
 	// first buffer slot after the bindings, reserved when a storage buffer
 	// is visible to the stage. It is -1 when none is.
 	SizesSlot int
+	// ImmediatesSlot is the buffer slot of naga's immediates (push
+	// constants) argument, the first buffer slot after the bindings and the
+	// sizes slot, reserved by ReserveImmediates. It is -1 when the stage has
+	// no push constants.
+	ImmediatesSlot int
+
+	// buffers is the number of buffer slots taken: bindings and sizes.
+	buffers int
 }
 
 // NewStageLayout lays out the bindings of a pipeline layout for one stage:
@@ -138,9 +146,10 @@ type StageLayout struct {
 // (per_stage_map, base_resource_indices, sizes_buffer).
 func NewStageLayout(groups [][]gputypes.BindGroupLayoutEntry, stage gputypes.ShaderStages) (StageLayout, error) {
 	layout := StageLayout{
-		Resources: make(map[ir.ResourceBinding]msl.BindTarget),
-		GroupBase: make([]Counts, len(groups)),
-		SizesSlot: -1,
+		Resources:      make(map[ir.ResourceBinding]msl.BindTarget),
+		GroupBase:      make([]Counts, len(groups)),
+		SizesSlot:      -1,
+		ImmediatesSlot: -1,
 	}
 	var next Counts
 	needSizes := false
@@ -172,8 +181,24 @@ func NewStageLayout(groups [][]gputypes.BindGroupLayoutEntry, stage gputypes.Sha
 			return StageLayout{}, fmt.Errorf("mslmap: buffer sizes slot %d out of range 0..%d", next.Buffers, maxBufferSlot)
 		}
 		layout.SizesSlot = next.Buffers
+		next.Buffers++
 	}
+	layout.buffers = next.Buffers
 	return layout, nil
+}
+
+// ReserveImmediates gives the stage a buffer slot for naga's immediates
+// argument, the push constants the encoder sends with set*Bytes.
+//
+// Reference: Rust wgpu-hal metal/device.rs create_pipeline_layout
+// (push_constants_infos, the buffer index after the sizes buffer).
+func (l *StageLayout) ReserveImmediates() error {
+	if l.buffers > maxBufferSlot {
+		return fmt.Errorf("mslmap: immediates slot %d out of range 0..%d", l.buffers, maxBufferSlot)
+	}
+	l.ImmediatesSlot = l.buffers
+	l.buffers++
+	return nil
 }
 
 // Options returns the MSL options that write only entryPoint of the given
@@ -185,6 +210,10 @@ func (l *StageLayout) Options(stage ir.ShaderStage, entryPoint string) msl.Optio
 	if l.SizesSlot >= 0 {
 		slot := uint8(l.SizesSlot)
 		resources.SizesBuffer = &slot
+	}
+	if l.ImmediatesSlot >= 0 {
+		slot := uint8(l.ImmediatesSlot)
+		resources.ImmediatesBuffer = &slot
 	}
 	// The key is the WGSL entry point name, which is the IR name. It is not
 	// the MSL function name, which naga can rename.

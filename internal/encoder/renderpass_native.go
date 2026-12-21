@@ -94,6 +94,9 @@ type RenderPassEncoder struct {
 	// read-only where the pass is (Rust RenderPassInfo.is_depth_read_only).
 	depthReadOnly   bool
 	stencilReadOnly bool
+	// pushConstants holds the push constant layout of the pipeline and the
+	// values set since it was bound.
+	pushConstants *pushConstantState
 }
 
 // SetPipeline sets the active render pipeline.
@@ -128,6 +131,8 @@ func (p *RenderPassEncoder) SetPipeline(pl *pipeline.RenderPipeline) {
 	if raw != nil && pl.HAL() != nil {
 		raw.SetPipeline(pl.HAL())
 	}
+	// A nil hal pass converts to a nil setter.
+	setPushConstantLayout(&p.pushConstants, raw, pl.PushConstants())
 }
 
 // SetBindGroup sets a bind group for the given index. It may come before
@@ -668,6 +673,7 @@ func (p *RenderPassEncoder) resetBundleState() {
 	p.vertexBuffer = nil
 	p.indexBufferSet = false
 	p.indexBuffer = nil
+	p.pushConstants.reset()
 }
 
 // SetPassStateForTest seeds the pass state the root package's white-box test

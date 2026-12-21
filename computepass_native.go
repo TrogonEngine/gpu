@@ -32,6 +32,13 @@ func (p *ComputePassEncoder) SetBindGroup(index uint32, group *BindGroup, offset
 	p.impl.SetBindGroup(index, encoderBindGroup(group), offsets)
 }
 
+// SetPushConstants writes data at byte offset of the compute stage's push
+// constants (FeaturePushConstants, native only); see
+// RenderPassEncoder.SetPushConstants.
+func (p *ComputePassEncoder) SetPushConstants(offset uint32, data []byte) {
+	p.impl.SetPushConstants(offset, data)
+}
+
 // Dispatch dispatches compute work.
 func (p *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	p.impl.Dispatch(x, y, z)

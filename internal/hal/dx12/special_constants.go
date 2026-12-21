@@ -29,6 +29,7 @@ func (e *RenderPassEncoder) prepareDraw(firstVertex int32, firstInstance uint32)
 		return
 	}
 	e.bindGroups.flush(e.encoder, false, e.pipeline.groupMappings)
+	e.flushPushConstants()
 	if e.pipeline.specialConstantsRootIndex < 0 {
 		return
 	}
@@ -51,6 +52,7 @@ func (e *ComputePassEncoder) prepareDispatch(x, y, z uint32) {
 		return
 	}
 	e.bindGroups.flush(e.encoder, true, e.pipeline.groupMappings)
+	e.flushPushConstants()
 	if e.pipeline.specialConstantsRootIndex < 0 {
 		return
 	}

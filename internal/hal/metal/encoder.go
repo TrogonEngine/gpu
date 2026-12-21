@@ -632,6 +632,9 @@ type RenderPassEncoder struct {
 	// and binding. A draw copies these sizes into naga's `_buffer_sizes`
 	// argument of each stage that has one.
 	bindingSizes map[[2]uint32]uint64
+
+	// pushConstants holds the push constants until a draw sends them.
+	pushConstants pushConstantState
 }
 
 const (
@@ -747,6 +750,8 @@ func (e *RenderPassEncoder) SetPipeline(pipeline hal.RenderPipeline) {
 	}
 	e.pipeline = p
 	e.currentLayout = p.layout // store for SetBindGroup slot offset lookup
+	// A layout can put the push constants at another slot.
+	e.pushConstants.dirty = true
 	if e.raw == 0 {
 		return
 	}
@@ -976,6 +981,7 @@ func (e *RenderPassEncoder) beginDraw() bool {
 		return false
 	}
 	e.bindBufferSizes()
+	e.bindPushConstants()
 	return true
 }
 
@@ -1129,6 +1135,9 @@ type ComputePassEncoder struct {
 	// and binding. A dispatch copies these sizes into naga's `_buffer_sizes`
 	// argument.
 	bindingSizes map[[2]uint32]uint64
+
+	// pushConstants holds the push constants until a dispatch sends them.
+	pushConstants pushConstantState
 }
 
 // End finishes the compute pass.
@@ -1148,6 +1157,7 @@ func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
 	}
 	e.pipeline = p
 	e.currentLayout = p.layout // store for SetBindGroup slot offset lookup
+	e.pushConstants.dirty = true
 	_ = MsgSend(e.raw, Sel("setComputePipelineState:"), uintptr(p.raw))
 }
 
@@ -1238,6 +1248,7 @@ func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 		return // No pipeline set
 	}
 	e.bindBufferSizes()
+	e.bindPushConstants()
 
 	threadgroupsPerGrid := MTLSize{Width: NSUInteger(x), Height: NSUInteger(y), Depth: NSUInteger(z)}
 	// Use pipeline's workgroup size instead of hardcoded value
@@ -1260,6 +1271,7 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 		return
 	}
 	e.bindBufferSizes()
+	e.bindPushConstants()
 	// Use pipeline's workgroup size instead of hardcoded value
 	threadsPerThreadgroup := e.pipeline.workgroupSize
 	msgSendVoid(e.raw, Sel("dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:"),

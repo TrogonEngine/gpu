@@ -232,7 +232,7 @@ type PipelineLayout struct {
 
 // noBindings is the stage layout of a pipeline without a pipeline layout:
 // its shaders can use no resources.
-var noBindings = mslmap.StageLayout{SizesSlot: -1}
+var noBindings = mslmap.StageLayout{SizesSlot: -1, ImmediatesSlot: -1}
 
 // stage returns the layout of stage s; l may be nil.
 func (l *PipelineLayout) stage(s int) *mslmap.StageLayout {

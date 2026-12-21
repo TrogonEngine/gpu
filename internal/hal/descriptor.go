@@ -348,8 +348,23 @@ type PipelineLayoutDescriptor struct {
 	// BindGroupLayouts are the bind group layouts used by the pipeline.
 	BindGroupLayouts []BindGroupLayout
 
-	// PushConstantRanges define push constant ranges (Vulkan-specific).
+	// PushConstantRanges define the push constant ranges
+	// (FeaturePushConstants): at most one per shader stage, 4-byte aligned,
+	// ending within Limits.MaxPushConstantSize. Core validates them.
 	PushConstantRanges []PushConstantRange
+}
+
+// PushConstantRangesOf converts the public push constant ranges, nil when
+// there are none.
+func PushConstantRangesOf(ranges []gputypes.PushConstantRange) []PushConstantRange {
+	if len(ranges) == 0 {
+		return nil
+	}
+	out := make([]PushConstantRange, len(ranges))
+	for i, r := range ranges {
+		out[i] = PushConstantRange{Stages: r.Stages, Range: Range{Start: r.Start, End: r.End}}
+	}
+	return out
 }
 
 // PushConstantRange defines a push constant range.
@@ -502,12 +517,10 @@ type ComputeState struct {
 	// - Vulkan: maps to VK_KHR_zero_initialize_workgroup_memory device feature
 	//   (promoted to Vulkan 1.3). When the feature is unavailable, naga inserts
 	//   explicit zero-stores in the shader.
-	// - DX12: passed to naga HLSL/DXIL options.zero_initialize_workgroup_memory
-	// - Metal: passed to naga MSL options
-	// - GLES: passed to naga GLSL options
-	//
-	// TODO(zero-init-workgroup): Each backend must pass this flag to naga shader
-	// compilation options. Currently plumbed but not consumed by backends.
+	// - DX12, Metal, GLES: naga's polyfill (zero stores and a barrier at the
+	//   start of the entry point) when true, no zeroing when false, set in
+	//   the HLSL/DXIL, MSL and GLSL options of the compute stage.
+	// - Software: each workgroup starts with zeroed memory either way.
 	ZeroInitializeWorkgroupMemory bool
 }
 

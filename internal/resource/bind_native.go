@@ -156,12 +156,31 @@ type PipelineLayout struct {
 	// Arc<PipelineLayout> (pipeline.rs:496, :1155). The HAL layout is
 	// destroyed when the last one drops (ADR-056, P2-CORE-022).
 	ref *core.ResourceRef
+	// pushConstants holds the push constant ranges (FeaturePushConstants),
+	// nil when the layout has none.
+	pushConstants *core.PushConstantLayout
 }
 
 // NewPipelineLayout builds a pipeline layout over a HAL object and the shared
 // device view.
 func NewPipelineLayout(halLayout hal.PipelineLayout, device core.DeviceView, bindGroupCount uint32, bindGroupLayouts []*BindGroupLayout, ref *core.ResourceRef) *PipelineLayout {
 	return &PipelineLayout{hal: halLayout, device: device, bindGroupCount: bindGroupCount, bindGroupLayouts: bindGroupLayouts, ref: ref, released: new(atomic.Bool)}
+}
+
+// WithPushConstantRanges gives a layout being created its validated push
+// constant ranges and returns it.
+func (l *PipelineLayout) WithPushConstantRanges(ranges []hal.PushConstantRange) *PipelineLayout {
+	l.pushConstants = core.NewPushConstantLayout(l.hal, ranges)
+	return l
+}
+
+// PushConstants returns the push constant layout, nil when the layout has
+// no push constant ranges.
+func (l *PipelineLayout) PushConstants() *core.PushConstantLayout {
+	if l == nil {
+		return nil
+	}
+	return l.pushConstants
 }
 
 // HAL returns the HAL pipeline layout, or nil.

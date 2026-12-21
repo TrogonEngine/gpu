@@ -121,8 +121,11 @@ func (e *ValidationEnv) CreateBindGroupWithR32FloatTexture() error {
 }
 
 // CreatePipelineLayoutWithPushConstants validates a pipeline layout descriptor
-// that declares push constant ranges (VAL-C4).
+// that declares push constant ranges (VAL-C4). The range ends at 4 bytes;
+// limits below that are raised to it, so only the feature gate decides.
 func (e *ValidationEnv) CreatePipelineLayoutWithPushConstants() error {
+	limits := e.Limits
+	limits.MaxPushConstantSize = max(limits.MaxPushConstantSize, 4)
 	desc := &hal.PipelineLayoutDescriptor{
 		Label: "validation-env-push-constants",
 		PushConstantRanges: []hal.PushConstantRange{
@@ -132,5 +135,5 @@ func (e *ValidationEnv) CreatePipelineLayoutWithPushConstants() error {
 			},
 		},
 	}
-	return core.ValidatePipelineLayoutDescriptor(desc, e.Limits, e.Features)
+	return core.ValidatePipelineLayoutDescriptor(desc, limits, e.Features)
 }

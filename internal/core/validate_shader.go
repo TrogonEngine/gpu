@@ -37,3 +37,25 @@ func WorkgroupStorageSize(module *ir.Module, uses []valid.GlobalUse) uint64 {
 	}
 	return total
 }
+
+// ImmediateSize returns the bytes of push constants an entry point reads:
+// the size of the var<immediate> variable it uses, or 0. uses is the entry
+// point's valid.FunctionInfo.GlobalUses, callees included.
+func ImmediateSize(module *ir.Module, uses []valid.GlobalUse) uint32 {
+	if module == nil {
+		return 0
+	}
+	var layouter ir.Layouter
+	if err := layouter.Update(module); err != nil {
+		return 0
+	}
+	var size uint32
+	for h := range module.GlobalVariables {
+		gv := &module.GlobalVariables[h]
+		if gv.Space != ir.SpaceImmediate || h >= len(uses) || uses[h] == 0 {
+			continue
+		}
+		size = max(size, layouter.Layout(gv.Type).Size)
+	}
+	return size
+}

@@ -272,6 +272,10 @@ func (a *Adapter) Features() gputypes.Features {
 	// timestamps unconditionally (dx12/adapter.rs).
 	features |= gputypes.Features(gputypes.FeatureTimestampQuery)
 
+	// Push constants are root constants (push_constants.go), as in Rust
+	// wgpu-hal, which offers PUSH_CONSTANTS on every D3D12 device.
+	features |= gputypes.Features(gputypes.FeaturePushConstants)
+
 	// Map D3D12 capabilities to WebGPU features
 	// Feature level 11.0+ guarantees basic compute and texture compression
 	if a.capabilities.FeatureLevel >= d3d12.D3D_FEATURE_LEVEL_11_0 {
@@ -337,6 +341,8 @@ func (a *Adapter) limits() gputypes.Limits {
 	limits.MaxStorageBuffersPerShaderStage = 64
 	limits.MaxStorageTexturesPerShaderStage = 64
 	limits.MaxUniformBuffersPerShaderStage = 14 // D3D12_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT
+
+	limits.MaxPushConstantSize = maxPushConstantSize
 
 	// Buffer limits
 	limits.MaxBufferSize = 128 * 1024 * 1024 * 1024 // 128 GB (virtual address space)

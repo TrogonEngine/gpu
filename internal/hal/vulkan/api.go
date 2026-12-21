@@ -666,6 +666,11 @@ func featuresFromPhysicalDevice(features *vk.PhysicalDeviceFeatures) gputypes.Fe
 	// Depth32FloatStencil8 is always available in Vulkan 1.0+
 	result |= gputypes.Features(gputypes.FeatureDepth32FloatStencil8)
 
+	// Push constants are core Vulkan 1.0 (vkCmdPushConstants, at least 128
+	// bytes: maxPushConstantsSize), as Rust wgpu-hal always reports
+	// PUSH_CONSTANTS.
+	result |= gputypes.Features(gputypes.FeaturePushConstants)
+
 	return result
 }
 

@@ -593,6 +593,9 @@ type RenderPassEncoder struct {
 	// bindGroups holds the bind groups set on the pass until a draw binds
 	// them to the pipeline's root parameters.
 	bindGroups passBindGroups
+
+	// pushConstants holds the push constants until a draw writes them.
+	pushConstants pushConstantState
 }
 
 // End finishes the render pass.
@@ -694,6 +697,7 @@ func (e *RenderPassEncoder) SetPipeline(pipeline hal.RenderPipeline) {
 	}
 	// A root signature change discards the root arguments.
 	e.specialConstantsSet = false
+	e.pushConstants.dirty = true
 	e.bindGroups.invalidate()
 	e.encoder.cmdList.IASetPrimitiveTopology(p.topology)
 
@@ -950,6 +954,9 @@ type ComputePassEncoder struct {
 	// binds them to the pipeline's root parameters.
 	bindGroups passBindGroups
 
+	// pushConstants holds the push constants until a dispatch writes them.
+	pushConstants pushConstantState
+
 	// boundStorageBuffers tracks storage buffers from SetBindGroup calls.
 	// Dispatch records them as UNORDERED_ACCESS in the command-local tracker so
 	// a later copy in the same command list can transition from the UAV state.
@@ -992,6 +999,7 @@ func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
 	}
 	// A root signature change discards the root arguments.
 	e.specialConstantsSet = false
+	e.pushConstants.dirty = true
 	e.bindGroups.invalidate()
 
 	// Bind the global sampler descriptor heap to the sampler root parameter.

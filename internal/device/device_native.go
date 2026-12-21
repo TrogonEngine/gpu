@@ -43,6 +43,7 @@ import (
 	"github.com/trogonengine/gpu/internal/stencilblit"
 	"github.com/trogonengine/gpu/internal/surface"
 	"github.com/trogonengine/shader/ir"
+	"github.com/trogonengine/shader/valid"
 )
 
 // Device is the device domain's implementation: the core device state, the
@@ -757,7 +758,8 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 	// Complete the handle: the count was validated against the device limit
 	// above (ValidatePipelineLayoutDescriptor), so it fits uint32.
 	bindGroupCount := uint32(len(layouts)) //nolint:gosec // G115: bounded by ValidatePipelineLayoutDescriptor (MaxBindGroups, at most 4)
-	return resource.NewPipelineLayout(halLayout, d, bindGroupCount, bgLayouts, newPipelineLayoutRef(d, halDevice, halLayout, halDesc.Label)), nil
+	return resource.NewPipelineLayout(halLayout, d, bindGroupCount, bgLayouts, newPipelineLayoutRef(d, halDevice, halLayout, halDesc.Label)).
+		WithPushConstantRanges(halDesc.PushConstantRanges), nil
 }
 
 // CreateBindGroup creates a bind group from the device-local descriptor: the
@@ -1317,6 +1319,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 
 	var bgCount uint32
 	var bgLayouts []*resource.BindGroupLayout
+	var pushConstants *core.PushConstantLayout
 	var layoutRef *core.ResourceRef
 	if extras.Layout != nil {
 		// The pipeline keeps its layout alive until its own HAL pipeline is
@@ -1329,6 +1332,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 		}
 		bgCount = extras.Layout.BindGroupCount()
 		bgLayouts = extras.Layout.BindGroupLayouts()
+		pushConstants = extras.Layout.PushConstants()
 	}
 	// Check if any color target uses blend constant factors.
 	// Matches Rust wgpu-core PipelineFlags::BLEND_CONSTANT (resource.rs:4562-4569).
@@ -1385,6 +1389,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 		PassContext:           passContext,
 		WritesDepth:           writesDepth,
 		WritesStencil:         writesStencil,
+		PushConstants:         pushConstants,
 		Ref:                   core.NewKindResourceRef(core.ResourceKindRenderPipeline, halDesc.Label, rpOnZero),
 	}), nil
 }
@@ -1401,6 +1406,9 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 			Stage: "vertex",
 			Cause: err,
 		}
+	}
+	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
+		return err
 	}
 	if err := validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
 		return err
@@ -1420,6 +1428,9 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 			Stage: "fragment",
 			Cause: err,
 		}
+	}
+	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageFragment); err != nil {
+		return err
 	}
 	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageFragment)
 }
@@ -1576,6 +1587,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 
 	var bgCount uint32
 	var bgLayouts []*resource.BindGroupLayout
+	var pushConstants *core.PushConstantLayout
 	var layoutRef *core.ResourceRef
 	if layout != nil {
 		// The pipeline keeps its layout alive until its own HAL pipeline is
@@ -1586,6 +1598,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 		}
 		bgCount = layout.BindGroupCount()
 		bgLayouts = layout.BindGroupLayouts()
+		pushConstants = layout.PushConstants()
 	}
 
 	// Shader binding sizes of the compute entry point.
@@ -1615,6 +1628,7 @@ func (d *Device) CreateComputePipeline(halDesc *hal.ComputePipelineDescriptor, m
 		BindGroupCount:        bgCount,
 		BindGroupLayouts:      bgLayouts,
 		LateSizedBufferGroups: lateGroups,
+		PushConstants:         pushConstants,
 		Ref:                   core.NewKindResourceRef(core.ResourceKindComputePipeline, halDesc.Label, cpOnZero),
 	}), nil
 }
@@ -1652,7 +1666,22 @@ func (d *Device) validateComputeShader(halDesc *hal.ComputePipelineDescriptor, m
 			Limit:            limit,
 		}
 	}
+	if err := validatePushConstantShader(irMod, info, index, layout, gputypes.ShaderStageCompute); err != nil {
+		return err
+	}
 	return validateRayShader(irMod, info, index, layout, gputypes.ShaderStageCompute)
+}
+
+// validatePushConstantShader checks that the push constants the entry point
+// reads are in the pipeline layout's range for its stage.
+func validatePushConstantShader(mod *ir.Module, info valid.ModuleInfo, index int, layout *resource.PipelineLayout, stage gputypes.ShaderStages) error {
+	if mod == nil || index < 0 {
+		return nil
+	}
+	if err := layout.PushConstants().ValidateShader(stage, core.ImmediateSize(mod, info.EntryPoints[index].GlobalUses)); err != nil {
+		return fmt.Errorf("wgpu: %w", err)
+	}
+	return nil
 }
 
 // validateComputeWorkgroupSize checks shader workgroup_size against device limits.

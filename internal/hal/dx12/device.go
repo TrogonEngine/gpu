@@ -2159,7 +2159,7 @@ func (d *Device) CreatePipelineLayout(desc *hal.PipelineLayoutDescriptor) (hal.P
 	}
 
 	// Create root signature from bind group layouts
-	result, err := d.createRootSignatureFromLayouts(desc.BindGroupLayouts)
+	result, err := d.createRootSignatureFromLayouts(desc.BindGroupLayouts, desc.PushConstantRanges)
 	if err != nil {
 		return nil, err
 	}
@@ -2194,6 +2194,7 @@ func (d *Device) CreatePipelineLayout(desc *hal.PipelineLayoutDescriptor) (hal.P
 		samplerRootIndex:          result.samplerRootIndex,
 		specialConstantsRootIndex: result.specialConstantsRootIndex,
 		nagaOptions:               result.nagaOptions,
+		pushConstants:             result.pushConstants,
 		device:                    d,
 	}, nil
 }
@@ -2288,7 +2289,7 @@ func spirvCacheSource(words []uint32) string {
 // path.
 //
 // frag is, for a vertex stage, the fragment stage of its pipeline, or nil.
-func (d *Device) stageBytecode(module *ShaderModule, layout *PipelineLayout, stage ir.ShaderStage, entryPoint string, constants map[string]float64, frag *fragmentInterface) ([]byte, error) {
+func (d *Device) stageBytecode(module *ShaderModule, layout *PipelineLayout, stage ir.ShaderStage, entryPoint string, constants map[string]float64, frag *fragmentInterface, zeroInit backend.ZeroInitializeWorkgroupMemoryMode) ([]byte, error) {
 	if module.irModule == nil {
 		if len(constants) > 0 {
 			return nil, fmt.Errorf("dx12: pipeline constants need a WGSL shader module (pre-compiled input cannot be specialized)")
@@ -2319,9 +2320,20 @@ func (d *Device) stageBytecode(module *ShaderModule, layout *PipelineLayout, sta
 		cacheSource += frag.key
 	}
 	if d.useDXIL {
-		return d.compileStageDXIL(cacheSource, irModule, layout.nagaOptions, ep, frag)
+		return d.compileStageDXIL(cacheSource, irModule, layout.nagaOptions, ep, frag, zeroInit)
 	}
-	return d.compileStageHLSL(irModule, layout.nagaOptions, ep, frag)
+	return d.compileStageHLSL(irModule, layout.nagaOptions, ep, frag, zeroInit)
+}
+
+// workgroupZeroInit returns the naga workgroup zeroing mode of a compute
+// stage: zero stores and a barrier at the start of the entry point
+// (D3D12 leaves groupshared memory undefined), or none when the stage set
+// ZeroInitializeWorkgroupMemory false.
+func workgroupZeroInit(on bool) backend.ZeroInitializeWorkgroupMemoryMode {
+	if on {
+		return backend.ZeroInitWorkgroupPolyfill
+	}
+	return backend.ZeroInitWorkgroupNone
 }
 
 // fragmentInterface is the fragment stage a vertex stage is compiled
@@ -2489,9 +2501,10 @@ func dxilShaderModel(sm d3d12.D3D_SHADER_MODEL) backend.ShaderModel {
 // The HLSL holds only the selected entry point and the layout's register
 // assignments, so the shader cache key made from it (with the entry point,
 // stage and target) is Rust's ShaderCacheKey (wgpu-hal/src/dx12/mod.rs).
-func (d *Device) compileStageHLSL(irModule *ir.Module, nagaOpts *hlsl.Options, ep *backend.EntryPointSelector, frag *fragmentInterface) ([]byte, error) {
+func (d *Device) compileStageHLSL(irModule *ir.Module, nagaOpts *hlsl.Options, ep *backend.EntryPointSelector, frag *fragmentInterface, zeroInit backend.ZeroInitializeWorkgroupMemoryMode) ([]byte, error) {
 	opts := *nagaOpts
 	opts.EntryPoint = ep
+	opts.ZeroInitializeWorkgroupMemory = zeroInit
 	if frag != nil {
 		opts.FragmentEntryPoint = &hlsl.FragmentEntryPoint{Module: frag.module, Function: frag.fn}
 	}
@@ -2538,14 +2551,18 @@ func (d *Device) compileStageHLSL(irModule *ir.Module, nagaOpts *hlsl.Options, e
 // cacheSource identifies the shader: the WGSL source, plus the pipeline
 // constants for a specialized module. The shader cache key adds the DXIL
 // options (dxilCacheSource), which stand in for the HLSL text of the FXC path.
-func (d *Device) compileStageDXIL(cacheSource string, irModule *ir.Module, nagaOpts *hlsl.Options, ep *backend.EntryPointSelector, frag *fragmentInterface) ([]byte, error) {
+func (d *Device) compileStageDXIL(cacheSource string, irModule *ir.Module, nagaOpts *hlsl.Options, ep *backend.EntryPointSelector, frag *fragmentInterface, zeroInit backend.ZeroInitializeWorkgroupMemoryMode) ([]byte, error) {
 	opts := d.dxilOptions()
+	opts.ZeroInitializeWorkgroupMemory = zeroInit
 	opts.BindingMap = hlslToDXILBindingMap(nagaOpts.BindingMap)
 	opts.SamplerBufferBindingMap = hlslToDXILSamplerBufferBindingMap(nagaOpts.SamplerBufferBindingMap)
 	opts.SamplerHeapTargets = hlslToDXILSamplerHeapTargets(nagaOpts.SamplerHeapTargets)
 	opts.DynamicStorageBufferOffsetsTargets = hlslToDXILOffsetsTargets(nagaOpts.DynamicStorageBufferOffsetsTargets)
 	if sc := nagaOpts.SpecialConstantsBinding; sc != nil {
 		opts.SpecialConstantsBinding = &dxil.BindTarget{Space: sc.Space, Register: sc.Register}
+	}
+	if it := nagaOpts.ImmediatesTarget; it != nil {
+		opts.ImmediatesTarget = &dxil.BindTarget{Space: it.Space, Register: it.Register}
 	}
 	// A DXIL container holds one entry point.
 	opts.EntryPoint = ep
@@ -2695,7 +2712,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	if desc.Vertex.Module != nil {
 		if sm, ok := desc.Vertex.Module.(*ShaderModule); ok {
 			bc, err := d.stageBytecode(sm, pipelineLayout, ir.StageVertex, desc.Vertex.EntryPoint, desc.Vertex.Constants,
-				pipelineFragmentInterface(desc.Fragment))
+				pipelineFragmentInterface(desc.Fragment), backend.ZeroInitWorkgroupPolyfill)
 			if err != nil {
 				return nil, fmt.Errorf("dx12: vertex shader compilation failed: %w", err)
 			}
@@ -2704,7 +2721,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	}
 	if desc.Fragment != nil && desc.Fragment.Module != nil {
 		if sm, ok := desc.Fragment.Module.(*ShaderModule); ok {
-			bc, err := d.stageBytecode(sm, pipelineLayout, ir.StageFragment, desc.Fragment.EntryPoint, desc.Fragment.Constants, nil)
+			bc, err := d.stageBytecode(sm, pipelineLayout, ir.StageFragment, desc.Fragment.EntryPoint, desc.Fragment.Constants, nil, backend.ZeroInitWorkgroupPolyfill)
 			if err != nil {
 				return nil, fmt.Errorf("dx12: fragment shader compilation failed: %w", err)
 			}
@@ -2763,7 +2780,9 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	var groupMappings []rootParamMapping
 	samplerRootIdx := -1
 	specialConstantsIdx := -1
+	var pushConstants pushConstantRoot
 	if pipelineLayout != nil {
+		pushConstants = pipelineLayout.pushConstants
 		rootSig = pipelineLayout.rootSignature
 		groupMappings = pipelineLayout.groupMappings
 		samplerRootIdx = pipelineLayout.samplerRootIndex
@@ -2796,6 +2815,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 		groupMappings:             groupMappings,
 		samplerRootIndex:          samplerRootIdx,
 		specialConstantsRootIndex: specialConstantsIdx,
+		pushConstants:             pushConstants,
 		topology:                  primitiveTopologyToD3D12(desc.Primitive.Topology),
 		vertexStrides:             vertexStrides,
 	}, nil
@@ -2813,10 +2833,9 @@ func (d *Device) DestroyRenderPipeline(pipeline hal.RenderPipeline) {
 // desc.Compute.Constants are applied by stageBytecode (naga.ProcessOverrides
 // before HLSL/DXIL emission, Rust dx12/device.rs:349).
 //
-// TODO(zero-init-workgroup): Pass desc.Compute.ZeroInitializeWorkgroupMemory
-// to naga HLSL/DXIL options. Rust wgpu-hal sets naga_options.zero_initialize_workgroup_memory
-// per-stage (dx12/device.rs:299). The default layout naga_options already has it true
-// (dx12/device.rs:1486), but the per-pipeline override must be applied.
+// desc.Compute.ZeroInitializeWorkgroupMemory picks naga's workgroup zeroing
+// for HLSL and DXIL (workgroupZeroInit), as Rust wgpu-hal does per stage
+// (dx12/device.rs:299).
 func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal.ComputePipeline, error) {
 	start := time.Now()
 	if desc == nil {
@@ -2834,6 +2853,7 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 	var rootSig *d3d12.ID3D12RootSignature
 	var groupMappings []rootParamMapping
 	var pipelineLayout *PipelineLayout
+	var pushConstants pushConstantRoot
 	samplerRootIdx := -1
 	specialConstantsIdx := -1
 	if desc.Layout != nil {
@@ -2842,6 +2862,7 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 			return nil, fmt.Errorf("dx12: invalid pipeline layout type")
 		}
 		pipelineLayout = pl
+		pushConstants = pl.pushConstants
 		rootSig = pl.rootSignature
 		groupMappings = pl.groupMappings
 		samplerRootIdx = pl.samplerRootIndex
@@ -2855,7 +2876,7 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 	}
 
 	// Deferred shader compilation: compile WGSL with pipeline-specific naga options.
-	bytecode, err := d.stageBytecode(shaderModule, pipelineLayout, ir.StageCompute, desc.Compute.EntryPoint, desc.Compute.Constants, nil)
+	bytecode, err := d.stageBytecode(shaderModule, pipelineLayout, ir.StageCompute, desc.Compute.EntryPoint, desc.Compute.Constants, nil, workgroupZeroInit(desc.Compute.ZeroInitializeWorkgroupMemory))
 	if err != nil {
 		return nil, fmt.Errorf("dx12: compute shader compilation failed: %w", err)
 	}
@@ -2917,6 +2938,7 @@ func (d *Device) CreateComputePipeline(desc *hal.ComputePipelineDescriptor) (hal
 		groupMappings:             groupMappings,
 		samplerRootIndex:          samplerRootIdx,
 		specialConstantsRootIndex: specialConstantsIdx,
+		pushConstants:             pushConstants,
 	}, nil
 }
 

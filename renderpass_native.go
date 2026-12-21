@@ -77,6 +77,15 @@ func (p *RenderPassEncoder) SetStencilReference(reference uint32) {
 	p.impl.SetStencilReference(reference)
 }
 
+// SetPushConstants writes data at byte offset of the push constants that
+// stages see (FeaturePushConstants, native only). The current pipeline's
+// layout must have ranges holding the bytes for exactly these stages; offset
+// and len(data) must be multiples of 4. Setting a pipeline with another
+// pipeline layout zeroes them.
+func (p *RenderPassEncoder) SetPushConstants(stages gputypes.ShaderStages, offset uint32, data []byte) {
+	p.impl.SetPushConstants(stages, offset, data)
+}
+
 // Draw draws primitives.
 func (p *RenderPassEncoder) Draw(args gputypes.DrawArgs) {
 	p.impl.Draw(args)

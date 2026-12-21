@@ -68,6 +68,28 @@ func (e *RenderBundleEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 	e.impl.DrawIndexed(args)
 }
 
+// SetPushConstants records a push constant upload for the pipeline set
+// before it (FeaturePushConstants, native only); see
+// RenderPassEncoder.SetPushConstants. A bundle starts with zeroed push
+// constants and leaves the pass's undefined after it.
+func (e *RenderBundleEncoder) SetPushConstants(stages gputypes.ShaderStages, offset uint32, data []byte) {
+	e.impl.SetPushConstants(stages, offset, data)
+}
+
+// DrawIndirect draws primitives with the DrawIndirectArgs (16 bytes) that
+// buffer holds at offset. The buffer needs BufferUsageIndirect and offset
+// must be a multiple of 4.
+func (e *RenderBundleEncoder) DrawIndirect(buffer *Buffer, offset uint64) {
+	e.impl.DrawIndirect(encoderBuffer(buffer), offset)
+}
+
+// DrawIndexedIndirect draws indexed primitives with the
+// DrawIndexedIndirectArgs (20 bytes) that buffer holds at offset. The buffer
+// needs BufferUsageIndirect and offset must be a multiple of 4.
+func (e *RenderBundleEncoder) DrawIndexedIndirect(buffer *Buffer, offset uint64) {
+	e.impl.DrawIndexedIndirect(encoderBuffer(buffer), offset)
+}
+
 // Finish validates the recorded commands and returns the reusable render
 // bundle, or the first validation error. The encoder cannot be used again.
 func (e *RenderBundleEncoder) Finish(desc *RenderBundleDescriptor) (*RenderBundle, error) {

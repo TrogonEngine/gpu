@@ -51,3 +51,24 @@ fn helper() { tile[0] = vec4<f32>(1.0); }
 		t.Errorf("nil module: %d, want 0", got)
 	}
 }
+
+func TestImmediateSize(t *testing.T) {
+	t.Parallel()
+	module, err := shaderir.Lower(`
+struct PC { color: vec4<f32>, scale: f32 }
+var<immediate> pc: PC;
+@compute @workgroup_size(1) fn reads() { _ = pc.scale; }
+@compute @workgroup_size(1) fn none() {}
+`)
+	if err != nil {
+		t.Fatalf("Lower: %v", err)
+	}
+	for i, want := range []uint32{32, 0} {
+		if got := ImmediateSize(module.IR, module.Info.EntryPoints[i].GlobalUses); got != want {
+			t.Errorf("%s: ImmediateSize = %d, want %d", module.IR.EntryPoints[i].Name, got, want)
+		}
+	}
+	if got := ImmediateSize(nil, nil); got != 0 {
+		t.Errorf("nil module: %d, want 0", got)
+	}
+}
