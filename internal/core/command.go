@@ -544,11 +544,14 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 		return nil, err
 	}
 
+	// The pass, its context and its HAL descriptor are one allocation.
+	pass := &CoreRenderPassEncoder{}
+	pass.context.ColorFormats = pass.colorFormats[:0]
+
 	// Validate MRT rules: attachment count, sample count consistency,
 	// dimension consistency. This produces the RenderPassContext used
 	// for draw-time pipeline compatibility checks.
-	passCtx, valErr := ValidateRenderPassDescriptor(desc, e.device.Limits)
-	if valErr != nil {
+	if valErr := validateRenderPassDescriptorInto(desc, e.device.Limits, &pass.context); valErr != nil {
 		e.setError(valErr)
 		return nil, valErr
 	}
@@ -576,7 +579,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	}
 
 	// Convert to HAL descriptor
-	halDesc := e.convertRenderPassDescriptor(desc)
+	halDesc := e.convertRenderPassDescriptorInto(desc, &pass.halDesc)
 
 	// Get HAL encoder
 	guard := e.device.snatchLock.Read()
@@ -624,15 +627,13 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	// Transition to locked state
 	e.status.Store(int32(CommandEncoderStatusLocked))
 
-	pass := &CoreRenderPassEncoder{
-		raw:         halPass,
-		encoder:     e,
-		device:      e.device,
-		label:       desc.Label,
-		passContext: passCtx,
-		scope:       scope,
-		held:        hold,
-	}
+	pass.raw = halPass
+	pass.encoder = e
+	pass.device = e.device
+	pass.label = desc.Label
+	pass.passContext = &pass.context
+	pass.scope = scope
+	pass.held = hold
 	e.mutable.activePass = pass
 	pass.occlusion.set = desc.OcclusionQuerySet
 
@@ -1195,23 +1196,27 @@ func copyDepthSlice(slice *uint32) *uint32 {
 	return &v
 }
 
+// renderPassHAL is the HAL descriptor of one render pass, with room for the
+// common single color attachment. The HAL can retain the descriptor, so each
+// pass owns one (CoreRenderPassEncoder.halDesc).
+type renderPassHAL struct {
+	desc  hal.RenderPassDescriptor
+	color [1]hal.RenderPassColorAttachment
+}
+
 // convertRenderPassDescriptor converts a core descriptor to HAL descriptor.
 func (e *CoreCommandEncoder) convertRenderPassDescriptor(desc *RenderPassDescriptor) *hal.RenderPassDescriptor {
-	// The HAL can retain the descriptor. Allocate the common single color
-	// attachment alongside it so each pass still owns its backing storage.
-	var halDesc *hal.RenderPassDescriptor
+	return e.convertRenderPassDescriptorInto(desc, new(renderPassHAL))
+}
+
+// convertRenderPassDescriptorInto converts a core descriptor to the HAL
+// descriptor in out, which must be zero.
+func (e *CoreCommandEncoder) convertRenderPassDescriptorInto(desc *RenderPassDescriptor, out *renderPassHAL) *hal.RenderPassDescriptor {
+	halDesc := &out.desc
 	if n := len(desc.ColorAttachments); n == 1 {
-		one := new(struct {
-			desc  hal.RenderPassDescriptor
-			color [1]hal.RenderPassColorAttachment
-		})
-		halDesc = &one.desc
-		halDesc.ColorAttachments = one.color[:]
-	} else {
-		halDesc = &hal.RenderPassDescriptor{}
-		if n > 0 {
-			halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
-		}
+		halDesc.ColorAttachments = out.color[:]
+	} else if n > 0 {
+		halDesc.ColorAttachments = make([]hal.RenderPassColorAttachment, n)
 	}
 	halDesc.Label = desc.Label
 	for i, ca := range desc.ColorAttachments {
@@ -1651,7 +1656,18 @@ type CoreRenderPassEncoder struct {
 	//
 	// Reference: wgpu-core command/render.rs State.scope (UsageScope per pass)
 	scope *passUsageScope
+
+	// context, colorFormats and halDesc back passContext and the HAL
+	// descriptor, so that beginning a pass allocates them with it.
+	context      RenderPassContext
+	colorFormats [maxInlineColorAttachments]gputypes.TextureFormat
+	halDesc      renderPassHAL
 }
+
+// maxInlineColorAttachments is the number of color attachments whose formats
+// a render pass keeps without another allocation. Four keep
+// CoreRenderPassEncoder in the 288-byte size class.
+const maxInlineColorAttachments = 4
 
 // RawPass returns the underlying HAL render pass encoder for direct HAL access.
 func (p *CoreRenderPassEncoder) RawPass() hal.RenderPassEncoder {

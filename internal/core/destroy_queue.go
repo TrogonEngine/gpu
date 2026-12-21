@@ -9,10 +9,23 @@ import (
 // DeferredDestroy represents a resource destruction that is deferred until the
 // GPU completes the submission that was active when the resource was released.
 type DeferredDestroy struct {
-	submissionIndex uint64 // GPU submission that must complete before destroy
-	destroyFn       func() // HAL destroy callback
-	label           string // debug label for logging
+	submissionIndex uint64       // GPU submission that must complete before destroy
+	task            DeferredTask // HAL destroy callback
+	label           string       // debug label for logging
 }
+
+// DeferredTask is work DeferTask defers: a destruction or a recycling. Unlike
+// the closure Defer takes, a pooled object can carry it, so work deferred on
+// every submission need not allocate.
+type DeferredTask interface {
+	Run()
+}
+
+// deferredFunc is the DeferredTask of a function.
+type deferredFunc func()
+
+// Run calls f.
+func (f deferredFunc) Run() { f() }
 
 // TrackedSubmission holds Clone'd ResourceRefs associated with a GPU submission.
 // When the GPU completes this submission (index <= completedIndex), all refs
@@ -84,19 +97,25 @@ func NewDestroyQueue() *DestroyQueue {
 // at once, on the caller's goroutine and outside the queue's lock, as Rust
 // wgpu-core destroys a resource no submission in flight uses when it drops.
 func (q *DestroyQueue) Defer(index uint64, label string, fn func()) {
+	q.DeferTask(index, label, deferredFunc(fn))
+}
+
+// DeferTask is Defer for a DeferredTask: task.Run is called once the GPU has
+// completed submission index.
+func (q *DestroyQueue) DeferTask(index uint64, label string, task DeferredTask) {
 	q.mu.Lock()
 	if !q.closed && index <= q.completed {
 		q.running.Add(1)
 		q.ranAtOnce++
 		q.mu.Unlock()
 		defer q.running.Done()
-		fn()
+		task.Run()
 		return
 	}
 	defer q.mu.Unlock()
 	q.pending = append(q.pending, DeferredDestroy{
 		submissionIndex: index,
-		destroyFn:       fn,
+		task:            task,
 		label:           label,
 	})
 }
@@ -137,7 +156,7 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 	// Collect completed items under the lock; execute callbacks outside. A
 	// submission usually completes a few destroys and one ref list, so both
 	// start in stack arrays.
-	var destroyBuf [8]func()
+	var destroyBuf [8]DeferredTask
 	var refsBuf [4][]*ResourceRef
 	completedDestroys := destroyBuf[:0]
 	completedRefs := refsBuf[:0]
@@ -152,7 +171,7 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 	n := 0
 	for i := range q.pending {
 		if q.pending[i].submissionIndex <= completedIndex {
-			completedDestroys = append(completedDestroys, q.pending[i].destroyFn)
+			completedDestroys = append(completedDestroys, q.pending[i].task)
 		} else {
 			q.pending[n] = q.pending[i]
 			n++
@@ -182,8 +201,8 @@ func (q *DestroyQueue) Triage(completedIndex uint64) {
 	q.mu.Unlock()
 
 	// Execute Phase 1 destroy callbacks outside the lock.
-	for _, fn := range completedDestroys {
-		fn()
+	for _, task := range completedDestroys {
+		task.Run()
 	}
 
 	// Drop Phase 2 refs outside the lock, then recycle their lists.
@@ -232,7 +251,7 @@ func (q *DestroyQueue) FlushAll() {
 
 		// Execute Phase 1 destroy callbacks outside the lock.
 		for i := range destroys {
-			destroys[i].destroyFn()
+			destroys[i].task.Run()
 		}
 
 		// Drop Phase 2 refs outside the lock.

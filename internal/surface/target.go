@@ -118,7 +118,7 @@ func TargetFromLegacyHandles(goos, waylandDisplay string, display DisplayHandle,
 	switch goos {
 	case platformWindows:
 		return Target{Kind: TargetWindowsHWND, Display: displayHandle, Window: windowHandle}
-	case platformDarwin:
+	case platformDarwin, platformIOS:
 		return Target{Kind: TargetMetalLayer, Window: windowHandle}
 	case platformLinux:
 		if target, ok := display.LegacyTarget(displayHandle, windowHandle); ok {
@@ -139,6 +139,7 @@ func TargetFromLegacyHandles(goos, waylandDisplay string, display DisplayHandle,
 const (
 	platformWindows = "windows"
 	platformDarwin  = "darwin"
+	platformIOS     = "ios"
 	platformLinux   = "linux"
 	platformAndroid = "android"
 )

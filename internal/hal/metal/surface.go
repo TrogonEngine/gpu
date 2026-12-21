@@ -49,7 +49,7 @@ func (s *Surface) Configure(device hal.Device, config *hal.SurfaceConfiguration)
 		s.format == config.Format && s.device == mtlDevice {
 		s.presentMode = config.PresentMode
 		vsync := config.PresentMode == hal.PresentModeFifo
-		msgSendVoid(s.layer, Sel("setDisplaySyncEnabled:"), argBool(vsync))
+		setDisplaySync(s.layer, vsync)
 		return nil
 	}
 
@@ -108,7 +108,7 @@ func (s *Surface) Configure(device hal.Device, config *hal.SurfaceConfiguration)
 	s.presentMode = config.PresentMode
 	// VSync is controlled by displaySyncEnabled (available since macOS 10.13)
 	vsync := config.PresentMode == hal.PresentModeFifo
-	msgSendVoid(s.layer, Sel("setDisplaySyncEnabled:"), argBool(vsync))
+	setDisplaySync(s.layer, vsync)
 
 	// presentsWithTransaction default is false: normal rendering presents via
 	// [commandBuffer presentDrawable:] from the render goroutine, and enabling
@@ -311,4 +311,13 @@ func msgSendCGSize(obj ID, sel SEL, size CGSize) {
 		return
 	}
 	msgSendVoid(obj, sel, argStruct(size, cgSizeType))
+}
+
+// setDisplaySync sets CAMetalLayer.displaySyncEnabled, which only macOS
+// has: on iOS presentation always waits for the display.
+func setDisplaySync(layer ID, vsync bool) {
+	sel := Sel("setDisplaySyncEnabled:")
+	if respondsTo(layer, sel) {
+		msgSendVoid(layer, sel, argBool(vsync))
+	}
 }

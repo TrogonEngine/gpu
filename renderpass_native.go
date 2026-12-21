@@ -29,6 +29,11 @@ type RenderPassEncoder struct {
 	// nil pipeline are recorded on it. The bundle checks that read the core
 	// pass and the read-only flags are the destination's since the S6 Move.
 	encoder *CommandEncoder
+
+	// pass is what impl points to, and colorOne the converted attachment of
+	// a pass with one color attachment: both allocated with the wrapper.
+	pass     encoder.RenderPassEncoder
+	colorOne [1]encoder.RenderPassColorAttachment
 }
 
 // SetPipeline sets the active render pipeline.

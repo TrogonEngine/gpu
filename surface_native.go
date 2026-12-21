@@ -67,7 +67,7 @@ type Surface struct {
 // CreateSurfaceUnsafe so the target kind and ownership contract are explicit.
 // displayHandle and windowHandle are platform-specific:
 //   - Windows: displayHandle=0, windowHandle=HWND
-//   - macOS: displayHandle=0, windowHandle=CAMetalLayer*
+//   - macOS and iOS: displayHandle=0, windowHandle=CAMetalLayer*
 //   - Linux/X11: displayHandle=Display*, windowHandle=Window
 //   - Linux/Wayland: displayHandle=wl_display*, windowHandle=wl_surface*
 //   - Android: displayHandle ignored, windowHandle=ANativeWindow*

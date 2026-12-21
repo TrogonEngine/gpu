@@ -14,6 +14,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
 	"github.com/trogonengine/gpu/internal/indirect"
 	"github.com/trogonengine/shader/ir"
@@ -1143,6 +1144,8 @@ type ComputePassEncoder struct {
 
 	// pushConstants holds the push constants until a dispatch sends them.
 	pushConstants pushConstantState
+	// hazards decides which dispatches need a memory barrier before them.
+	hazards computehazard.Tracker
 }
 
 // End finishes the compute pass.
@@ -1192,6 +1195,7 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 		}
 	}
 	e.bindingSizes = recordBindingSizes(e.bindingSizes, index, bg)
+	e.hazards.Bind(index, &bg.access)
 }
 
 // bindBufferSizes binds naga's `_buffer_sizes` argument. Kernels need it when
@@ -1259,11 +1263,12 @@ func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
 	// Use pipeline's workgroup size instead of hardcoded value
 	threadsPerThreadgroup := e.pipeline.workgroupSize
 
+	e.barrierBeforeDispatch(0)
 	msgSendVoid(e.raw, Sel("dispatchThreadgroups:threadsPerThreadgroup:"),
 		argStruct(threadgroupsPerGrid, mtlSizeType),
 		argStruct(threadsPerThreadgroup, mtlSizeType),
 	)
-	e.insertComputeBarrier()
+	e.hazards.Dispatched(0)
 }
 
 // DispatchIndirect dispatches compute work with GPU-generated parameters.
@@ -1279,23 +1284,27 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 	e.bindPushConstants()
 	// Use pipeline's workgroup size instead of hardcoded value
 	threadsPerThreadgroup := e.pipeline.workgroupSize
+	e.barrierBeforeDispatch(uint64(buf.raw))
 	msgSendVoid(e.raw, Sel("dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:"),
 		argPointer(uintptr(buf.raw)),
 		argUint64(offset),
 		argStruct(threadsPerThreadgroup, mtlSizeType),
 	)
-	e.insertComputeBarrier()
+	e.hazards.Dispatched(uint64(buf.raw))
 }
 
-// insertComputeBarrier inserts a buffer+texture memory barrier after a dispatch.
-// VAL-008: ensures storage buffer/texture writes from one dispatch are visible
-// to subsequent dispatches. Uses memoryBarrierWithScope: on the compute encoder.
-func (e *ComputePassEncoder) insertComputeBarrier() {
-	if e.raw == 0 {
+// barrierBeforeDispatch inserts a buffer+texture memory barrier before a
+// dispatch that may read or write what an earlier dispatch of the pass
+// wrote, or write what one read (VAL-008, computehazard), with
+// memoryBarrierWithScope: on the compute encoder. indirect is the dispatch's
+// indirect buffer, zero for none.
+func (e *ComputePassEncoder) barrierBeforeDispatch(indirectBuffer uint64) {
+	if e.raw == 0 || !e.hazards.Conflicts(indirectBuffer) {
 		return
 	}
 	scope := MTLBarrierScopeBuffers | MTLBarrierScopeTextures
 	_ = MsgSend(e.raw, Sel("memoryBarrierWithScope:"), uintptr(scope))
+	e.hazards.Fenced()
 }
 
 // msgSendClearColor sends an Objective-C message with an MTLClearColor argument.
