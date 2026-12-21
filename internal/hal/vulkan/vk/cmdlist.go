@@ -62,6 +62,7 @@ type directArgs struct {
 	clears      []ClearValue
 	barrier     MemoryBarrier2
 	barrierInfo DependencyInfo
+	pushData    []byte
 	label       DebugUtilsLabelEXT
 	labelName   []byte
 }
@@ -105,6 +106,7 @@ const (
 	opDispatchIndirect
 	opMemoryBarrier2
 	opPipelineBarrier2
+	opPushConstants
 	opBeginDebugLabel
 	opEndDebugLabel
 	opInsertDebugLabel

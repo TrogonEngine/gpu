@@ -142,6 +142,15 @@ type RenderPassEncoder interface {
 	// SetBlendConstant sets the blend constant color.
 	SetBlendConstant(color *gputypes.Color)
 
+	// SetPushConstants writes data, a multiple of 4 bytes, at byte offset of
+	// the push constants of layout, the layout of the bound pipeline, for
+	// the shader stages in stages. Core validates it against the layout's
+	// ranges and calls it only on a device with FeaturePushConstants; a
+	// backend without the feature ignores it. data is the caller's and is
+	// valid only during the call: a backend that records it copies it.
+	// Values stay set across pipeline changes that keep the layout.
+	SetPushConstants(layout PipelineLayout, stages gputypes.ShaderStages, offset uint32, data []byte)
+
 	// SetStencilReference sets the stencil reference value.
 	SetStencilReference(reference uint32)
 
@@ -212,6 +221,10 @@ type ComputePassEncoder interface {
 	// that keeps the offsets past the call (to record or replay them) must
 	// copy them.
 	SetBindGroup(index uint32, group BindGroup, offsets []uint32)
+
+	// SetPushConstants writes data at byte offset of the push constants of
+	// layout for the compute stage; see RenderPassEncoder.SetPushConstants.
+	SetPushConstants(layout PipelineLayout, stages gputypes.ShaderStages, offset uint32, data []byte)
 
 	// Dispatch dispatches compute work.
 	// x, y, z are the number of workgroups to dispatch in each dimension.

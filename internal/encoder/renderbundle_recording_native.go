@@ -57,6 +57,9 @@ const (
 	bundleSetIndexBuffer
 	bundleDraw
 	bundleDrawIndexed
+	bundleDrawIndirect
+	bundleDrawIndexedIndirect
+	bundleSetPushConstants
 	bundlePushDebugGroup
 	bundlePopDebugGroup
 	bundleInsertDebugMarker
@@ -67,12 +70,14 @@ const (
 // Matches Rust wgpu-core RenderCommand / ArcRenderCommand.
 type bundleCommand struct {
 	kind bundleCommandKind
-	// slot is the bind group index or the vertex buffer slot.
+	// slot is the bind group index, the vertex buffer slot or the push
+	// constant byte offset.
 	slot     uint32
 	pipeline *pipeline.RenderPipeline
 	group    *resource.BindGroup
 	// offsets is the command's own copy of the dynamic offsets.
-	offsets     []uint32
+	offsets []uint32
+	// buffer and offset are the vertex, index or indirect buffer binding.
 	buffer      *resource.Buffer
 	format      gputypes.IndexFormat
 	offset      uint64
@@ -80,6 +85,16 @@ type bundleCommand struct {
 	drawIndexed gputypes.DrawIndexedArgs
 	// label is the label of a debug marker command.
 	label string
+	// push is a push constant upload, nil for every other command: behind a
+	// pointer, so it does not grow the commands of bundles without one.
+	push *bundlePushConstants
+}
+
+// bundlePushConstants is the upload of a SetPushConstants bundle command:
+// the shader stages and the command's own copy of the bytes.
+type bundlePushConstants struct {
+	stages gputypes.ShaderStages
+	data   []byte
 }
 
 // renderBundleTarget is the render pass layout a bundle is recorded for:

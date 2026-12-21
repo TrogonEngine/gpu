@@ -16,6 +16,8 @@ import "github.com/gogpu/gputypes"
 func adapterFeatures(etc2, astc, bc bool) gputypes.Features {
 	var features gputypes.Features
 	features.Insert(gputypes.FeatureDepthClipControl)
+	// Each stage reserves a buffer slot for set*Bytes uploads.
+	features.Insert(gputypes.FeaturePushConstants)
 	if bc {
 		features.Insert(gputypes.FeatureTextureCompressionBC)
 	}

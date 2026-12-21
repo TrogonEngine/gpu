@@ -578,8 +578,10 @@ func TestFeaturesFromPhysicalDevice(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := featuresFromPhysicalDevice(&tt.features)
-			if got != tt.want {
-				t.Errorf("featuresFromPhysicalDevice() = %v, want %v", got, tt.want)
+			// Every Vulkan device has push constants.
+			want := tt.want | gputypes.Features(gputypes.FeaturePushConstants)
+			if got != want {
+				t.Errorf("featuresFromPhysicalDevice() = %v, want %v", got, want)
 			}
 		})
 	}

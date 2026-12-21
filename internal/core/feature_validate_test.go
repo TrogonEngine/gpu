@@ -73,7 +73,9 @@ func TestValidatePipelineLayoutDescriptor_PushConstants_WithFeature(t *testing.T
 	t.Parallel()
 	desc := validPipelineLayoutWithPushConstants()
 	features := gputypes.Features(gputypes.FeaturePushConstants)
-	err := ValidatePipelineLayoutDescriptor(desc, gputypes.DefaultLimits(), features)
+	limits := gputypes.DefaultLimits()
+	limits.MaxPushConstantSize = 128
+	err := ValidatePipelineLayoutDescriptor(desc, limits, features)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

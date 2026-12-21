@@ -391,6 +391,9 @@ func ValidatePipelineLayoutDescriptor(desc *hal.PipelineLayoutDescriptor, limits
 		if err := RequireFeature(features, gputypes.FeaturePushConstants, "CreatePipelineLayout"); err != nil {
 			return err
 		}
+		if err := ValidatePushConstantRanges(desc.PushConstantRanges, &limits); err != nil {
+			return fmt.Errorf("pipeline layout %q: %w", label, err)
+		}
 	}
 
 	return nil

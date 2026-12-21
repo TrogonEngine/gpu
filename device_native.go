@@ -163,7 +163,7 @@ func (d *Device) CreatePipelineLayout(desc *PipelineLayoutDescriptor) (*Pipeline
 	var halDesc *hal.PipelineLayoutDescriptor
 	var layouts []*resource.BindGroupLayout
 	if desc != nil {
-		halDesc = &hal.PipelineLayoutDescriptor{Label: desc.Label}
+		halDesc = &hal.PipelineLayoutDescriptor{Label: desc.Label, PushConstantRanges: hal.PushConstantRangesOf(desc.PushConstantRanges)}
 		layouts = make([]*resource.BindGroupLayout, len(desc.BindGroupLayouts))
 		for i, l := range desc.BindGroupLayouts {
 			if l != nil {

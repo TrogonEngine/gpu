@@ -6,6 +6,7 @@
 package allbackends_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/gogpu/gputypes"
@@ -50,25 +51,18 @@ fn read(@builtin(local_invocation_index) i: u32, @builtin(workgroup_id) w: vec3<
 
 func TestWorkgroupMemoryZeroInitialized(t *testing.T) {
 	forEachBackendAdapter(t, gputypes.DownlevelFlagsComputeShaders, func(t *testing.T, _ overrideBackend, device *wgpu.Device) {
-		got := runWorkgroupZero(t, device, wgZeroGroups, nil)
+		dirty, got := runWorkgroupZero(t, device, wgZeroGroups)
+		for i, w := range dirty {
+			want := wgZeroDirtyFill + uint32((i+1)&(wgZeroWords-1))
+			if w != want {
+				t.Fatalf("opt-out workgroup %d word %d = %#x, want %#x", i/wgZeroWords, i%wgZeroWords, w, want)
+			}
+		}
 		for i, w := range got {
 			if w != 0 {
 				t.Fatalf("workgroup %d word %d = %#x: workgroup memory not zero-initialized", i/wgZeroWords, i%wgZeroWords, w)
 			}
 		}
-
-		// With zeroing turned off the second dispatch may see the first's
-		// data. WebGPU leaves the contents undefined, so this is only
-		// reported: it shows whether this device can tell the two apart.
-		off := false
-		stale := 0
-		words := runWorkgroupZero(t, device, wgZeroGroups, &off)
-		for _, w := range words {
-			if w&0xffff0000 == wgZeroDirtyFill {
-				stale++
-			}
-		}
-		t.Logf("zero-init off: %d of %d words stale", stale, len(words))
 	})
 }
 
@@ -94,15 +88,15 @@ func newWorkgroupZeroResources(t *testing.T, device *wgpu.Device) (*wgpu.BindGro
 	return bgl, layout, shader
 }
 
-// runWorkgroupZero runs the dirty pass then the read pass over groups
-// workgroups, both with ZeroInitializeWorkgroupMemory zeroInit, and returns
-// what the read pass saw.
-func runWorkgroupZero(t *testing.T, device *wgpu.Device, groups uint32, zeroInit *bool) []uint32 {
+// The dirty pass initializes every word before reading a neighbor, so it
+// can safely opt out. The read pass relies on default initialization.
+// Opting out there would read undefined memory, which FXC rejects (X4575).
+func runWorkgroupZero(t *testing.T, device *wgpu.Device, groups uint32) ([]uint32, []uint32) {
 	t.Helper()
 	outWords := wgZeroWords * int(groups)
 	outBytes := uint64(outWords * 4)
 	bgl, layout, shader := newWorkgroupZeroResources(t, device)
-	pipeline := func(entry string) *wgpu.ComputePipeline {
+	pipeline := func(entry string, zeroInit *bool) *wgpu.ComputePipeline {
 		p, err := device.CreateComputePipeline(&wgpu.ComputePipelineDescriptor{
 			Layout: layout, Module: shader, EntryPoint: entry, ZeroInitializeWorkgroupMemory: zeroInit,
 		})
@@ -112,12 +106,14 @@ func runWorkgroupZero(t *testing.T, device *wgpu.Device, groups uint32, zeroInit
 		t.Cleanup(p.Release)
 		return p
 	}
-	dirty, read := pipeline(wgZeroDirtyEntry), pipeline(wgZeroReadEntry)
+	off := false
+	dirty, read := pipeline(wgZeroDirtyEntry, &off), pipeline(wgZeroReadEntry, nil)
 
 	usage := wgpu.BufferUsageStorage | wgpu.BufferUsageCopySrc | wgpu.BufferUsageCopyDst
 	scratch := newPublicBuffer(t, device, outBytes, usage)
 	out := newPublicBuffer(t, device, outBytes, usage)
-	if err := device.Queue().WriteBuffer(out, 0, make([]byte, outBytes)); err != nil {
+	// A missing read dispatch must not pass as zero-filled workgroup memory.
+	if err := device.Queue().WriteBuffer(out, 0, bytes.Repeat([]byte{0xff}, outWords*4)); err != nil {
 		t.Fatalf("WriteBuffer: %v", err)
 	}
 	entry := func(b *wgpu.Buffer) wgpu.BindGroupEntry {
@@ -141,8 +137,10 @@ func runWorkgroupZero(t *testing.T, device *wgpu.Device, groups uint32, zeroInit
 			t.Fatalf("End: %v", err)
 		}
 	}
-	staging := newPublicBuffer(t, device, outBytes, wgpu.BufferUsageCopyDst|wgpu.BufferUsageMapRead)
-	enc.CopyBufferToBuffer(out, 0, staging, 0, outBytes)
+	staging := newPublicBuffer(t, device, 2*outBytes, wgpu.BufferUsageCopyDst|wgpu.BufferUsageMapRead)
+	enc.CopyBufferToBuffer(scratch, 0, staging, 0, outBytes)
+	enc.CopyBufferToBuffer(out, 0, staging, outBytes, outBytes)
 	submit(t, device, enc)
-	return readPublicBuffer(t, staging, outWords)
+	words := readPublicBuffer(t, staging, 2*outWords)
+	return words[:outWords], words[outWords:]
 }

@@ -48,6 +48,9 @@ type ComputePassEncoder struct {
 	scopeReady    bool
 	scopeIndirect *resource.Buffer
 	scopeUsage    track.BufferUses
+	// pushConstants holds the push constant layout of the pipeline and the
+	// values set since it was bound.
+	pushConstants *pushConstantState
 }
 
 // SetPipeline sets the active compute pipeline.
@@ -78,6 +81,8 @@ func (p *ComputePassEncoder) SetPipeline(pl *pipeline.ComputePipeline) {
 	if raw != nil && pl.HAL() != nil {
 		raw.SetPipeline(pl.HAL())
 	}
+	// A nil hal pass converts to a nil setter.
+	setPushConstantLayout(&p.pushConstants, raw, pl.PushConstants())
 }
 
 // SetBindGroup sets a bind group for the given index. It may come before
@@ -385,6 +390,9 @@ func (p *ComputePassEncoder) restoreComputeState(raw hal.ComputePassEncoder) {
 
 	// Restore user's bind groups: the new backend pass has none.
 	p.binder.BindValid(raw, 0)
+
+	// Restore the push constants the validation pipeline replaced.
+	p.pushConstants.replay(raw)
 }
 
 // End ends the compute pass.

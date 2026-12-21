@@ -273,6 +273,11 @@ type BindGroupEntry struct {
 type PipelineLayoutDescriptor struct {
 	Label            string
 	BindGroupLayouts []*BindGroupLayout
+	// PushConstantRanges are the push constant byte ranges and the shader
+	// stages that see each one, read by var<immediate> in WGSL. They need
+	// FeaturePushConstants (native only): at most one range per stage,
+	// 4-byte aligned, ending within Limits.MaxPushConstantSize.
+	PushConstantRanges []gputypes.PushConstantRange
 }
 
 // Stencil operation constants (webgpu.h spec values).

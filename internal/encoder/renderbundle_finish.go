@@ -10,6 +10,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/core/track"
+	"github.com/trogonengine/gpu/internal/indirect"
 	"github.com/trogonengine/gpu/internal/pipeline"
 	"github.com/trogonengine/gpu/internal/resource"
 )
@@ -78,6 +79,12 @@ func (s *bundleState) apply(cmd *bundleCommand) error {
 		return s.draw(cmd.draw)
 	case bundleDrawIndexed:
 		return s.drawIndexed(cmd.drawIndexed)
+	case bundleDrawIndirect:
+		return s.drawIndirect(cmd, false)
+	case bundleDrawIndexedIndirect:
+		return s.drawIndirect(cmd, true)
+	case bundleSetPushConstants:
+		return s.setPushConstants(cmd)
 	case bundlePushDebugGroup, bundlePopDebugGroup, bundleInsertDebugMarker:
 		return s.debugCommand(cmd)
 	default:
@@ -114,6 +121,7 @@ func (s *bundleState) setPipeline(pl *pipeline.RenderPipeline) error {
 		return fmt.Errorf("SetPipeline: %w", ErrBundleDepthWrite)
 	}
 	s.commands = append(s.commands, bundleCommand{kind: bundleSetPipeline, pipeline: pl})
+	s.clearPushConstants(pl, s.pipeline)
 	if !pl.SameBindings(s.pipeline) {
 		s.binder.UpdateExpectations(pl.BindGroupLayouts())
 		s.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
@@ -265,6 +273,49 @@ func (s *bundleState) drawIndexed(args gputypes.DrawIndexedArgs) error {
 		s.flushBindings()
 		s.commands = append(s.commands, bundleCommand{kind: bundleDrawIndexed, drawIndexed: args})
 	}
+	return nil
+}
+
+// drawIndirect validates an indirect draw as a render pass does: the draw
+// state, the buffer's INDIRECT usage, a 4-byte aligned offset and the
+// argument record inside the buffer. The buffer joins the bundle's usage
+// scope as INDIRECT, so a pass that executes the bundle orders it after
+// earlier writes. Matches Rust bundle.rs multi_draw_indirect (count 1).
+func (s *bundleState) drawIndirect(cmd *bundleCommand, indexed bool) error {
+	method, record := "DrawIndirect", indirect.DrawIndirectRecordSize
+	if indexed {
+		method, record = "DrawIndexedIndirect", indirect.DrawIndexedIndirectRecordSize
+	}
+	if err := s.isReady(method, indexed); err != nil {
+		return err
+	}
+	buffer := cmd.buffer
+	if buffer == nil {
+		return fmt.Errorf("%s: %w: buffer is nil", method, ErrBundleCommand)
+	}
+	if buffer.CoreBuffer() == nil || buffer.IsReleased() {
+		return fmt.Errorf("%s: buffer: %w", method, core.ErrReleased)
+	}
+	if buffer.Device() != s.device {
+		return fmt.Errorf("%s: buffer: %w", method, ErrBundleDevice)
+	}
+	if buffer.Usage()&gputypes.BufferUsageIndirect == 0 {
+		return fmt.Errorf("%s: buffer %q missing BufferUsageIndirect usage: %w",
+			method, buffer.Label(), core.ErrDrawIndirectBufferUsage)
+	}
+	if cmd.offset%4 != 0 {
+		return fmt.Errorf("%s: offset %d is not 4-byte aligned: %w", method, cmd.offset, core.ErrDrawIndirectOffsetAlignment)
+	}
+	if !indirect.RangeFits(buffer.Size(), cmd.offset, record, 1) {
+		return fmt.Errorf("%s: offset %d + %d bytes exceeds buffer size %d: %w",
+			method, cmd.offset, record, buffer.Size(), core.ErrDrawIndirectBufferOverrun)
+	}
+	if err := s.scope.MergeBuffer(buffer.CoreBuffer(), track.BufferUsesIndirect); err != nil {
+		return fmt.Errorf("%s: %w", method, err)
+	}
+	s.flushBindings()
+	s.commands = append(s.commands, bundleCommand{kind: cmd.kind, buffer: buffer, offset: cmd.offset})
+	s.keepBuffer(buffer)
 	return nil
 }
 

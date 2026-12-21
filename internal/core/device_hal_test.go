@@ -98,10 +98,12 @@ func (mockRenderPassEncoder) SetViewport(_ gputypes.Viewport)                   
 func (mockRenderPassEncoder) SetScissorRect(_ gputypes.ScissorRect)                         {}
 func (mockRenderPassEncoder) SetBlendConstant(_ *gputypes.Color)                            {}
 func (mockRenderPassEncoder) SetStencilReference(_ uint32)                                  {}
-func (mockRenderPassEncoder) Draw(_ gputypes.DrawArgs)                                      {}
-func (mockRenderPassEncoder) DrawIndexed(_ gputypes.DrawIndexedArgs)                        {}
-func (mockRenderPassEncoder) DrawIndirect(_ hal.Buffer, _ uint64, _ uint32)                 {}
-func (mockRenderPassEncoder) DrawIndexedIndirect(_ hal.Buffer, _ uint64, _ uint32)          {}
+func (mockRenderPassEncoder) SetPushConstants(hal.PipelineLayout, gputypes.ShaderStages, uint32, []byte) {
+}
+func (mockRenderPassEncoder) Draw(_ gputypes.DrawArgs)                             {}
+func (mockRenderPassEncoder) DrawIndexed(_ gputypes.DrawIndexedArgs)               {}
+func (mockRenderPassEncoder) DrawIndirect(_ hal.Buffer, _ uint64, _ uint32)        {}
+func (mockRenderPassEncoder) DrawIndexedIndirect(_ hal.Buffer, _ uint64, _ uint32) {}
 func (mockRenderPassEncoder) DrawIndirectCount(_ hal.Buffer, _ uint64, _ hal.Buffer, _ uint64, _ uint32) {
 }
 func (mockRenderPassEncoder) DrawIndexedIndirectCount(_ hal.Buffer, _ uint64, _ hal.Buffer, _ uint64, _ uint32) {
@@ -112,11 +114,13 @@ func (mockRenderPassEncoder) ExecuteBundle(_ hal.RenderBundle) {}
 func (mockComputePassEncoder) End()                                               {}
 func (mockComputePassEncoder) SetPipeline(_ hal.ComputePipeline)                  {}
 func (mockComputePassEncoder) SetBindGroup(_ uint32, _ hal.BindGroup, _ []uint32) {}
-func (mockComputePassEncoder) Dispatch(_, _, _ uint32)                            {}
-func (mockComputePassEncoder) DispatchIndirect(_ hal.Buffer, _ uint64)            {}
-func (mockComputePassEncoder) BeginDebugMarker(_ string)                          {}
-func (mockComputePassEncoder) EndDebugMarker()                                    {}
-func (mockComputePassEncoder) InsertDebugMarker(_ string)                         {}
+func (mockComputePassEncoder) SetPushConstants(hal.PipelineLayout, gputypes.ShaderStages, uint32, []byte) {
+}
+func (mockComputePassEncoder) Dispatch(_, _, _ uint32)                 {}
+func (mockComputePassEncoder) DispatchIndirect(_ hal.Buffer, _ uint64) {}
+func (mockComputePassEncoder) BeginDebugMarker(_ string)               {}
+func (mockComputePassEncoder) EndDebugMarker()                         {}
+func (mockComputePassEncoder) InsertDebugMarker(_ string)              {}
 
 // Debug markers and occlusion queries of the mock render pass and encoder.
 func (mockRenderPassEncoder) BeginDebugMarker(_ string)  {}

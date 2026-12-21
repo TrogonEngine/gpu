@@ -151,6 +151,7 @@ type PipelineLayout struct {
 	samplerRootIndex          int                // root param index for global sampler heap table, or -1
 	specialConstantsRootIndex int                // root param index of the special constants (first vertex/instance, workgroup count)
 	nagaOptions               *hlsl.Options      // HLSL compile options with proper BindingMap
+	pushConstants             pushConstantRoot   // root constants of the push constants, if any
 	device                    *Device
 }
 
@@ -257,6 +258,7 @@ type pipelineLayoutResult struct {
 	// specialConstantsRootIndex is the root parameter of the special constants.
 	specialConstantsRootIndex int
 	nagaOptions               *hlsl.Options
+	pushConstants             pushConstantRoot
 }
 
 // createRootSignatureFromLayouts creates a D3D12 root signature from bind group layouts.
@@ -266,7 +268,7 @@ type pipelineLayoutResult struct {
 //   - Per-group sampler index buffer SRV in the CBV/SRV/UAV table
 //   - Global sampler heap root parameter (2x2048 sampler ranges)
 //   - Full naga HLSL options with BindingMap and SamplerBufferBindingMap
-func (d *Device) createRootSignatureFromLayouts(layouts []hal.BindGroupLayout) (*pipelineLayoutResult, error) {
+func (d *Device) createRootSignatureFromLayouts(layouts []hal.BindGroupLayout, pushConstantRanges []hal.PushConstantRange) (*pipelineLayoutResult, error) {
 	var rootParams []d3d12.D3D12_ROOT_PARAMETER
 	var allRanges []d3d12.D3D12_DESCRIPTOR_RANGE // flat slice to prevent reallocation
 	var groupMappings []rootParamMapping
@@ -545,6 +547,26 @@ func (d *Device) createRootSignatureFromLayouts(layouts []hal.BindGroupLayout) (
 		rootParams = append(rootParams, param)
 	}
 
+	// Push constants: one set of root constants over the words the ranges
+	// cover, at the CBV register after the special constants, read by naga
+	// from there (ImmediatesTarget). Rust wgpu-hal gives them the first root
+	// parameter; their place does not matter as long as the HAL knows it.
+	var pushConstants pushConstantRoot
+	var immediatesTarget *hlsl.BindTarget
+	if words := pushConstantWords(pushConstantRanges); words > 0 {
+		immediatesTarget = &hlsl.BindTarget{Space: 0, Register: specialConstantsBinding.Register + 1}
+		pushConstants = pushConstantRoot{index: len(rootParams), words: words}
+		param := d3d12.D3D12_ROOT_PARAMETER{
+			ParameterType:    d3d12.D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+			ShaderVisibility: d3d12.D3D12_SHADER_VISIBILITY_ALL,
+		}
+		constants := (*d3d12.D3D12_ROOT_CONSTANTS)(unsafe.Pointer(&param.Union[0]))
+		constants.ShaderRegister = immediatesTarget.Register
+		constants.RegisterSpace = uint32(immediatesTarget.Space)
+		constants.Num32BitValues = words
+		rootParams = append(rootParams, param)
+	}
+
 	// Build root signature description
 	desc := d3d12.D3D12_ROOT_SIGNATURE_DESC{
 		Flags: d3d12.D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT,
@@ -595,6 +617,7 @@ func (d *Device) createRootSignatureFromLayouts(layouts []hal.BindGroupLayout) (
 		SamplerBufferBindingMap:            samplerBufferBindingMap,
 		DynamicStorageBufferOffsetsTargets: dynamicStorageTargets,
 		SpecialConstantsBinding:            &specialConstantsBinding,
+		ImmediatesTarget:                   immediatesTarget,
 		SamplerHeapTargets: &hlsl.SamplerHeapBindTargets{
 			StandardSamplers:   hlsl.BindTarget{Space: 0, Register: 0},
 			ComparisonSamplers: hlsl.BindTarget{Space: 0, Register: 2048},
@@ -614,6 +637,7 @@ func (d *Device) createRootSignatureFromLayouts(layouts []hal.BindGroupLayout) (
 		samplerRootIndex:          samplerRootIndex,
 		specialConstantsRootIndex: specialConstantsRootIndex,
 		nagaOptions:               nagaOpts,
+		pushConstants:             pushConstants,
 	}, nil
 }
 
@@ -939,6 +963,7 @@ type RenderPipeline struct {
 	groupMappings             []rootParamMapping         // bind group → root param index mapping
 	samplerRootIndex          int                        // root param index for global sampler heap, or -1
 	specialConstantsRootIndex int                        // root param index of the special constants, or -1 (no layout)
+	pushConstants             pushConstantRoot           // root constants of the push constants, if any
 	topology                  d3d12.D3D_PRIMITIVE_TOPOLOGY
 	vertexStrides             []uint32 // Strides per vertex buffer slot
 }
@@ -985,6 +1010,7 @@ type ComputePipeline struct {
 	groupMappings             []rootParamMapping         // bind group → root param index mapping
 	samplerRootIndex          int                        // root param index for global sampler heap, or -1
 	specialConstantsRootIndex int                        // root param index of the special constants, or -1 (no layout)
+	pushConstants             pushConstantRoot           // root constants of the push constants, if any
 }
 
 // Destroy releases the compute pipeline resources.

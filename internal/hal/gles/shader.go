@@ -56,7 +56,10 @@ func newShaderModule(desc *hal.ShaderModuleDescriptor, glCtx *gl.Context) (*Shad
 // The module's IR is specialized for the stage first when it has overrides or
 // the stage gives pipeline constants (Rust wgpu-hal gles/device.rs:385 calls
 // process_overrides in create_shader).
-func compileWGSLToGLSL(version glsl.Version, drawParameters bool, sm *ShaderModule, stage ir.ShaderStage, entryPoint string, constants map[string]float64, bindingMap map[ir.ResourceBinding]uint8) (string, glsl.TranslationInfo, error) {
+//
+// zeroInit is the stage's workgroup memory zeroing (workgroupZeroInit); it
+// only changes compute stages.
+func compileWGSLToGLSL(version glsl.Version, drawParameters bool, sm *ShaderModule, stage ir.ShaderStage, entryPoint string, constants map[string]float64, bindingMap map[ir.ResourceBinding]uint8, zeroInit backend.ZeroInitializeWorkgroupMemoryMode) (string, glsl.TranslationInfo, error) {
 	if sm.irModule == nil {
 		return "", glsl.TranslationInfo{}, fmt.Errorf("gles: shader source has no WGSL or SPIR-V code")
 	}
@@ -81,6 +84,10 @@ func compileWGSLToGLSL(version glsl.Version, drawParameters bool, sm *ShaderModu
 		BindingMap:          bindingMap,
 		BoundsCheckPolicies: glslBoundsCheckPolicies(version),
 		ForcePointSize:      true,
+		// Workgroup memory: zero stores in the shader unless the stage opted
+		// out, as Rust wgpu-hal passes zero_initialize_workgroup_memory
+		// (gles/device.rs). GL never zeroes it itself.
+		ZeroInitializeWorkgroupMemory: zeroInit,
 		// Coordinate space (naga's zero value, Rust's ADJUST_COORDINATE_SPACE):
 		// naga appends gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w)
 		// at the end of vertex shaders. This flips Y and remaps Z from [0,1] to [-1,1].
@@ -111,6 +118,16 @@ func compileWGSLToGLSL(version glsl.Version, drawParameters bool, sm *ShaderModu
 	}
 
 	return glslCode, translationInfo, nil
+}
+
+// workgroupZeroInit returns the naga workgroup zeroing mode of a stage whose
+// ZeroInitializeWorkgroupMemory is on: the polyfill (zero stores and a
+// barrier at the start of the entry point), or none when the stage opted out.
+func workgroupZeroInit(on bool) backend.ZeroInitializeWorkgroupMemoryMode {
+	if on {
+		return backend.ZeroInitWorkgroupPolyfill
+	}
+	return backend.ZeroInitWorkgroupNone
 }
 
 // glslBoundsCheckPolicies returns the bounds-check policies for a GLSL target,

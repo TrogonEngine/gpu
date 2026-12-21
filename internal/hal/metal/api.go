@@ -159,6 +159,9 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 					// u32::MAX (metal/adapter.rs). Left unset, the field was 0
 					// and RequestDevice refused gputypes.DefaultLimits() (#471).
 					MaxNonSamplerBindings: math.MaxUint32,
+					// Push constants go through set*Bytes, which Apple
+					// recommends below 4 KiB; Rust wgpu-hal reports 0x1000.
+					MaxPushConstantSize: maxPushConstantSize,
 				},
 				AlignmentsMask: hal.Alignments{
 					BufferCopyOffset: 4,

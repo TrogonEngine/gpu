@@ -84,6 +84,9 @@ type RenderPipeline struct {
 	// Matches Rust wgpu-core PipelineFlags::WRITES_DEPTH and WRITES_STENCIL.
 	writesDepth   bool
 	writesStencil bool
+	// pushConstants is the push constant layout of the pipeline layout, nil
+	// when it has none.
+	pushConstants *core.PushConstantLayout
 	// ref is the GPU-aware reference counter for this pipeline (Phase 2).
 	// Clone'd when used in a render pass, Drop'd when GPU completes submission.
 	ref *core.ResourceRef
@@ -119,6 +122,8 @@ type RenderPipelineInit struct {
 	// depth or the stencil aspect.
 	WritesDepth   bool
 	WritesStencil bool
+	// PushConstants is the push constant layout of the pipeline layout.
+	PushConstants *core.PushConstantLayout
 	// Ref is the GPU-aware reference counter for this pipeline.
 	Ref *core.ResourceRef
 }
@@ -137,6 +142,7 @@ func NewRenderPipeline(init *RenderPipelineInit) *RenderPipeline {
 		passContext:           init.PassContext,
 		writesDepth:           init.WritesDepth,
 		writesStencil:         init.WritesStencil,
+		pushConstants:         init.PushConstants,
 		ref:                   init.Ref,
 		released:              new(atomic.Bool),
 	}
@@ -292,6 +298,9 @@ type ComputePipeline struct {
 	// whose layout has MinBindingSize == 0. Validated at dispatch time.
 	// Matches Rust wgpu-core ComputePipeline.late_sized_buffer_groups.
 	lateSizedBufferGroups [core.MaxBindGroups]LateSizedBufferGroup
+	// pushConstants is the push constant layout of the pipeline layout, nil
+	// when it has none.
+	pushConstants *core.PushConstantLayout
 	// ref is the GPU-aware reference counter for this pipeline (Phase 2).
 	// Clone'd when used in a compute pass, Drop'd when GPU completes submission.
 	ref *core.ResourceRef
@@ -310,6 +319,8 @@ type ComputePipelineInit struct {
 	// LateSizedBufferGroups holds the shader-required minimum sizes for buffer
 	// bindings whose layout has MinBindingSize == 0.
 	LateSizedBufferGroups [core.MaxBindGroups]LateSizedBufferGroup
+	// PushConstants is the push constant layout of the pipeline layout.
+	PushConstants *core.PushConstantLayout
 	// Ref is the GPU-aware reference counter for this pipeline.
 	Ref *core.ResourceRef
 }
@@ -321,6 +332,7 @@ func NewComputePipeline(init *ComputePipelineInit) *ComputePipeline {
 		bindGroupCount:        init.BindGroupCount,
 		bindGroupLayouts:      init.BindGroupLayouts,
 		lateSizedBufferGroups: init.LateSizedBufferGroups,
+		pushConstants:         init.PushConstants,
 		ref:                   init.Ref,
 		released:              new(atomic.Bool),
 	}
@@ -394,6 +406,24 @@ func (p *ComputePipeline) Ref() *core.ResourceRef {
 func (p *ComputePipeline) SetBindGroupLayouts(layouts []*resource.BindGroupLayout) {
 	p.bindGroupLayouts = layouts
 	p.bindGroupCount = uint32(len(layouts)) //nolint:gosec // G115: a validated pipeline layout holds at most core.MaxBindGroups layouts
+}
+
+// PushConstants returns the push constant layout of the pipeline's layout,
+// nil when it has none or p is nil.
+func (p *RenderPipeline) PushConstants() *core.PushConstantLayout {
+	if p == nil {
+		return nil
+	}
+	return p.pushConstants
+}
+
+// PushConstants returns the push constant layout of the pipeline's layout,
+// nil when it has none or p is nil.
+func (p *ComputePipeline) PushConstants() *core.PushConstantLayout {
+	if p == nil {
+		return nil
+	}
+	return p.pushConstants
 }
 
 // SameBindings reports whether switching pipelines preserves all binder checks.

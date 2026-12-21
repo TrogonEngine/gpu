@@ -528,7 +528,7 @@ func (d *Device) CreateRenderPipeline(desc *RenderPipelineDescriptor) (hal.Rende
 	}
 
 	// Compile WGSL → GLSL for vertex stage.
-	vertexGLSL, vertexTranslationInfo, err := compileWGSLToGLSL(d.glslVersion, d.fullInstancing, vertexModule, ir.StageVertex, desc.Vertex.EntryPoint, desc.Vertex.Constants, layout.bindingMap)
+	vertexGLSL, vertexTranslationInfo, err := compileWGSLToGLSL(d.glslVersion, d.fullInstancing, vertexModule, ir.StageVertex, desc.Vertex.EntryPoint, desc.Vertex.Constants, layout.bindingMap, workgroupZeroInit(true))
 	if err != nil {
 		return nil, fmt.Errorf("gles: vertex shader: %w", err)
 	}
@@ -672,10 +672,8 @@ func (d *Device) DestroyRenderPipeline(pipeline hal.RenderPipeline) {
 // desc.Compute.Constants are applied by compileWGSLToGLSL
 // (naga.ProcessOverrides before GLSL emission, Rust gles/device.rs:385).
 //
-// TODO(zero-init-workgroup): Pass desc.Compute.ZeroInitializeWorkgroupMemory
-// to naga GLSL options. Rust wgpu-hal sets naga_options.zero_initialize_workgroup_memory
-// per-stage (gles/device.rs:268) and stores it in PipelineInner for shader
-// cache invalidation (gles/mod.rs:711).
+// desc.Compute.ZeroInitializeWorkgroupMemory picks naga's workgroup zeroing
+// (workgroupZeroInit), as Rust wgpu-hal does per stage (gles/device.rs:268).
 func (d *Device) CreateComputePipeline(desc *ComputePipelineDescriptor) (hal.ComputePipeline, error) {
 	if desc == nil {
 		return nil, fmt.Errorf("BUG: compute pipeline descriptor is nil in GLES.CreateComputePipeline — core validation gap")
@@ -696,7 +694,7 @@ func (d *Device) CreateComputePipeline(desc *ComputePipelineDescriptor) (hal.Com
 	}
 
 	// Compile WGSL → GLSL for compute stage.
-	computeGLSL, computeTranslationInfo, err := compileWGSLToGLSL(d.glslVersion, d.fullInstancing, computeModule, ir.StageCompute, desc.Compute.EntryPoint, desc.Compute.Constants, layout.bindingMap)
+	computeGLSL, computeTranslationInfo, err := compileWGSLToGLSL(d.glslVersion, d.fullInstancing, computeModule, ir.StageCompute, desc.Compute.EntryPoint, desc.Compute.Constants, layout.bindingMap, workgroupZeroInit(desc.Compute.ZeroInitializeWorkgroupMemory))
 	if err != nil {
 		return nil, fmt.Errorf("gles: compute shader: %w", err)
 	}
@@ -982,7 +980,7 @@ func compileFragmentShader(glCtx *gl.Context, version glsl.Version, drawParamete
 		return 0, glsl.TranslationInfo{}, fmt.Errorf("gles: invalid fragment shader module type")
 	}
 
-	fragmentGLSL, translationInfo, err := compileWGSLToGLSL(version, drawParameters, fragmentModule, ir.StageFragment, frag.EntryPoint, frag.Constants, bindingMap)
+	fragmentGLSL, translationInfo, err := compileWGSLToGLSL(version, drawParameters, fragmentModule, ir.StageFragment, frag.EntryPoint, frag.Constants, bindingMap, workgroupZeroInit(true))
 	if err != nil {
 		return 0, glsl.TranslationInfo{}, fmt.Errorf("gles: fragment shader: %w", err)
 	}

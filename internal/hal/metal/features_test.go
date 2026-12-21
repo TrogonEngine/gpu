@@ -28,7 +28,7 @@ func TestAdapterFeaturesCompression(t *testing.T) {
 			f.Contains(gputypes.FeatureTextureCompressionBC) != c.bc {
 			t.Errorf("%s: features %v", c.name, f)
 		}
-		if !f.Contains(gputypes.FeatureDepthClipControl) || f.Contains(gputypes.FeatureTimestampQuery) {
+		if !f.Contains(gputypes.FeatureDepthClipControl) || !f.Contains(gputypes.FeaturePushConstants) || f.Contains(gputypes.FeatureTimestampQuery) {
 			t.Errorf("%s: features %v", c.name, f)
 		}
 	}

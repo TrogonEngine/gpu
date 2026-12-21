@@ -131,6 +131,18 @@ func (e *RenderBundleEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 	e.record(bundleCommand{kind: bundleDrawIndexed, drawIndexed: args})
 }
 
+// DrawIndirect draws primitives with the DrawIndirectArgs (16 bytes) that
+// buffer holds at offset.
+func (e *RenderBundleEncoder) DrawIndirect(buffer *resource.Buffer, offset uint64) {
+	e.record(bundleCommand{kind: bundleDrawIndirect, buffer: buffer, offset: offset})
+}
+
+// DrawIndexedIndirect draws indexed primitives with the
+// DrawIndexedIndirectArgs (20 bytes) that buffer holds at offset.
+func (e *RenderBundleEncoder) DrawIndexedIndirect(buffer *resource.Buffer, offset uint64) {
+	e.record(bundleCommand{kind: bundleDrawIndexedIndirect, buffer: buffer, offset: offset})
+}
+
 // Finish validates the recorded commands and returns the reusable render
 // bundle, or the first validation error. The encoder cannot be used again.
 func (e *RenderBundleEncoder) Finish(desc *RenderBundleDescriptor) (*RenderBundle, error) {
@@ -219,6 +231,10 @@ func (b *RenderBundle) replay(raw hal.RenderPassEncoder) error {
 			raw.SetPipeline(cmd.pipeline.HAL())
 		case bundleSetBindGroup:
 			raw.SetBindGroup(cmd.slot, cmd.group.HAL(), cmd.offsets)
+		case bundleSetPushConstants:
+			if layout := cmd.pipeline.PushConstants(); layout.HAL() != nil {
+				raw.SetPushConstants(layout.HAL(), cmd.push.stages, cmd.slot, cmd.push.data)
+			}
 		case bundleSetVertexBuffer:
 			buffer := cmd.buffer.HALBuffer()
 			if buffer == nil {
@@ -235,6 +251,16 @@ func (b *RenderBundle) replay(raw hal.RenderPassEncoder) error {
 			raw.Draw(cmd.draw)
 		case bundleDrawIndexed:
 			raw.DrawIndexed(cmd.drawIndexed)
+		case bundleDrawIndirect, bundleDrawIndexedIndirect:
+			buffer := cmd.buffer.HALBuffer()
+			if buffer == nil {
+				return fmt.Errorf("indirect buffer %q: %w", cmd.buffer.Label(), core.ErrResourceDestroyed)
+			}
+			if cmd.kind == bundleDrawIndirect {
+				raw.DrawIndirect(buffer, cmd.offset, 1)
+			} else {
+				raw.DrawIndexedIndirect(buffer, cmd.offset, 1)
+			}
 		case bundlePushDebugGroup:
 			raw.BeginDebugMarker(cmd.label)
 		case bundlePopDebugGroup:
