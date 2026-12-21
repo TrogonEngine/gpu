@@ -3,7 +3,7 @@
 //
 // WebGPU orders the dispatches of a compute pass: each sees the writes of
 // the ones before it, and none overwrites what an earlier one still reads.
-// A barrier after every dispatch does that, and also serialises dispatches
+// A barrier after every dispatch does that, and also serializes dispatches
 // that share nothing. A Tracker instead puts a barrier before a dispatch
 // only when the dispatch may read or write something a dispatch since the
 // last barrier wrote, or write something one read.

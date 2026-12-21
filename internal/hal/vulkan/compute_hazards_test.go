@@ -104,7 +104,7 @@ func TestComputePassDispatchBarriers(t *testing.T) {
 			t.Fatalf("barrier2=%v: a barrier outside a pass was filtered", barrier2)
 		}
 
-		pass = enc.BeginComputePass(nil).(*ComputePassEncoder)
+		enc.BeginComputePass(nil)
 		if enc.hazards.Pending() || enc.hazards.Covered(10) {
 			t.Fatalf("barrier2=%v: a new pass inherited the last one's state", barrier2)
 		}
