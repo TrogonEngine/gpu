@@ -1646,7 +1646,7 @@ func validateBufferTextureRegion(side core.CopySide, texture *resource.Texture, 
 
 // VulkanStoragePass tracks all borrowed images through submission. Each
 // resource must be an ordinary, single-subresource storage image.
-func (e *CommandEncoder) VulkanStoragePass(textures []*resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+func VulkanStoragePass[T any](e *CommandEncoder, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
 	if e == nil || e.released || e.core == nil || e.locked("VulkanStoragePass") || record == nil || len(textures) == 0 {
 		return fmt.Errorf("wgpu: invalid native pass")
 	}
@@ -1659,7 +1659,8 @@ func (e *CommandEncoder) VulkanStoragePass(textures []*resource.Texture, record 
 	}
 	uses := make([]copyTextureUsage, len(textures))
 	handles := make([]uintptr, len(textures))
-	for i, t := range textures {
+	for i, image := range textures {
+		t := unwrap(image)
 		if t == nil || t.IsReleased() || t.CoreTexture() == nil || t.ResolveHAL() == nil {
 			return fmt.Errorf("wgpu: missing native image %d", i)
 		}
@@ -1677,8 +1678,8 @@ func (e *CommandEncoder) VulkanStoragePass(textures []*resource.Texture, record 
 	if !e.recordCopyUsages(raw, uses, nil) {
 		return fmt.Errorf("wgpu: overlapping storage images")
 	}
-	for _, t := range textures {
-		e.trackTexture(t)
+	for _, use := range uses {
+		e.trackTexture(use.texture)
 	}
 	_, _, cmd := interop.VulkanRecording()
 	if cmd == 0 {
