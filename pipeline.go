@@ -32,6 +32,10 @@ type RenderPipeline struct {
 // pipeline stays alive until the GPU completes and Triage drops all tracked
 // refs (ADR-056: unified resource lifecycle).
 func (p *RenderPipeline) Release() {
+	// Avoid a native access violation on Windows when reporting a nil receiver.
+	if p == nil {
+		panic("wgpu: nil *RenderPipeline receiver")
+	}
 	if p.impl == nil {
 		return
 	}
@@ -50,6 +54,10 @@ type ComputePipeline struct {
 
 // Release drops the application's ownership reference to the compute pipeline.
 func (p *ComputePipeline) Release() {
+	// Avoid a native access violation on Windows when reporting a nil receiver.
+	if p == nil {
+		panic("wgpu: nil *ComputePipeline receiver")
+	}
 	if p.impl == nil {
 		return
 	}
