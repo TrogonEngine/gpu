@@ -101,6 +101,21 @@ skips when Vulkan ray queries are unavailable.
 against the resulting BVH in Go on the CPU to render a PNG. It shows the HAL build path. It does not run a shader
 ray query.
 
+## Sparse placement updates
+
+Use `device.CreateRayScenePatched(geometry, changed, previous, slots)` when
+the instance order and geometry assignments are stable. Supply one geometry
+descriptor per previous geometry, leaving unchanged descriptors empty.
+Each replacement instance corresponds to a strictly increasing slot in
+the original instance array. For a refitted BLAS include every instance
+that uses it, since the new structure has a different address.
+
+The queue uploads one 64-byte record per changed instance. The GPU copies
+the untouched ranges from the previous scene and builds a separate TLAS.
+The previous scene remains valid. Each scene retains its packed placement
+buffer for the next update. Use `CreateRaySceneCached` when the topology
+changes or the entire placement array needs updating.
+
 ## Limitations
 
 - Scene geometry and transforms are immutable.

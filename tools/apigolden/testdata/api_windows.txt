@@ -205,6 +205,7 @@ method (*Device) CreatePipelineLayout(desc *PipelineLayoutDescriptor) (*Pipeline
 method (*Device) CreateQuerySet(desc *QuerySetDescriptor) (*QuerySet, error)
 method (*Device) CreateRayScene(geometry []RayGeometry, instances []RayInstance) (*RayScene, error)
 method (*Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse []uint32) (*RayScene, error)
+method (*Device) CreateRayScenePatched(geometry []RayGeometry, instances []RayInstance, previous *RayScene, slots []uint32) (*RayScene, error)
 method (*Device) CreateRenderBundleEncoder(desc *RenderBundleEncoderDescriptor) (*RenderBundleEncoder, error)
 method (*Device) CreateRenderPipeline(desc *RenderPipelineDescriptor) (*RenderPipeline, error)
 method (*Device) CreateSampler(desc *SamplerDescriptor) (*Sampler, error)
