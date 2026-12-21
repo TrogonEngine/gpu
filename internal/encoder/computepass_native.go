@@ -328,7 +328,9 @@ func (p *ComputePassEncoder) dispatchIndirectValidated(
 
 	parentEncoder := p.encoder.Core().RawEncoder()
 	if parentEncoder != nil {
-		// End the current compute pass temporarily to insert barriers.
+		// End the current compute pass temporarily to insert barriers. Its
+		// open debug groups end with it and resume in the new pass.
+		p.core.SuspendDebugGroups()
 		raw.End()
 
 		parentEncoder.TransitionBuffers([]hal.BufferBarrier{
@@ -363,6 +365,7 @@ func (p *ComputePassEncoder) dispatchIndirectValidated(
 		userPass := parentEncoder.BeginComputePass(&hal.ComputePassDescriptor{
 			Label: "indirect_dispatch_user",
 		})
+		p.core.ResumeDebugGroups(userPass)
 		p.restoreComputeState(userPass)
 		userPass.DispatchIndirect(params.DstBuffer, 0)
 

@@ -41,6 +41,7 @@ type RayInstance struct {
 // bottom-level structure for each geometry. Multiple instances can refer
 // to the same geometry. Release the scene before releasing the device.
 type RayScene struct {
+	placements    rayPlacements
 	mu            sync.Mutex
 	owner         *Device
 	tlas          hal.AccelerationStructure
@@ -57,6 +58,7 @@ func (s *RayScene) Release() {
 	}
 	s.mu.Lock()
 	ref := s.ref
+	s.placements = rayPlacements{}
 	s.ref, s.owner, s.tlas, s.blas = nil, nil, nil, nil
 	s.mu.Unlock()
 	if ref != nil {
@@ -73,7 +75,7 @@ func (s *RayScene) binding(d *Device) (hal.AccelerationStructure, *core.Resource
 
 // BuildRayScene unwraps the public descriptors without importing the
 // public package. The implementation only receives internal handles.
-func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *RayScene, reuse []uint32, unwrap func(G) (RayGeometry, error), place func(I) RayInstance) (*RayScene, error) {
+func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *RayScene, reuse, slots []uint32, unwrap func(G) (RayGeometry, error), place func(I) RayInstance) (*RayScene, error) {
 	parts := make([]RayGeometry, len(geometry))
 	for i, g := range geometry {
 		input, err := unwrap(g)
@@ -86,7 +88,7 @@ func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *R
 	for i, v := range instances {
 		placements[i] = place(v)
 	}
-	return d.CreateRaySceneCached(parts, placements, previous, reuse)
+	return d.buildRayScene(parts, placements, previous, reuse, slots)
 }
 
 // CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
@@ -110,6 +112,10 @@ func (d *Device) CreateRayScene(geometry []RayGeometry, instances []RayInstance)
 // Only triangles that need building are uploaded. The previous scene
 // remains valid and can be released independently after the call.
 func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse []uint32) (*RayScene, error) {
+	return d.buildRayScene(geometry, instances, previous, reuse, nil)
+}
+
+func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32) (*RayScene, error) {
 	if d == nil || d.Core() == nil || d.IsReleased() {
 		return nil, core.ErrReleased
 	}
@@ -136,6 +142,13 @@ func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayIns
 			return nil, err
 		}
 		build.previous = snapshot
+	}
+	if slots != nil {
+		var err error
+		reuse, err = build.patchPlan(geometry, instances, slots)
+		if err != nil {
+			return nil, err
+		}
 	}
 	vertexBytes, err := validateRaySceneCached(limits, geometry, instances, len(build.previous.blas), reuse)
 	if err != nil {
@@ -252,8 +265,10 @@ func invertibleRayTransform(m [12]float32) bool {
 }
 
 // A build owns every partially allocated resource until construction and
-// submission succeed. All scratch and input buffers are temporary.
+// submission succeed. Only the placement buffer survives with the new scene.
 type raySceneBuild struct {
+	placements    rayPlacements
+	patch         rayPatch
 	owner         *Device
 	inputRefs     []*core.ResourceRef
 	inputs        []hal.BufferBarrier
@@ -273,6 +288,10 @@ type raySceneBuild struct {
 
 func (b *raySceneBuild) cleanup() {
 	releaseRayStructures(b.dev, b.structures)
+	if b.placements.buffer != nil {
+		b.dev.DestroyBuffer(b.placements.buffer)
+		b.placements.buffer = nil
+	}
 	for _, ref := range b.inputRefs {
 		ref.Drop()
 	}
@@ -440,7 +459,7 @@ func (b *raySceneBuild) create(geometry []RayGeometry, instances []RayInstance, 
 		}
 		data = append(data, raw...)
 	}
-	records, err := b.upload(data, gputypes.BufferUsageTlasInput)
+	records, err := b.placementBuffer(data, geometry, instances)
 	if err != nil {
 		return err
 	}
@@ -464,6 +483,7 @@ func (b *raySceneBuild) submit() error {
 		enc.DiscardEncoding()
 		return err
 	}
+	b.encodePatch(enc)
 	last := len(b.builds) - 1
 	if last != 0 {
 		if b.previous.ref != nil {

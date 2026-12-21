@@ -75,7 +75,27 @@ func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayIns
 	if d == nil || d.impl == nil {
 		return nil, ErrReleased
 	}
-	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, RayGeometry.unwrap, RayInstance.unwrap)
+	return d.buildRayScene(geometry, instances, previous, reuse, nil)
+}
+
+// CreateRayScenePatched refits a scene without uploading unchanged instances.
+// Geometry slots and instance-to-geometry assignments must be unchanged.
+// Supply an empty RayGeometry for each unchanged geometry. Supply all users
+// of every replaced geometry because its device address will change.
+// Slots are strictly increasing zero-based indices into the previous scene,
+// one per replacement instance. The previous scene remains immutable.
+func (d *Device) CreateRayScenePatched(geometry []RayGeometry, instances []RayInstance, previous *RayScene, slots []uint32) (*RayScene, error) {
+	if d == nil || d.impl == nil {
+		return nil, ErrReleased
+	}
+	if slots == nil {
+		slots = []uint32{}
+	}
+	return d.buildRayScene(geometry, instances, previous, nil, slots)
+}
+
+func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32) (*RayScene, error) {
+	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, slots, RayGeometry.unwrap, RayInstance.unwrap)
 	if err != nil {
 		return nil, err
 	}

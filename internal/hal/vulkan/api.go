@@ -144,6 +144,12 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 		return nil, fmt.Errorf("vulkan: failed to load WSI query functions (VK_KHR_surface)")
 	}
 
+	// Command buffer labels (debug groups and markers) only where
+	// VK_EXT_debug_utils was enabled above; elsewhere they are no-ops.
+	if validationEnabled {
+		cmds.LoadDebugLabels(instance)
+	}
+
 	// Set vkGetDeviceProcAddr for device function loading.
 	// Some drivers (e.g., Intel) don't support loading it with instance=0.
 	vk.SetDeviceProcAddr(instance)

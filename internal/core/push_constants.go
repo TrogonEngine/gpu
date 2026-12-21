@@ -171,7 +171,7 @@ func (l *PushConstantLayout) ValidateUpload(stages gputypes.ShaderStages, offset
 
 // nonOverlappingSpans cuts ranges at every start and end and returns the
 // pieces some range covers, with the stages of every range that covers
-// them; neighbouring pieces with the same stages are merged.
+// them; neighboring pieces with the same stages are merged.
 func nonOverlappingSpans(ranges []hal.PushConstantRange) []PushConstantSpan {
 	cuts := make([]uint32, 0, 2*len(ranges))
 	for _, r := range ranges {

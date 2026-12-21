@@ -24,6 +24,7 @@ type rayBLAS struct {
 // Pin the old scene atomically with reading its immutable structures. The
 // application can release its copy as soon as we drop the lock.
 type raySceneSnapshot struct {
+	placements    rayPlacements
 	tlas          hal.AccelerationStructure
 	instanceCount uint32
 	blas          []rayBLAS
@@ -43,14 +44,16 @@ func (s *RayScene) snapshot(d *Device) (raySceneSnapshot, error) {
 		return raySceneSnapshot{}, errors.New("wgpu: ray scene belongs to another device")
 	}
 	s.ref.Clone()
-	return raySceneSnapshot{tlas: s.tlas, instanceCount: s.instanceCount, blas: s.blas, ref: s.ref}, nil
+	return raySceneSnapshot{placements: s.placements, tlas: s.tlas, instanceCount: s.instanceCount, blas: s.blas, ref: s.ref}, nil
 }
 
 // Transfer the new structures from the build and pin each reused BLAS
 // before the build drops its reference to the previous scene. The scene
-// takes no ownership of scratch buffers, inputs or previous TLASes.
+// retains the packed placements but no scratch buffers or previous TLASes.
 func (b *raySceneBuild) finish(d *Device) *RayScene {
 	dev, blas := b.dev, b.blas
+	placements := b.placements
+	b.placements = rayPlacements{}
 	tlas := b.structures[len(b.structures)-1]
 	for i := range blas {
 		if blas[i].ref != nil {
@@ -63,6 +66,9 @@ func (b *raySceneBuild) finish(d *Device) *RayScene {
 	b.structures, b.blas = nil, nil
 	ref := core.NewResourceRef("RayScene", func() {
 		dev.DestroyAccelerationStructure(tlas)
+		if placements.buffer != nil {
+			dev.DestroyBuffer(placements.buffer)
+		}
 		for i := len(blas) - 1; i >= 0; i-- {
 			blas[i].ref.Drop()
 		}
@@ -90,5 +96,5 @@ func (b *raySceneBuild) finish(d *Device) *RayScene {
 		})
 		b.destroy.Triage(b.queue.PollCompleted())
 	}
-	return &RayScene{owner: d, tlas: tlas, instanceCount: b.instanceCount, blas: blas, ref: ref}
+	return &RayScene{placements: placements, owner: d, tlas: tlas, instanceCount: b.instanceCount, blas: blas, ref: ref}
 }

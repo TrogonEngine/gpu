@@ -1200,6 +1200,9 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		}
 		coreDesc.TimestampWrites = &c.writes
 	}
+	if desc.OcclusionQuerySet != nil {
+		coreDesc.OcclusionQuerySet = desc.OcclusionQuerySet.LiveCore()
+	}
 
 	// FillCoreTextureView overwrites each reused view in full.
 	if c.usedViews < previousViews {
@@ -1237,6 +1240,7 @@ func (c *renderPassConversion) reset(n int) {
 		c.writes = core.RenderPassTimestampWrites{}
 		c.desc.TimestampWrites = nil
 	}
+	c.desc.OcclusionQuerySet = nil
 	old := c.desc.ColorAttachments
 	switch {
 	case n == 0:

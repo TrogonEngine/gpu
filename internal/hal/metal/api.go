@@ -79,7 +79,7 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 			deviceType = gputypes.DeviceTypeIntegratedGPU
 		}
 
-		features := adapterFeatures()
+		features := adapterFeatures(deviceCompression(device))
 
 		adapter := &Adapter{
 			instance:              i,
@@ -98,6 +98,9 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 			"headless", DeviceIsHeadless(device),
 			"maxBuffer", maxBuf,
 			"depth24Stencil8", adapter.formatDepth24Stencil8,
+			"etc2", features.Contains(gputypes.FeatureTextureCompressionETC2),
+			"astc", features.Contains(gputypes.FeatureTextureCompressionASTC),
+			"bc", features.Contains(gputypes.FeatureTextureCompressionBC),
 		)
 
 		adapters = append(adapters, hal.ExposedAdapter{
@@ -184,20 +187,21 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 	return adapters
 }
 
-// adapterFeatures returns the features every Metal adapter offers.
-//
-// TimestampQuery is left out although Rust wgpu-hal offers it on GPUs with
-// counter sampling (metal/adapter.rs): CreateQuerySet has no
-// MTLCounterSampleBuffer implementation yet and returns
-// hal.ErrTimestampsNotSupported (FEAT-QUERY-METAL-001).
-func adapterFeatures() gputypes.Features {
-	var features gputypes.Features
-	features.Insert(gputypes.FeatureDepthClipControl)
-	features.Insert(gputypes.FeatureTextureCompressionBC)
-	// Push constants are set*Bytes at a buffer slot each stage reserves
-	// (push_constants.go), as in Rust wgpu-hal.
-	features.Insert(gputypes.FeaturePushConstants)
-	return features
+// deviceCompression probes which block-compressed texture families the
+// device samples, for [adapterFeatures]: ETC2/EAC from MTLGPUFamilyApple1
+// and ASTC LDR from MTLGPUFamilyApple2 (Apple GPUs only, as in Apple's
+// Metal feature set tables and Rust wgpu-hal metal/adapter.rs), BC where
+// -supportsBCTextureCompression says so (macOS 11, iOS 16.4) and on every
+// Mac GPU of older systems.
+func deviceCompression(device ID) (etc2, astc, bc bool) {
+	etc2 = DeviceSupportsFamily(device, MTLGPUFamilyApple1)
+	astc = DeviceSupportsFamily(device, MTLGPUFamilyApple2)
+	if sel := Sel("supportsBCTextureCompression"); sel != 0 && MsgSendBool(device, Sel("respondsToSelector:"), uintptr(sel)) {
+		bc = MsgSendBool(device, sel)
+	} else {
+		bc = DeviceSupportsFamily(device, MTLGPUFamilyMac2)
+	}
+	return etc2, astc, bc
 }
 
 // Destroy releases the instance.

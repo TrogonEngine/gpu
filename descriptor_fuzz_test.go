@@ -657,6 +657,7 @@ func FuzzRenderPassDescriptorRoundtrip(f *testing.F) {
 			x.DepthStencilAttachment.View = nil
 		}
 		x.TimestampWrites = nil
+		x.OcclusionQuerySet = nil // a resource: no live set in the fuzz domain
 		reportDiff(t, x, renderPassDescriptorFromHAL(x.toHAL()))
 	})
 }

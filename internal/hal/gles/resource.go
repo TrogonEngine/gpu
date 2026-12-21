@@ -627,7 +627,7 @@ func (f *Fence) Destroy() {
 // Matches Rust wgpu-hal/src/gles/mod.rs QuerySet struct.
 type QuerySet struct {
 	queries []uint32 // GL query object IDs
-	target  uint32   // GL_TIMESTAMP or GL_ANY_SAMPLES_PASSED_CONSERVATIVE
+	target  uint32   // GL_TIMESTAMP or GL_ANY_SAMPLES_PASSED
 	glCtx   *gl.Context
 }
 

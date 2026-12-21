@@ -467,6 +467,14 @@ const (
 	TIMESTAMP    = 0x8E28
 	QUERY_RESULT = 0x8866
 
+	// Occlusion query target (GL 3.3+ / ES 3.0+)
+	ANY_SAMPLES_PASSED = 0x8C2F
+
+	// Debug groups and markers (GL 4.3+ / ES 3.2+ / GL_KHR_debug)
+	DEBUG_SOURCE_APPLICATION    = 0x824A
+	DEBUG_TYPE_MARKER           = 0x8268
+	DEBUG_SEVERITY_NOTIFICATION = 0x826B
+
 	// Sync object status (GL 3.2+)
 	SIGNALED    = 0x9119
 	SYNC_STATUS = 0x9114

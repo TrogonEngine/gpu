@@ -60,6 +60,9 @@ const (
 	bundleDrawIndirect
 	bundleDrawIndexedIndirect
 	bundleSetPushConstants
+	bundlePushDebugGroup
+	bundlePopDebugGroup
+	bundleInsertDebugMarker
 )
 
 // bundleCommand is one command recorded by a RenderBundleEncoder, or one
@@ -80,6 +83,8 @@ type bundleCommand struct {
 	offset      uint64
 	draw        gputypes.DrawArgs
 	drawIndexed gputypes.DrawIndexedArgs
+	// label is the label of a debug marker command.
+	label string
 	// push is a push constant upload, nil for every other command: behind a
 	// pointer, so it does not grow the commands of bundles without one.
 	push *bundlePushConstants

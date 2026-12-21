@@ -157,6 +157,21 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	case opPushConstants:
 		dst.Fn = c.cmdPushConstants
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), ptr(r.data), 0)
+	case opBeginDebugLabel:
+		dst.Fn = c.cmdBeginDebugUtilsLabelEXT
+		setBatchArgs(dst, cb, fillLabelCall(r, data), 0, 0, 0, 0, 0)
+	case opEndDebugLabel:
+		dst.Fn = c.cmdEndDebugUtilsLabelEXT
+		setBatchArgs(dst, cb, 0, 0, 0, 0, 0, 0)
+	case opInsertDebugLabel:
+		dst.Fn = c.cmdInsertDebugUtilsLabelEXT
+		setBatchArgs(dst, cb, fillLabelCall(r, data), 0, 0, 0, 0, 0)
+	case opBeginQuery:
+		dst.Fn = c.cmdBeginQuery
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
+	case opEndQuery:
+		dst.Fn = c.cmdEndQuery
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
 	default:
 		panic("vk: CmdList record with unknown op")
 	}

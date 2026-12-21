@@ -3,12 +3,60 @@
 package noop
 
 import (
+	"strconv"
+
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 )
 
 // CommandEncoder implements hal.CommandEncoder for the noop backend.
-type CommandEncoder struct{}
+//
+// It records its debug markers and occlusion queries, and those of the
+// passes it begins, in one log (Markers), so tests can check what core sent
+// to the backend.
+type CommandEncoder struct {
+	log *markerLog
+}
+
+// markerLog is the debug markers and occlusion queries an encoder and its
+// passes recorded, in order.
+type markerLog struct {
+	entries []string
+}
+
+// add appends an entry; a nil log records nothing.
+func (l *markerLog) add(entry string) {
+	if l != nil {
+		l.entries = append(l.entries, entry)
+	}
+}
+
+// logFor returns the encoder's log, creating it.
+func (c *CommandEncoder) logFor() *markerLog {
+	if c.log == nil {
+		c.log = new(markerLog)
+	}
+	return c.log
+}
+
+// Markers returns what the encoder and its passes recorded, in order:
+// "push <label>", "pop", "insert <label>", "begin occlusion <index>" and
+// "end occlusion <index>".
+func (c *CommandEncoder) Markers() []string {
+	if c.log == nil {
+		return nil
+	}
+	return append([]string(nil), c.log.entries...)
+}
+
+// BeginDebugMarker records "push <label>".
+func (c *CommandEncoder) BeginDebugMarker(label string) { c.logFor().add("push " + label) }
+
+// EndDebugMarker records "pop".
+func (c *CommandEncoder) EndDebugMarker() { c.logFor().add("pop") }
+
+// InsertDebugMarker records "insert <label>".
+func (c *CommandEncoder) InsertDebugMarker(label string) { c.logFor().add("insert " + label) }
 
 // BeginEncoding is a no-op.
 func (c *CommandEncoder) BeginEncoding(_ string) error {
@@ -23,8 +71,14 @@ func (c *CommandEncoder) EndEncoding() (hal.CommandBuffer, error) {
 // DiscardEncoding is a no-op.
 func (c *CommandEncoder) DiscardEncoding() {}
 
-// ResetAll is a no-op.
-func (c *CommandEncoder) ResetAll(_ []hal.CommandBuffer) {}
+// ResetAll forgets the recorded markers, so an encoder reused for frame
+// after frame keeps no growing log.
+func (c *CommandEncoder) ResetAll(_ []hal.CommandBuffer) {
+	if c.log != nil {
+		clear(c.log.entries)
+		c.log.entries = c.log.entries[:0]
+	}
+}
 
 // Destroy is a no-op for the noop backend.
 func (c *CommandEncoder) Destroy() {}
@@ -71,16 +125,37 @@ func (c *CommandEncoder) ReadAccelerationStructureCompactSize(_ hal.Acceleration
 
 // BeginRenderPass returns a noop render pass encoder.
 func (c *CommandEncoder) BeginRenderPass(_ *hal.RenderPassDescriptor) hal.RenderPassEncoder {
-	return &RenderPassEncoder{}
+	return &RenderPassEncoder{log: c.logFor()}
 }
 
 // BeginComputePass returns a noop compute pass encoder.
 func (c *CommandEncoder) BeginComputePass(_ *hal.ComputePassDescriptor) hal.ComputePassEncoder {
-	return &ComputePassEncoder{}
+	return &ComputePassEncoder{log: c.logFor()}
 }
 
 // RenderPassEncoder implements hal.RenderPassEncoder for the noop backend.
-type RenderPassEncoder struct{}
+type RenderPassEncoder struct {
+	log *markerLog
+}
+
+// BeginDebugMarker records "push <label>" in the encoder's log.
+func (r *RenderPassEncoder) BeginDebugMarker(label string) { r.log.add("push " + label) }
+
+// EndDebugMarker records "pop" in the encoder's log.
+func (r *RenderPassEncoder) EndDebugMarker() { r.log.add("pop") }
+
+// InsertDebugMarker records "insert <label>" in the encoder's log.
+func (r *RenderPassEncoder) InsertDebugMarker(label string) { r.log.add("insert " + label) }
+
+// BeginOcclusionQuery records "begin occlusion <index>" in the encoder's log.
+func (r *RenderPassEncoder) BeginOcclusionQuery(index uint32) {
+	r.log.add("begin occlusion " + strconv.FormatUint(uint64(index), 10))
+}
+
+// EndOcclusionQuery records "end occlusion <index>" in the encoder's log.
+func (r *RenderPassEncoder) EndOcclusionQuery(index uint32) {
+	r.log.add("end occlusion " + strconv.FormatUint(uint64(index), 10))
+}
 
 // End is a no-op.
 func (r *RenderPassEncoder) End() {}
@@ -133,7 +208,18 @@ func (r *RenderPassEncoder) DrawIndexedIndirectCount(_ hal.Buffer, _ uint64, _ h
 func (r *RenderPassEncoder) ExecuteBundle(_ hal.RenderBundle) {}
 
 // ComputePassEncoder implements hal.ComputePassEncoder for the noop backend.
-type ComputePassEncoder struct{}
+type ComputePassEncoder struct {
+	log *markerLog
+}
+
+// BeginDebugMarker records "push <label>" in the encoder's log.
+func (c *ComputePassEncoder) BeginDebugMarker(label string) { c.log.add("push " + label) }
+
+// EndDebugMarker records "pop" in the encoder's log.
+func (c *ComputePassEncoder) EndDebugMarker() { c.log.add("pop") }
+
+// InsertDebugMarker records "insert <label>" in the encoder's log.
+func (c *ComputePassEncoder) InsertDebugMarker(label string) { c.log.add("insert " + label) }
 
 // End is a no-op.
 func (c *ComputePassEncoder) End() {}

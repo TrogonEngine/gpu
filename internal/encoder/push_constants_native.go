@@ -105,7 +105,7 @@ func checkPushConstantCall(features gputypes.Features, pipelineSet bool, size in
 	if !pipelineSet {
 		return fmt.Errorf("%w: no pipeline set (call SetPipeline first)", core.ErrPushConstantUpload)
 	}
-	if uint64(size) > math.MaxUint32 {
+	if size < 0 || int64(size) > math.MaxUint32 {
 		return fmt.Errorf("%w: %d bytes", core.ErrPushConstantUpload, size)
 	}
 	return nil
