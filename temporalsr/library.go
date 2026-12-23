@@ -1,0 +1,93 @@
+//go:build (linux && amd64) || (windows && amd64) || (darwin && (arm64 || amd64))
+
+// Package temporalsr loads explicitly selected native super-resolution bridges.
+package temporalsr
+
+import (
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"unsafe"
+
+	"github.com/trogonengine/goffi/ffi"
+	"github.com/trogonengine/goffi/types"
+	"github.com/trogonengine/gpu/fsr3"
+)
+
+// Library owns a bridge, never the borrowed instance or frame handles.
+type Library struct {
+	handle, fn unsafe.Pointer
+	name       string
+	instance   uint64
+	cif        types.CallInterface
+}
+
+func open(path, symbol string, instance uint64) (*Library, error) {
+	if !filepath.IsAbs(path) || strings.IndexByte(path, 0) >= 0 {
+		return nil, fmt.Errorf("temporalsr: expected absolute provider path")
+	}
+	h, err := ffi.LoadLibrary(path)
+	if err != nil {
+		return nil, err
+	}
+	l := &Library{handle: h, name: symbol, instance: instance}
+	l.fn, err = ffi.GetSymbol(h, symbol)
+	if err == nil {
+		err = ffi.PrepareCallInterface(&l.cif, types.DefaultCall, types.SInt32TypeDescriptor, []*types.TypeDescriptor{types.PointerTypeDescriptor, types.UInt64TypeDescriptor, types.UInt64TypeDescriptor})
+	}
+	if err != nil {
+		_ = l.Close()
+		return nil, err
+	}
+	return l, nil
+}
+
+// Open resolves a trusted bridge. Vulkan providers borrow the instance until Close.
+func Open(path, name string, instance uintptr) (*Library, error) {
+	switch name {
+	case "dlss", "xess":
+		if instance == 0 {
+			return nil, fmt.Errorf("temporalsr: missing Vulkan instance")
+		}
+	case "metalfx":
+	default:
+		return nil, fmt.Errorf("temporalsr: unknown provider %q", name)
+	}
+	return open(path, "trogon_"+name, uint64(instance))
+}
+
+func (l *Library) invoke(p unsafe.Pointer, size, instance uint64) error {
+	if l == nil || l.fn == nil || p == nil {
+		return fmt.Errorf("temporalsr: missing bridge or call data")
+	}
+	// Reserve one return register for the 32-bit status on supported little-endian targets.
+	var result [2]int32
+	_, err := ffi.CallFunction(&l.cif, l.fn, unsafe.Pointer(&result[0]), []unsafe.Pointer{unsafe.Pointer(&p), unsafe.Pointer(&size), unsafe.Pointer(&instance)}) // #nosec G103 -- synchronous ABI borrows three typed arguments and one return register
+	runtime.KeepAlive(p)
+	if err != nil {
+		return err
+	}
+	if result[0] != 0 {
+		return fmt.Errorf("%s: SDK status %d", l.name, result[0])
+	}
+	return nil
+}
+
+// Call records one frame, or releases the per-view context when Command is zero.
+func (l *Library) Call(f *fsr3.Frame) error {
+	if l == nil {
+		return fmt.Errorf("temporalsr: missing bridge")
+	}
+	return l.invoke(unsafe.Pointer(f), uint64(unsafe.Sizeof(*f)), l.instance) // #nosec G103 -- fixed Frame layout and size checked against the native ABI
+}
+
+// Close unloads the bridge after all per-view states have been released.
+func (l *Library) Close() error {
+	if l == nil || l.handle == nil {
+		return nil
+	}
+	err := ffi.FreeLibrary(l.handle)
+	l.handle, l.fn = nil, nil
+	return err
+}

@@ -1644,18 +1644,30 @@ func validateBufferTextureRegion(side core.CopySide, texture *resource.Texture, 
 	return texture.CoreTexture().Device().RequireDepthTextureAndBufferCopies(view.Format)
 }
 
-// VulkanStoragePass tracks all borrowed images through submission. Each
+// StoragePass tracks all borrowed images through submission. Each
 // resource must be an ordinary, single-subresource storage image.
-func VulkanStoragePass[T any](e *CommandEncoder, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
-	if e == nil || e.released || e.core == nil || e.locked("VulkanStoragePass") || record == nil || len(textures) == 0 {
+func StoragePass[T any](e *CommandEncoder, metal bool, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	if e == nil || e.released || e.core == nil || e.locked("StoragePass") || record == nil || len(textures) == 0 {
 		return fmt.Errorf("wgpu: invalid native pass")
 	}
 	raw := e.core.RawEncoder()
-	interop, ok := raw.(interface {
-		VulkanRecording() (uintptr, uintptr, uintptr)
-	})
-	if !ok {
-		return fmt.Errorf("wgpu: native Vulkan recording unsupported")
+	var recording func() (uintptr, uintptr, uintptr)
+	if metal {
+		interop, ok := raw.(interface {
+			MetalRecording() (uintptr, uintptr, uintptr)
+		})
+		if !ok {
+			return fmt.Errorf("wgpu: native Metal recording unsupported")
+		}
+		recording = interop.MetalRecording
+	} else {
+		interop, ok := raw.(interface {
+			VulkanRecording() (uintptr, uintptr, uintptr)
+		})
+		if !ok {
+			return fmt.Errorf("wgpu: native Vulkan recording unsupported")
+		}
+		recording = interop.VulkanRecording
 	}
 	uses := make([]copyTextureUsage, len(textures))
 	handles := make([]uintptr, len(textures))
@@ -1671,9 +1683,9 @@ func VulkanStoragePass[T any](e *CommandEncoder, textures []T, unwrap func(T) *r
 		handles[i] = t.ResolveHAL().NativeHandle()
 		uses[i] = copyTextureUsage{texture: t, usage: track.TextureUsesStorageWrite}
 	}
-	physical, device, _ := interop.VulkanRecording()
+	physical, device, _ := recording()
 	if device == 0 {
-		return fmt.Errorf("wgpu: Vulkan storage interop features unavailable")
+		return fmt.Errorf("wgpu: storage interop unavailable")
 	}
 	if !e.recordCopyUsages(raw, uses, nil) {
 		return fmt.Errorf("wgpu: overlapping storage images")
@@ -1681,9 +1693,9 @@ func VulkanStoragePass[T any](e *CommandEncoder, textures []T, unwrap func(T) *r
 	for _, use := range uses {
 		e.trackTexture(use.texture)
 	}
-	_, _, cmd := interop.VulkanRecording()
+	_, _, cmd := recording()
 	if cmd == 0 {
-		return fmt.Errorf("wgpu: no active Vulkan recording")
+		return fmt.Errorf("wgpu: no active native recording")
 	}
 	if err := record(physical, device, cmd, handles); err != nil {
 		e.SetError(err)
