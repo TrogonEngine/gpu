@@ -320,9 +320,10 @@ func TestPendingCommandBufferIsNotReused(t *testing.T) {
 	o := newFrameObjects()
 	enc := &CommandEncoder{}
 	enc.ResetAll([]hal.CommandBuffer{mixedFrame(t, enc, o, 1)}) // memory to reuse
-	var pending []hal.CommandBuffer
-	var want []string
-	for seed := range uint32(4) {
+	const frames = 4
+	pending := make([]hal.CommandBuffer, 0, frames)
+	want := make([]string, 0, frames)
+	for seed := range uint32(frames) {
 		cb := mixedFrame(t, enc, o, 10+seed)
 		pending = append(pending, cb)
 		want = append(want, dumpCommands(o, cb.commands))
@@ -386,7 +387,7 @@ func TestConcurrentEncoders(t *testing.T) {
 func TestSlab(t *testing.T) {
 	var s slab[uint32]
 	const n = (slabKeptChunks + 5) * slabMaxChunk
-	var ptrs []*uint32
+	ptrs := make([]*uint32, 0, n)
 	for i := range uint32(n) {
 		ptrs = append(ptrs, s.add(i))
 	}

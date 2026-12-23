@@ -45,12 +45,13 @@ func TestCallNumbersPassesArguments(t *testing.T) {
 			got = fmt.Sprint(target, index, buffer, offset, size)
 		}),
 	}
+	const offset = ^uintptr(0) - 7 // needs every bit of a pointer
 	for _, tt := range []struct {
 		name string
 		call func()
 		want string
 	}{
-		{"draw", func() { c.DrawElementsInstancedBaseVertexBaseInstance(4, 36, UNSIGNED_INT, 1<<33, 2, -7, 9) }, "4 36 5125 8589934592 2 -7 9"},
+		{"draw", func() { c.DrawElementsInstancedBaseVertexBaseInstance(4, 36, UNSIGNED_INT, offset, 2, -7, 9) }, fmt.Sprint("4 36 5125 ", offset, " 2 -7 9")},
 		{"floats", func() { c.BlendColor(0.25, 0.5, -1, 2) }, "0.25 0.5 -1 2"},
 		{"range", func() { c.BindBufferRange(UNIFORM_BUFFER, 3, 8, 256, 64) }, "35345 3 8 256 64"},
 	} {
