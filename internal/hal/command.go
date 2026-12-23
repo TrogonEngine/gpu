@@ -27,7 +27,8 @@ type CommandEncoder interface {
 	// ResetAll resets the encoder and associated command buffers for reuse.
 	// Must be called after the GPU has completed all commands from previous
 	// EndEncoding calls. After ResetAll, the encoder is ready for BeginEncoding.
-	// Not all backends need this (GLES/Software/Metal/Noop are no-ops).
+	// Backends use it to take back command buffers and their memory. Noop only
+	// logs the call.
 	ResetAll(commandBuffers []CommandBuffer)
 
 	// Destroy releases all GPU resources owned by this encoder.
