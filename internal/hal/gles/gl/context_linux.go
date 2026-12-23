@@ -1260,12 +1260,12 @@ func (c *Context) GetStringi(name, index uint32) string {
 
 func (c *Context) Enable(capability uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&capability)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glEnable, nil, args[:])
+	callNumbers(&cifVoid1, c.glEnable, args[:])
 }
 
 func (c *Context) Disable(capability uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&capability)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDisable, nil, args[:])
+	callNumbers(&cifVoid1, c.glDisable, args[:])
 }
 
 func (c *Context) Clear(mask uint32) {
@@ -1310,12 +1310,12 @@ func (c *Context) ClearStencil(s int32) {
 func (c *Context) DepthRange(near, far float64) {
 	if c.depthRangeDouble {
 		args := [2]unsafe.Pointer{unsafe.Pointer(&near), unsafe.Pointer(&far)}
-		_, _ = ffi.CallFunction(&cifVoid2Double, c.glDepthRange, nil, args[:])
+		callNumbers(&cifVoid2Double, c.glDepthRange, args[:])
 		return
 	}
 	n, f := float32(near), float32(far)
 	args := [2]unsafe.Pointer{unsafe.Pointer(&n), unsafe.Pointer(&f)}
-	_, _ = ffi.CallFunction(&cifVoid2Float, c.glDepthRange, nil, args[:])
+	callNumbers(&cifVoid2Float, c.glDepthRange, args[:])
 }
 
 func (c *Context) Viewport(x, y, width, height int32) {
@@ -1327,7 +1327,7 @@ func (c *Context) Viewport(x, y, width, height int32) {
 		unsafe.Pointer(&uw),
 		unsafe.Pointer(&uh),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glViewport, nil, args[:])
+	callNumbers(&cifVoid4, c.glViewport, args[:])
 }
 
 func (c *Context) Scissor(x, y, width, height int32) {
@@ -1339,7 +1339,7 @@ func (c *Context) Scissor(x, y, width, height int32) {
 		unsafe.Pointer(&uw),
 		unsafe.Pointer(&uh),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glScissor, nil, args[:])
+	callNumbers(&cifVoid4, c.glScissor, args[:])
 }
 
 func (c *Context) DrawArrays(mode uint32, first, count int32) {
@@ -1464,7 +1464,7 @@ func (c *Context) LinkProgram(program uint32) {
 
 func (c *Context) UseProgram(program uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&program)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glUseProgram, nil, args[:])
+	callNumbers(&cifVoid1, c.glUseProgram, args[:])
 }
 
 func (c *Context) GetProgramiv(program uint32, pname uint32, params *int32) {
@@ -1548,7 +1548,7 @@ func (c *Context) BindBuffer(target, buffer uint32) {
 		unsafe.Pointer(&target),
 		unsafe.Pointer(&buffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBindBuffer, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glBindBuffer, args[:])
 }
 
 func (c *Context) BufferData(target uint32, size int, data unsafe.Pointer, usage uint32) {
@@ -1656,19 +1656,19 @@ func (c *Context) DeleteVertexArrays(arrays ...uint32) {
 
 func (c *Context) BindVertexArray(array uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&array)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glBindVertexArray, nil, args[:])
+	callNumbers(&cifVoid1, c.glBindVertexArray, args[:])
 }
 
 // --- Vertex Attributes ---
 
 func (c *Context) EnableVertexAttribArray(index uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&index)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glEnableVertexAttribArray, nil, args[:])
+	callNumbers(&cifVoid1, c.glEnableVertexAttribArray, args[:])
 }
 
 func (c *Context) DisableVertexAttribArray(index uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&index)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDisableVertexAttribArray, nil, args[:])
+	callNumbers(&cifVoid1, c.glDisableVertexAttribArray, args[:])
 }
 
 func (c *Context) VertexAttribPointer(index uint32, size int32, typ uint32, normalized bool, stride int32, offset uintptr) {
@@ -1684,7 +1684,7 @@ func (c *Context) VertexAttribPointer(index uint32, size int32, typ uint32, norm
 		unsafe.Pointer(&stride),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid6Attrib, c.glVertexAttribPointer, nil, args[:])
+	callNumbers(&cifVoid6Attrib, c.glVertexAttribPointer, args[:])
 }
 
 // VertexAttribIPointer configures an integer vertex attribute: the shader
@@ -1698,7 +1698,7 @@ func (c *Context) VertexAttribIPointer(index uint32, size int32, typ uint32, str
 		unsafe.Pointer(&stride),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5IAttrib, c.glVertexAttribIPointer, nil, args[:])
+	callNumbers(&cifVoid5IAttrib, c.glVertexAttribIPointer, args[:])
 }
 
 // HasProvokingVertex reports whether glProvokingVertex was loaded. A loaded
@@ -1728,7 +1728,7 @@ func (c *Context) VertexAttribDivisor(index, divisor uint32) {
 		unsafe.Pointer(&index),
 		unsafe.Pointer(&divisor),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glVertexAttribDivisor, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glVertexAttribDivisor, args[:])
 }
 
 // --- Textures ---
@@ -1759,12 +1759,12 @@ func (c *Context) BindTexture(target, texture uint32) {
 		unsafe.Pointer(&target),
 		unsafe.Pointer(&texture),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBindTexture, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glBindTexture, args[:])
 }
 
 func (c *Context) ActiveTexture(texture uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&texture)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glActiveTexture, nil, args[:])
+	callNumbers(&cifVoid1, c.glActiveTexture, args[:])
 }
 
 func (c *Context) TexParameteri(target, pname uint32, param int32) {
@@ -1773,7 +1773,7 @@ func (c *Context) TexParameteri(target, pname uint32, param int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&param),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glTexParameteri, nil, args[:])
+	callNumbers(&cifVoid3, c.glTexParameteri, args[:])
 }
 
 func (c *Context) TexImage2D(target uint32, level int32, internalformat int32, width, height int32, border int32, format, typ uint32, pixels unsafe.Pointer) {
@@ -2195,7 +2195,7 @@ func (c *Context) BindSampler(unit, sampler uint32) {
 		unsafe.Pointer(&unit),
 		unsafe.Pointer(&sampler),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBindSampler, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glBindSampler, args[:])
 }
 
 // SamplerParameteri sets an integer parameter on a sampler object.
@@ -2459,7 +2459,7 @@ func (c *Context) BlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) {
 		unsafe.Pointer(&srcAlpha),
 		unsafe.Pointer(&dstAlpha),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glBlendFuncSeparate, nil, args[:])
+	callNumbers(&cifVoid4, c.glBlendFuncSeparate, args[:])
 }
 
 func (c *Context) BlendEquation(mode uint32) {
@@ -2473,7 +2473,7 @@ func (c *Context) BlendEquationSeparate(modeRGB, modeAlpha uint32) {
 		unsafe.Pointer(&modeRGB),
 		unsafe.Pointer(&modeAlpha),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBlendEquationSeparate, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glBlendEquationSeparate, args[:])
 }
 
 // firstProcAddr returns the address of the first of names the context has.
@@ -2499,7 +2499,7 @@ func (c *Context) Enablei(capability, index uint32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&capability), unsafe.Pointer(&index)}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glEnablei, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glEnablei, args[:])
 }
 
 // Disablei disables a capability for one draw buffer. No-op if not supported.
@@ -2508,7 +2508,7 @@ func (c *Context) Disablei(capability, index uint32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&capability), unsafe.Pointer(&index)}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glDisablei, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glDisablei, args[:])
 }
 
 // ColorMaski sets the color write mask of one draw buffer. No-op if not
@@ -2534,7 +2534,7 @@ func (c *Context) ColorMaski(index uint32, r, g, b, a bool) {
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&index), unsafe.Pointer(&rv), unsafe.Pointer(&gv), unsafe.Pointer(&bv), unsafe.Pointer(&av),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5FBO, c.glColorMaski, nil, args[:])
+	callNumbers(&cifVoid5FBO, c.glColorMaski, args[:])
 }
 
 // BlendFuncSeparatei sets the blend factors of one draw buffer. No-op if not
@@ -2547,7 +2547,7 @@ func (c *Context) BlendFuncSeparatei(index, srcRGB, dstRGB, srcAlpha, dstAlpha u
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&index), unsafe.Pointer(&srcRGB), unsafe.Pointer(&dstRGB), unsafe.Pointer(&srcAlpha), unsafe.Pointer(&da),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5FBO, c.glBlendFuncSeparatei, nil, args[:])
+	callNumbers(&cifVoid5FBO, c.glBlendFuncSeparatei, args[:])
 }
 
 // BlendEquationSeparatei sets the blend equations of one draw buffer. No-op if
@@ -2557,7 +2557,7 @@ func (c *Context) BlendEquationSeparatei(index, modeRGB, modeAlpha uint32) {
 		return
 	}
 	args := [3]unsafe.Pointer{unsafe.Pointer(&index), unsafe.Pointer(&modeRGB), unsafe.Pointer(&modeAlpha)}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glBlendEquationSeparatei, nil, args[:])
+	callNumbers(&cifVoid3, c.glBlendEquationSeparatei, args[:])
 }
 
 // PolygonOffset sets the scale and units of the depth offset of filled
@@ -2567,7 +2567,7 @@ func (c *Context) PolygonOffset(factor, units float32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&factor), unsafe.Pointer(&units)}
-	_, _ = ffi.CallFunction(&cifVoid2Float, c.glPolygonOffset, nil, args[:])
+	callNumbers(&cifVoid2Float, c.glPolygonOffset, args[:])
 }
 
 // PolygonOffsetClamp is PolygonOffset with a bound on the offset. No-op if
@@ -2577,7 +2577,7 @@ func (c *Context) PolygonOffsetClamp(factor, units, clamp float32) {
 		return
 	}
 	args := [3]unsafe.Pointer{unsafe.Pointer(&factor), unsafe.Pointer(&units), unsafe.Pointer(&clamp)}
-	_, _ = ffi.CallFunction(&cifVoid3Float, c.glPolygonOffsetClamp, nil, args[:])
+	callNumbers(&cifVoid3Float, c.glPolygonOffsetClamp, args[:])
 }
 
 // SupportsSampleMask reports whether glSampleMaski exists (GL 3.2+, ES 3.1+).
@@ -2590,7 +2590,7 @@ func (c *Context) PrimitiveRestartIndex(index uint32) {
 		return
 	}
 	args := [1]unsafe.Pointer{unsafe.Pointer(&index)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glPrimitiveRestartIndex, nil, args[:])
+	callNumbers(&cifVoid1, c.glPrimitiveRestartIndex, args[:])
 }
 
 // SampleMaski sets one word of the sample mask. No-op if not supported.
@@ -2599,7 +2599,7 @@ func (c *Context) SampleMaski(maskNumber, mask uint32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&maskNumber), unsafe.Pointer(&mask)}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glSampleMaski, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glSampleMaski, args[:])
 }
 
 // BlendColor sets the constant blend color.
@@ -2610,7 +2610,7 @@ func (c *Context) BlendColor(r, g, b, a float32) {
 		unsafe.Pointer(&b),
 		unsafe.Pointer(&a),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Float, c.glBlendColor, nil, args[:])
+	callNumbers(&cifVoid4Float, c.glBlendColor, args[:])
 }
 
 // --- UBO ---
@@ -2622,7 +2622,7 @@ func (c *Context) BindBufferBase(target, index, buffer uint32) {
 		unsafe.Pointer(&index),
 		unsafe.Pointer(&buffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glBindBufferBase, nil, args[:])
+	callNumbers(&cifVoid3, c.glBindBufferBase, args[:])
 }
 
 // BindBufferRange binds a range of a buffer to an indexed binding point.
@@ -2636,7 +2636,7 @@ func (c *Context) BindBufferRange(target, index, buffer uint32, offset, size int
 		unsafe.Pointer(&o),
 		unsafe.Pointer(&s),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5FBO, c.glBindBufferRange, nil, args[:])
+	callNumbers(&cifVoid5FBO, c.glBindBufferRange, args[:])
 }
 
 // GetUniformBlockIndex returns the index of a named uniform block.
@@ -2677,7 +2677,7 @@ func (c *Context) Uniform1i(location, value int32) {
 
 func (c *Context) DepthFunc(fn uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&fn)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDepthFunc, nil, args[:])
+	callNumbers(&cifVoid1, c.glDepthFunc, args[:])
 }
 
 func (c *Context) DepthMask(flag bool) {
@@ -2686,7 +2686,7 @@ func (c *Context) DepthMask(flag bool) {
 		f = 1
 	}
 	args := [1]unsafe.Pointer{unsafe.Pointer(&f)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDepthMask, nil, args[:])
+	callNumbers(&cifVoid1, c.glDepthMask, args[:])
 }
 
 // StencilFuncSeparate sets stencil test function per face.
@@ -2697,7 +2697,7 @@ func (c *Context) StencilFuncSeparate(face, fn uint32, ref int32, mask uint32) {
 		unsafe.Pointer(&ref),
 		unsafe.Pointer(&mask),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glStencilFuncSeparate, nil, args[:])
+	callNumbers(&cifVoid4, c.glStencilFuncSeparate, args[:])
 }
 
 // StencilOpSeparate sets stencil operations per face.
@@ -2708,7 +2708,7 @@ func (c *Context) StencilOpSeparate(face, sfail, dpfail, dppass uint32) {
 		unsafe.Pointer(&dpfail),
 		unsafe.Pointer(&dppass),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glStencilOpSeparate, nil, args[:])
+	callNumbers(&cifVoid4, c.glStencilOpSeparate, args[:])
 }
 
 // StencilMaskSeparate sets stencil write mask per face.
@@ -2717,7 +2717,7 @@ func (c *Context) StencilMaskSeparate(face, mask uint32) {
 		unsafe.Pointer(&face),
 		unsafe.Pointer(&mask),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glStencilMaskSeparate, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glStencilMaskSeparate, args[:])
 }
 
 // ColorMask enables or disables writing of color components.
@@ -2741,19 +2741,19 @@ func (c *Context) ColorMask(r, g, b, a bool) {
 		unsafe.Pointer(&bv),
 		unsafe.Pointer(&av),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glColorMask, nil, args[:])
+	callNumbers(&cifVoid4, c.glColorMask, args[:])
 }
 
 // --- Face Culling ---
 
 func (c *Context) CullFace(mode uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&mode)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glCullFace, nil, args[:])
+	callNumbers(&cifVoid1, c.glCullFace, args[:])
 }
 
 func (c *Context) FrontFace(mode uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&mode)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glFrontFace, nil, args[:])
+	callNumbers(&cifVoid1, c.glFrontFace, args[:])
 }
 
 // --- Instancing ---
@@ -2765,7 +2765,7 @@ func (c *Context) DrawArraysInstanced(mode uint32, first, count, instanceCount i
 		unsafe.Pointer(&count),
 		unsafe.Pointer(&instanceCount),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Draw, c.glDrawArraysInstanced, nil, args[:])
+	callNumbers(&cifVoid4Draw, c.glDrawArraysInstanced, args[:])
 }
 
 func (c *Context) DrawElementsInstanced(mode uint32, count int32, typ uint32, indices uintptr, instanceCount int32) {
@@ -2776,7 +2776,7 @@ func (c *Context) DrawElementsInstanced(mode uint32, count int32, typ uint32, in
 		unsafe.Pointer(&indices), // FFI reads &indices → OpenGL gets indices value as void*
 		unsafe.Pointer(&instanceCount),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5DrawElem, c.glDrawElementsInstanced, nil, args[:])
+	callNumbers(&cifVoid5DrawElem, c.glDrawElementsInstanced, args[:])
 }
 
 // DrawElementsInstancedBaseVertex adds baseVertex to every index (GL 3.2 /
@@ -2793,7 +2793,7 @@ func (c *Context) DrawElementsInstancedBaseVertex(mode uint32, count int32, typ 
 		unsafe.Pointer(&instanceCount),
 		unsafe.Pointer(&baseVertex),
 	}
-	_, _ = ffi.CallFunction(&cifVoid6DrawElemBV, c.glDrawElementsInstancedBaseVertex, nil, args[:])
+	callNumbers(&cifVoid6DrawElemBV, c.glDrawElementsInstancedBaseVertex, args[:])
 }
 
 // DrawArraysIndirect draws with the arguments at offset in the buffer bound
@@ -2804,7 +2804,7 @@ func (c *Context) DrawArraysIndirect(mode uint32, offset uintptr) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&mode), unsafe.Pointer(&offset)}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDrawArraysIndirect, nil, args[:])
+	callNumbers(&cifVoid2, c.glDrawArraysIndirect, args[:])
 }
 
 // DrawElementsIndirect draws indexed with the arguments at offset in the
@@ -2815,7 +2815,7 @@ func (c *Context) DrawElementsIndirect(mode, typ uint32, offset uintptr) {
 		return
 	}
 	args := [3]unsafe.Pointer{unsafe.Pointer(&mode), unsafe.Pointer(&typ), unsafe.Pointer(&offset)}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glDrawElementsIndirect, nil, args[:])
+	callNumbers(&cifVoid3Shader, c.glDrawElementsIndirect, args[:])
 }
 
 // DrawArraysInstancedBaseInstance draws with a first instance (GL 4.2). A
@@ -2831,7 +2831,7 @@ func (c *Context) DrawArraysInstancedBaseInstance(mode uint32, first, count, ins
 		unsafe.Pointer(&instanceCount),
 		unsafe.Pointer(&baseInstance),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5DrawArrBI, c.glDrawArraysInstancedBaseInstance, nil, args[:])
+	callNumbers(&cifVoid5DrawArrBI, c.glDrawArraysInstancedBaseInstance, args[:])
 }
 
 // DrawElementsInstancedBaseVertexBaseInstance draws indexed with a base
@@ -2849,7 +2849,7 @@ func (c *Context) DrawElementsInstancedBaseVertexBaseInstance(mode uint32, count
 		unsafe.Pointer(&baseVertex),
 		unsafe.Pointer(&baseInstance),
 	}
-	_, _ = ffi.CallFunction(&cifVoid7DrawElemBVBI, c.glDrawElementsInstancedBaseVertexBaseInstance, nil, args[:])
+	callNumbers(&cifVoid7DrawElemBVBI, c.glDrawElementsInstancedBaseVertexBaseInstance, args[:])
 }
 
 // Uniform1ui sets a uint uniform of the current program (GL 3.0 / ES 3.0). A
@@ -2859,7 +2859,7 @@ func (c *Context) Uniform1ui(location int32, value uint32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&location), unsafe.Pointer(&value)}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glUniform1ui, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glUniform1ui, args[:])
 }
 
 // MultiDrawArraysIndirect draws drawCount records of stride bytes from offset
@@ -2876,7 +2876,7 @@ func (c *Context) MultiDrawArraysIndirect(mode uint32, offset uintptr, drawCount
 		unsafe.Pointer(&drawCount),
 		unsafe.Pointer(&stride),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4MultiArr, c.glMultiDrawArraysIndirect, nil, args[:])
+	callNumbers(&cifVoid4MultiArr, c.glMultiDrawArraysIndirect, args[:])
 }
 
 // MultiDrawElementsIndirect is the indexed MultiDrawArraysIndirect.
@@ -2891,7 +2891,7 @@ func (c *Context) MultiDrawElementsIndirect(mode, typ uint32, offset uintptr, dr
 		unsafe.Pointer(&drawCount),
 		unsafe.Pointer(&stride),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5MultiElem, c.glMultiDrawElementsIndirect, nil, args[:])
+	callNumbers(&cifVoid5MultiElem, c.glMultiDrawElementsIndirect, args[:])
 }
 
 // HasMultiDrawIndirect reports whether the multi-draw indirect calls are
@@ -2925,7 +2925,7 @@ func (c *Context) DispatchCompute(numGroupsX, numGroupsY, numGroupsZ uint32) {
 		unsafe.Pointer(&numGroupsY),
 		unsafe.Pointer(&numGroupsZ),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glDispatchCompute, nil, args[:])
+	callNumbers(&cifVoid3, c.glDispatchCompute, args[:])
 }
 
 // DispatchComputeIndirect launches compute workgroups with parameters from a buffer.
@@ -2939,7 +2939,7 @@ func (c *Context) DispatchComputeIndirect(indirect uintptr) {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&indirect),
 	}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDispatchComputeIndirect, nil, args[:])
+	callNumbers(&cifVoid1, c.glDispatchComputeIndirect, args[:])
 }
 
 // MemoryBarrier inserts a memory barrier for specified access types.
@@ -2953,7 +2953,7 @@ func (c *Context) MemoryBarrier(barriers uint32) {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&barriers),
 	}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glMemoryBarrier, nil, args[:])
+	callNumbers(&cifVoid1, c.glMemoryBarrier, args[:])
 }
 
 // BindImageTexture binds a level of a texture to an image unit for shader
@@ -2977,7 +2977,7 @@ func (c *Context) BindImageTexture(unit, texture uint32, level int32, layered bo
 		unsafe.Pointer(&access),
 		unsafe.Pointer(&format),
 	}
-	_, _ = ffi.CallFunction(&cifVoid7BindImage, c.glBindImageTexture, nil, args[:])
+	callNumbers(&cifVoid7BindImage, c.glBindImageTexture, args[:])
 }
 
 // SupportsCompute returns true if compute shaders are supported.
@@ -3135,7 +3135,7 @@ func (c *Context) CopyBufferSubData(readTarget, writeTarget uint32, readOffset, 
 		unsafe.Pointer(&wo),
 		unsafe.Pointer(&sz),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5CopyBuf, c.glCopyBufferSubData, nil, args[:])
+	callNumbers(&cifVoid5CopyBuf, c.glCopyBufferSubData, args[:])
 }
 
 // CopyTexSubImage2D copies pixels from the read framebuffer into a 2D texture.
@@ -3231,7 +3231,7 @@ func (c *Context) BeginQuery(target, id uint32) {
 		return
 	}
 	args := [2]unsafe.Pointer{unsafe.Pointer(&target), unsafe.Pointer(&id)}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBeginQuery, nil, args[:])
+	callNumbers(&cifVoid2UU, c.glBeginQuery, args[:])
 }
 
 // EndQuery ends the active query on target (glEndQuery).
@@ -3240,7 +3240,7 @@ func (c *Context) EndQuery(target uint32) {
 		return
 	}
 	args := [1]unsafe.Pointer{unsafe.Pointer(&target)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glEndQuery, nil, args[:])
+	callNumbers(&cifVoid1, c.glEndQuery, args[:])
 }
 
 // PushDebugGroup opens a debug group (glPushDebugGroup).

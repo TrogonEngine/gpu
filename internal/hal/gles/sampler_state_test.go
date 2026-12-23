@@ -27,31 +27,32 @@ func samplerBinds(cmds []Command) string {
 // rebind_sampler_states).
 func TestSamplerStatePipelineSwitch(t *testing.T) {
 	var s samplerState
+	var mem slab[BindSamplerCommand]
 	steps := []struct {
 		name string
 		run  func() []Command
 		want string
 	}{
 		{"samplers before any pipeline", func() []Command {
-			return s.rebind(0, s.setSampler(0, 100)|s.setSampler(1, 200))
+			return s.rebind(nil, &mem, 0, s.setSampler(0, 100)|s.setSampler(1, 200))
 		}, "[]"},
 		{"pipeline pairs unit 0 with slot 0", func() []Command {
-			return s.rebind(s.setPipelineMap(&samplerBindMap{0: 1}), 0)
+			return s.rebind(nil, &mem, s.setPipelineMap(&samplerBindMap{0: 1}), 0)
 		}, "[0:100]"},
 		{"pipeline pairs unit 0 with slot 1", func() []Command {
-			return s.rebind(s.setPipelineMap(&samplerBindMap{0: 2}), 0)
+			return s.rebind(nil, &mem, s.setPipelineMap(&samplerBindMap{0: 2}), 0)
 		}, "[0:200]"},
 		{"same pairing again", func() []Command {
-			return s.rebind(s.setPipelineMap(&samplerBindMap{0: 2}), 0)
+			return s.rebind(nil, &mem, s.setPipelineMap(&samplerBindMap{0: 2}), 0)
 		}, "[]"},
 		{"new sampler at slot 1", func() []Command {
-			return s.rebind(0, s.setSampler(1, 300))
+			return s.rebind(nil, &mem, 0, s.setSampler(1, 300))
 		}, "[0:300]"},
 		{"new sampler at an unpaired slot", func() []Command {
-			return s.rebind(0, s.setSampler(5, 400))
+			return s.rebind(nil, &mem, 0, s.setSampler(5, 400))
 		}, "[]"},
 		{"pipeline without samplers unbinds unit 0", func() []Command {
-			return s.rebind(s.setPipelineMap(&samplerBindMap{}), 0)
+			return s.rebind(nil, &mem, s.setPipelineMap(&samplerBindMap{}), 0)
 		}, "[0:0]"},
 	}
 	for _, step := range steps {

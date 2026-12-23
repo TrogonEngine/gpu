@@ -129,8 +129,7 @@ func (e *RenderPassEncoder) BeginOcclusionQuery(index uint32) {
 	if qs == nil || int(index) >= len(qs.queries) {
 		return
 	}
-	e.encoder.commands = append(e.encoder.commands,
-		&BeginQueryCommand{target: qs.target, query: qs.queries[index]})
+	record(e.encoder, &e.encoder.memory().beginQueries, BeginQueryCommand{target: qs.target, query: qs.queries[index]})
 }
 
 // EndOcclusionQuery records the end of the pass's active occlusion query.
@@ -139,5 +138,5 @@ func (e *RenderPassEncoder) EndOcclusionQuery(uint32) {
 	if qs == nil {
 		return
 	}
-	e.encoder.commands = append(e.encoder.commands, &EndQueryCommand{target: qs.target})
+	record(e.encoder, &e.encoder.memory().endQueries, EndQueryCommand{target: qs.target})
 }

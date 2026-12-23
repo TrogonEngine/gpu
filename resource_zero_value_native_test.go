@@ -7,6 +7,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/gpu/internal/teststack"
 )
 
 // These tests pin the ADR-070 §15.5 zero-value contract per wrapped type
@@ -29,6 +30,7 @@ func requireZeroValuePanics(t *testing.T, name string, f func()) {
 				panicked = true
 			}
 		}()
+		teststack.BeforeFault()
 		f()
 	}()
 	if !panicked {
