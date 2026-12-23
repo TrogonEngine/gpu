@@ -136,3 +136,7 @@ func encoderComputePassDescriptor(desc *ComputePassDescriptor) *encoder.ComputeP
 	}
 	return &encoder.ComputePassDescriptor{Label: desc.Label}
 }
+
+func (e *CommandEncoder) MetalStoragePass([]*Texture, func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	return fmt.Errorf("wgpu: Metal unavailable")
+}

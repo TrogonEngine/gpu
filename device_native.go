@@ -428,6 +428,12 @@ func (d *Device) PopErrorScope() (*GPUError, error) {
 	return &GPUError{Type: ErrorFilter(e.Type), Message: e.Message}, nil
 }
 
+// WaitSubmission blocks until an index returned by Queue.Submit completes.
+// Devices without a timeline wait for the entire queue.
+func (d *Device) WaitSubmission(index uint64) error {
+	return d.impl.WaitSubmission(index)
+}
+
 // WaitIdle waits for all GPU work to complete.
 func (d *Device) WaitIdle() error {
 	return d.impl.WaitIdle()
@@ -512,4 +518,20 @@ func (d *Device) VulkanStorageFeatures() (write, read bool) {
 		return v.VulkanStorageFeatures()
 	}
 	return false, false
+}
+
+// SetHDR10Peak updates mastering metadata for acquired HDR10 surfaces
+// where supported. The PQ transfer function is independent of this hint.
+func (d *Device) SetHDR10Peak(nits float32) {
+	if native, ok := d.halDevice().(interface{ SetHDR10Peak(float32) }); ok {
+		native.SetHDR10Peak(nits)
+	}
+}
+
+// XeSSProvider reports which bridge supplied the device creation requirements.
+func (d *Device) XeSSProvider() string {
+	if v, ok := d.halDevice().(interface{ XeSSProvider() string }); ok {
+		return v.XeSSProvider()
+	}
+	return ""
 }

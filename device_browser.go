@@ -342,6 +342,17 @@ func (d *Device) WaitIdle() error {
 	return d.impl.WaitIdle()
 }
 
+// WaitSubmission uses WebGPU's queue barrier.
+func (d *Device) WaitSubmission(index uint64) error {
+	if index > d.queue.LastSubmissionIndex() {
+		return fmt.Errorf("wgpu: unknown submission %d", index)
+	}
+	if d.queue.Poll() >= index {
+		return nil
+	}
+	return d.WaitIdle()
+}
+
 // Poll drives the per-device pending-map triage loop.
 // On browser, the GPU is polled automatically by the browser event loop.
 // PollWait waits for the queue barrier and reports failures.

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -62,6 +63,10 @@ var renderPassPool = sync.Pool{
 
 // Device implements hal.Device for Vulkan.
 type Device struct {
+	// Empty CPU scratch for the next recording, even while the previous
+	// encoder's command pool is still in flight on the GPU.
+	spareList atomic.Pointer[vk.CmdList]
+
 	storageRead, storageInterop bool
 	handle                      vk.Device
 	physicalDevice              vk.PhysicalDevice
@@ -101,6 +106,7 @@ type Device struct {
 	// VkPresentRegionsKHR into VkPresentInfoKHR.PNext to hint the
 	// compositor about which surface regions changed (damage rects).
 	supportsIncrementalPresent bool
+	supportsHDRMetadata        bool
 
 	// supports2DViewsOf3D is true when 3D images can get 2D views of their
 	// depth slices (Vulkan 1.1 or VK_KHR_maintenance1): 3D render targets
@@ -1978,6 +1984,8 @@ func (d *Device) Destroy() {
 	// done before what it uses goes.
 	d.life.Lock()
 	defer d.life.Unlock()
+
+	d.spareList.Store(nil)
 
 	// Destroy unified fence (timeline semaphore or fencePool).
 	if d.timelineFence != nil {

@@ -1949,6 +1949,30 @@ func (d *Device) PopErrorScope() (*core.GPUError, error) {
 	return d.core.PopErrorScope()
 }
 
+// WaitSubmission leaves later submissions in flight on timeline devices.
+// Do not run maintainAfterIdle until the *whole* queue has drained.
+func (d *Device) WaitSubmission(index uint64) error {
+	if d == nil || d.released.Load() || d.queue == nil {
+		return core.ErrReleased
+	}
+	if index > d.queue.LastSubmissionIndex() {
+		return fmt.Errorf("wgpu: unknown submission %d", index)
+	}
+	if d.queue.Poll() >= index {
+		return nil
+	}
+	if waiter, ok := d.halDevice().(interface {
+		TryWaitSubmission(uint64, time.Duration) (bool, bool)
+	}); ok {
+		// A lost device, missing timeline or very long stall must go
+		// through the ordinary wait path so device errors propagate.
+		if done, _ := waiter.TryWaitSubmission(index, time.Second); done {
+			return nil
+		}
+	}
+	return d.WaitIdle()
+}
+
 // WaitIdle waits for all GPU work to complete.
 func (d *Device) WaitIdle() error {
 	d = orZero(d)

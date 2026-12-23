@@ -227,6 +227,7 @@ func (e *CommandEncoder) BeginEncoding(label string) error {
 func (e *CommandEncoder) EndEncoding() (hal.CommandBuffer, error) {
 	e.endComputeBatch() // a compute pass core never ended
 	e.flushHeld()
+	e.releaseList()
 	if e.active == 0 {
 		return nil, fmt.Errorf("vulkan: command encoder is not recording")
 	}
@@ -430,6 +431,7 @@ func (e *CommandEncoder) injectReverseBarrier(sc *Swapchain, idx uint32) {
 // In pool-managed mode, retains resources for ResetAll+reuse.
 func (e *CommandEncoder) DiscardEncoding() {
 	e.discardHeld()
+	e.releaseList()
 	if e.active != 0 {
 		e.discarded = append(e.discarded, e.active)
 		e.active = 0
@@ -516,11 +518,22 @@ func (e *CommandEncoder) Destroy() {
 // commands go: at once, or recorded while the pass is held.
 func (e *CommandEncoder) rec() *vk.CmdList {
 	if e.held == nil {
-		e.held = vk.NewCmdList(e.device.cmds)
-	} else {
-		e.held.Bind(e.device.cmds)
+		e.held = e.device.spareList.Swap(nil)
+		if e.held == nil {
+			e.held = vk.NewCmdList(e.device.cmds)
+		}
 	}
+	e.held.Bind(e.device.cmds)
 	return e.held
+}
+
+// After flush or discard all vkCmd calls have returned. The native command
+// buffer has its own storage and no longer needs the Go recording scratch.
+// If another encoder already filled the slot, keep our list for reuse.
+func (e *CommandEncoder) releaseList() {
+	if e.held != nil && e.device != nil && e.device.spareList.CompareAndSwap(nil, e.held) {
+		e.held = nil
+	}
 }
 
 // flushHeld makes the calls of a held render pass. ReleaseRenderPass calls it
@@ -2240,7 +2253,7 @@ func vkCmdCopyQueryPoolResults(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, qu
 
 // VulkanRecording flushes deferred commands before a borrowed native pass.
 func (e *CommandEncoder) VulkanRecording() (physical, device, command uintptr) {
-	if !e.device.storageInterop || e.active == 0 || e.computeBatch {
+	if e.active == 0 || e.computeBatch {
 		return
 	}
 	e.flushHeld()

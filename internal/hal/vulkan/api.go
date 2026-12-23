@@ -15,6 +15,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/temporalsr"
 )
 
 const (
@@ -86,7 +87,7 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 	}
 	extensions = append(extensions, selectAvailableExtensions(platformSurfaceExtensions(), availableExtensions)...)
 
-	extensions = append(extensions, selectAvailableExtensions([]string{"VK_EXT_swapchain_colorspace\x00"}, availableExtensions)...)
+	extensions = append(extensions, selectAvailableExtensions([]string{"VK_EXT_swapchain_colorspace\x00", "VK_KHR_get_physical_device_properties2\x00"}, availableExtensions)...)
 	// Optional: validation layers for debug (only if available)
 	var layers []string
 	var validationEnabled bool
@@ -130,7 +131,14 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 	}
 
 	var instance vk.Instance
+	pinner.Pin(&appInfo)
+	xeSS, unlock, err := temporalsr.VulkanRequirements(unsafe.Pointer(&createInfo), 0, 0)
+	if err != nil {
+		unlock()
+		return nil, err
+	}
 	result := cmds.CreateInstance(&createInfo, nil, &instance)
+	unlock()
 	if result != vk.Success {
 		return nil, fmt.Errorf("vulkan: vkCreateInstance failed: %d", result)
 	}
@@ -164,6 +172,7 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 	runtime.KeepAlive(layerPtrs)
 
 	inst := &Instance{
+		xeSS:         xeSS,
 		handle:       instance,
 		cmds:         *cmds,
 		debugEnabled: validationEnabled,
@@ -186,6 +195,7 @@ func (Backend) CreateInstance(desc *hal.InstanceDescriptor) (hal.Instance, error
 
 // Instance implements hal.Instance for Vulkan.
 type Instance struct {
+	xeSS           string
 	handle         vk.Instance
 	cmds           vk.Commands
 	debugMessenger vk.DebugUtilsMessengerEXT

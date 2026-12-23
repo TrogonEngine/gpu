@@ -1314,3 +1314,8 @@ func msgSendClearColor(obj ID, sel SEL, color MTLClearColor) {
 	}
 	msgSendVoid(obj, sel, argStruct(color, mtlClearColorType))
 }
+
+// MetalRecording is valid between encoders on this command buffer.
+func (e *CommandEncoder) MetalRecording() (uintptr, uintptr, uintptr) {
+	return 0, uintptr(e.device.raw), uintptr(e.cmdBuffer)
+}
