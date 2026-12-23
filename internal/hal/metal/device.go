@@ -279,6 +279,12 @@ func (d *Device) CreateTexture(desc *hal.TextureDescriptor) (hal.Texture, error)
 	// Apple GPU + multisample → Private (MSAA has no Shared benefit).
 	// Non-Apple GPU (Intel/AMD) → Private always (spec requirement for MSAA).
 	storageMode, isShared := textureStorageMode(d.isAppleGPU, sampleCount)
+	// GPU-only storage attachments, including MetalFX's destination, must
+	// remain private. CPU uploads use CopyDst and retain the shared path.
+	const storageTarget = gputypes.TextureUsageRenderAttachment | gputypes.TextureUsageStorageBinding
+	if desc.Usage&storageTarget == storageTarget && desc.Usage&gputypes.TextureUsageCopyDst == 0 {
+		storageMode, isShared = MTLStorageModePrivate, false
+	}
 	_ = MsgSend(texDesc, Sel("setStorageMode:"), uintptr(storageMode))
 
 	raw := MsgSend(d.raw, Sel("newTextureWithDescriptor:"), uintptr(texDesc))

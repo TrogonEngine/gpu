@@ -2253,7 +2253,7 @@ func vkCmdCopyQueryPoolResults(cmds *vk.Commands, cmdBuffer vk.CommandBuffer, qu
 
 // VulkanRecording flushes deferred commands before a borrowed native pass.
 func (e *CommandEncoder) VulkanRecording() (physical, device, command uintptr) {
-	if !e.device.storageInterop || e.active == 0 || e.computeBatch {
+	if e.active == 0 || e.computeBatch {
 		return
 	}
 	e.flushHeld()

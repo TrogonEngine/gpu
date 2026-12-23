@@ -81,3 +81,6 @@ func (s *Surface) NativeHandles() publichal.Handles {
 	}
 	return publichal.Handles{Kind: hal.PublicKind(hal.BackendIDVulkan), Vulkan: h}
 }
+
+// XeSSProvider reports which bridge supplied the device creation requirements.
+func (d *Device) XeSSProvider() string { return d.instance.xeSS }

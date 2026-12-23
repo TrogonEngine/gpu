@@ -106,6 +106,7 @@ type Device struct {
 	// VkPresentRegionsKHR into VkPresentInfoKHR.PNext to hint the
 	// compositor about which surface regions changed (damage rects).
 	supportsIncrementalPresent bool
+	supportsHDRMetadata        bool
 
 	// supports2DViewsOf3D is true when 3D images can get 2D views of their
 	// depth slices (Vulkan 1.1 or VK_KHR_maintenance1): 3D render targets

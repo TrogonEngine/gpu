@@ -519,3 +519,19 @@ func (d *Device) VulkanStorageFeatures() (write, read bool) {
 	}
 	return false, false
 }
+
+// SetHDR10Peak updates mastering metadata for acquired HDR10 surfaces
+// where supported. The PQ transfer function is independent of this hint.
+func (d *Device) SetHDR10Peak(nits float32) {
+	if native, ok := d.halDevice().(interface{ SetHDR10Peak(float32) }); ok {
+		native.SetHDR10Peak(nits)
+	}
+}
+
+// XeSSProvider reports which bridge supplied the device creation requirements.
+func (d *Device) XeSSProvider() string {
+	if v, ok := d.halDevice().(interface{ XeSSProvider() string }); ok {
+		return v.XeSSProvider()
+	}
+	return ""
+}

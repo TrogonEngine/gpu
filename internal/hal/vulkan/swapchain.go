@@ -20,6 +20,7 @@ import (
 
 // Swapchain manages Vulkan swapchain for a surface.
 type Swapchain struct {
+	hdrPeak     float32
 	handle      vk.SwapchainKHR
 	surface     *Surface
 	device      *Device
@@ -191,6 +192,13 @@ type swapchainSurfaceSnapshot struct {
 // scRGB; accepting the same VkFormat with another color space would advertise
 // a capability that createSwapchain cannot honor.
 func textureFormatForSurfacePair(surfaceFormat vk.SurfaceFormatKHR) gputypes.TextureFormat {
+	// Only expose the packed output if it accepts PQ-encoded BT.2020.
+	if surfaceFormat.Format == vk.FormatA2b10g10r10UnormPack32 {
+		if surfaceFormat.ColorSpace == vk.ColorSpaceHdr10St2084Ext {
+			return gputypes.TextureFormatRGB10A2Unorm
+		}
+		return gputypes.TextureFormatUndefined
+	}
 	format := vkFormatToTextureFormat(surfaceFormat.Format)
 	if format == gputypes.TextureFormatRGBA16Float && surfaceFormat.ColorSpace != vk.ColorSpaceExtendedSrgbLinearExt {
 		return gputypes.TextureFormatUndefined
@@ -204,7 +212,10 @@ func (snapshot swapchainSurfaceSnapshot) formatFor(requested gputypes.TextureFor
 		return vk.SurfaceFormatKHR{}, fmt.Errorf("vulkan: unsupported surface format %v", requested)
 	}
 	preferredColorSpace := vk.ColorSpaceSrgbNonlinearKhr
-	if requested == gputypes.TextureFormatRGBA16Float {
+	switch requested {
+	case gputypes.TextureFormatRGB10A2Unorm:
+		preferredColorSpace = vk.ColorSpaceHdr10St2084Ext
+	case gputypes.TextureFormatRGBA16Float:
 		// Match Rust wgpu v29's scRGB swapchain pairing.
 		preferredColorSpace = vk.ColorSpaceExtendedSrgbLinearExt
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/goffi/ffi"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/temporalsr"
 )
 
 // Adapter implements hal.Adapter for Vulkan.
@@ -78,6 +79,17 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	// Required extensions
 	extensions := []string{
 		"VK_KHR_swapchain\x00",
+	}
+	if a.ext.extensions["VK_EXT_hdr_metadata"] {
+		extensions = append(extensions, "VK_EXT_hdr_metadata\x00")
+	}
+	// NGX uses these optional device extensions on NVIDIA Vulkan.
+	if a.properties.VendorID == 0x10de {
+		for _, name := range []string{"VK_NVX_binary_import", "VK_NVX_image_view_handle", "VK_KHR_push_descriptor"} {
+			if a.ext.extensions[name] {
+				extensions = append(extensions, name+"\x00")
+			}
+		}
 	}
 	// Optional: VK_KHR_incremental_present for damage-aware presentation.
 	// Allows chaining VkPresentRegionsKHR into VkPresentInfoKHR.PNext
@@ -154,7 +166,24 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	}
 
 	var device vk.Device
+	var features2 vk.PhysicalDeviceFeatures2
+	if a.instance.xeSS != "" {
+		features2 = vk.PhysicalDeviceFeatures2{SType: vk.StructureTypePhysicalDeviceFeatures2, PNext: featuresPNext, Features: chain.core}
+		pinner.Pin(&features2)
+		deviceCreateInfo.PNext = (*uintptr)(unsafe.Pointer(&features2))
+		deviceCreateInfo.PEnabledFeatures = nil
+	}
+	xeSS, unlock, err := temporalsr.VulkanRequirements(unsafe.Pointer(&deviceCreateInfo), uintptr(a.physicalDevice), uintptr(a.instance.handle))
+	if err != nil || xeSS != a.instance.xeSS {
+		unlock()
+		if err == nil {
+			err = fmt.Errorf("vulkan: XeSS settings changed during device creation")
+		}
+		return hal.OpenDevice{}, err
+	}
 	result := vkCreateDevice(a.instance, a.physicalDevice, &deviceCreateInfo, nil, &device)
+	unlock()
+	runtime.KeepAlive(&features2)
 	runtime.KeepAlive(&chain)
 	if result != vk.Success {
 		return hal.OpenDevice{}, fmt.Errorf("vulkan: vkCreateDevice failed: %d", result)
@@ -183,6 +212,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		supportsDrawIndirectCount:  a.ext.drawIndirectCount && requested.Contains(gputypes.FeatureMultiDrawIndirectCount),
 		maxDrawIndirectCount:       a.properties.Limits.MaxDrawIndirectCount,
 		supportsIncrementalPresent: hasIncrementalPresent,
+		supportsHDRMetadata:        a.ext.extensions["VK_EXT_hdr_metadata"],
 		supports2DViewsOf3D:        a.ext.has2DViewsOf3D(),
 		depthClipControl:           a.ext.depthClipControl(),
 		depthBiasExact:             chain.depthBias.DepthBiasExact != 0,
