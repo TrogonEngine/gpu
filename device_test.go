@@ -581,3 +581,31 @@ func TestNewDeviceFromHALNilDevice(t *testing.T) {
 		t.Fatal("NewDeviceFromHAL(nil device) should fail")
 	}
 }
+
+func TestWaitSubmission(t *testing.T) {
+	_, _, device := newDevice(t)
+	requireHAL(t, device)
+	defer device.Release()
+	enc, err := device.CreateCommandEncoder(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := enc.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.FreeCommandBuffer(cmd)
+	q := device.Queue()
+	index, err := q.Submit(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := device.WaitSubmission(index); err != nil || q.Poll() < index {
+			t.Fatalf("index %d, completed %d, err %v", index, q.Poll(), err)
+		}
+	}
+	if device.WaitSubmission(index+1) == nil {
+		t.Fatal("waited for an unsubmitted index")
+	}
+}

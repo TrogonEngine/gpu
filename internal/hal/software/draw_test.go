@@ -1910,6 +1910,12 @@ func TestDepthOnlyPass(t *testing.T) {
 	return vec4<f32>(xy[vi % 3u], z[vi / 3u], 1.0);
 }
 @fragment fn fs() {}
+@fragment fn masked(@builtin(position) p: vec4<f32>) {
+    if (p.x < 2.0) { discard; }
+}
+@fragment fn masked_quad(@builtin(position) p: vec4<f32>) {
+    if (p.x < 2.0*abs(dpdx(p.x))) { discard; }
+}
 `
 	sm, err := dev.CreateShaderModule(&hal.ShaderModuleDescriptor{Label: "depth-only", Source: hal.ShaderSource{WGSL: wgsl}})
 	if err != nil {
@@ -1919,10 +1925,10 @@ func TestDepthOnlyPass(t *testing.T) {
 
 	const size = 4
 	for _, format := range []gputypes.TextureFormat{gputypes.TextureFormatDepth16Unorm, gputypes.TextureFormatDepth32Float} {
-		for _, withFragment := range []bool{true, false} {
+		for _, fragment := range []string{"fs", "", "masked", "masked_quad"} {
 			name := format.String() + "/no-fragment"
-			if withFragment {
-				name = format.String() + "/empty-fragment"
+			if fragment != "" {
+				name = format.String() + "/" + fragment
 			}
 			t.Run(name, func(t *testing.T) {
 				desc := &hal.RenderPipelineDescriptor{
@@ -1932,8 +1938,8 @@ func TestDepthOnlyPass(t *testing.T) {
 						Format: format, DepthWriteEnabled: true, DepthCompare: gputypes.CompareFunctionLess,
 					},
 				}
-				if withFragment {
-					desc.Fragment = &hal.FragmentState{Module: sm, EntryPoint: "fs"}
+				if fragment != "" {
+					desc.Fragment = &hal.FragmentState{Module: sm, EntryPoint: fragment}
 				}
 				pipe, err := dev.CreateRenderPipeline(desc)
 				if err != nil {
@@ -1969,8 +1975,12 @@ func TestDepthOnlyPass(t *testing.T) {
 					} else {
 						got = float64(math.Float32frombits(binary.LittleEndian.Uint32(data[4*i:])))
 					}
-					if math.Abs(got-0.25) > 1.0/65535 {
-						t.Fatalf("texel %d depth = %v, want 0.25", i, got)
+					want := .25
+					if (fragment == "masked" || fragment == "masked_quad") && i%size < 2 {
+						want = 1
+					}
+					if math.Abs(got-want) > 1.0/65535 {
+						t.Fatalf("texel %d depth = %v, want %v", i, got, want)
 					}
 				}
 			})
