@@ -8,7 +8,6 @@ package gles
 import (
 	"fmt"
 	"log/slog"
-	"slices"
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
@@ -29,11 +28,13 @@ type Command interface {
 // CommandBuffer holds recorded commands for later execution.
 type CommandBuffer struct {
 	commands []Command
+	mem      *commandMemory // what commands points into; nil once it is given back
 }
 
 // Destroy releases the command buffer resources.
 func (c *CommandBuffer) Destroy() {
 	c.commands = nil
+	c.mem = nil
 }
 
 // CommandEncoder implements hal.CommandEncoder for OpenGL.
@@ -41,6 +42,7 @@ func (c *CommandBuffer) Destroy() {
 type CommandEncoder struct {
 	glCtx           *gl.Context
 	commands        []Command
+	mem             *commandMemory // what commands points into, see memory
 	label           string
 	vao             uint32 // persistent VAO from Device for Core Profile
 	maxTextureUnits int32  // Hardware limit passed from Device
@@ -57,7 +59,10 @@ type CommandEncoder struct {
 // BeginEncoding begins command recording.
 func (e *CommandEncoder) BeginEncoding(label string) error {
 	e.label = label
-	e.commands = nil
+	e.dropRecording()
+	if e.mem != nil {
+		e.commands = e.mem.list
+	}
 	e.samplers = samplerState{}
 	return nil
 }
@@ -66,19 +71,34 @@ func (e *CommandEncoder) BeginEncoding(label string) error {
 func (e *CommandEncoder) EndEncoding() (hal.CommandBuffer, error) {
 	cmdBuf := &CommandBuffer{
 		commands: e.commands,
+		mem:      e.mem,
 	}
 	e.commands = nil
+	e.mem = nil
 	return cmdBuf, nil
 }
 
 // DiscardEncoding discards the encoder.
 func (e *CommandEncoder) DiscardEncoding() {
-	e.commands = nil
+	e.dropRecording()
 }
 
-// ResetAll resets command buffers for reuse.
-func (e *CommandEncoder) ResetAll(_ []hal.CommandBuffer) {
-	// No-op for OpenGL
+// ResetAll takes back the memory of finished or abandoned command buffers. The
+// encoder keeps the memory of one, since it records one at a time. The command
+// buffers are empty afterwards, so a stale handle cannot reach the commands
+// recorded next.
+func (e *CommandEncoder) ResetAll(commandBuffers []hal.CommandBuffer) {
+	for _, cb := range commandBuffers {
+		c, ok := cb.(*CommandBuffer)
+		if !ok || c == nil {
+			continue
+		}
+		if e.mem == nil && c.mem != nil {
+			c.mem.reset(c.commands)
+			e.mem = c.mem
+		}
+		c.commands, c.mem = nil, nil
+	}
 }
 
 // Destroy is a no-op for OpenGL (no persistent GPU resources owned by encoder).
@@ -98,7 +118,7 @@ func (e *CommandEncoder) TransitionBuffers(barriers []hal.BufferBarrier) {
 		}
 	}
 	if bits != 0 {
-		e.commands = append(e.commands, &MemoryBarrierCommand{barriers: bits})
+		record(e, &e.memory().barriers, MemoryBarrierCommand{barriers: bits})
 	}
 }
 
@@ -116,7 +136,7 @@ func (e *CommandEncoder) TransitionTextures(barriers []hal.TextureBarrier) {
 		}
 	}
 	if bits != 0 {
-		e.commands = append(e.commands, &MemoryBarrierCommand{barriers: bits})
+		record(e, &e.memory().barriers, MemoryBarrierCommand{barriers: bits})
 	}
 }
 
@@ -142,7 +162,7 @@ func (e *CommandEncoder) CopyBufferToBuffer(src, dst hal.Buffer, regions []hal.B
 	}
 
 	for _, r := range regions {
-		e.commands = append(e.commands, &CopyBufferCommand{
+		record(e, &e.memory().copyBuffers, CopyBufferCommand{
 			srcID:     srcBuf.id,
 			srcOffset: r.SrcOffset,
 			dstID:     dstBuf.id,
@@ -371,7 +391,7 @@ func (e *CommandEncoder) setupSurfaceTarget(desc *hal.RenderPassDescriptor, tv *
 		if surf.config != nil {
 			cfg := surf.config
 			rpe.fbHeight = cfg.Height
-			e.commands = append(e.commands, &SetViewportCommand{
+			record(e, &e.memory().viewports, SetViewportCommand{
 				width:    float32(cfg.Width),
 				height:   float32(cfg.Height),
 				maxDepth: 1,
@@ -446,7 +466,7 @@ func (e *CommandEncoder) setupOffscreenTarget(
 	width := max(tv.texture.size.Width>>tv.baseMip, 1)
 	height := max(tv.texture.size.Height>>tv.baseMip, 1)
 	rpe.fbHeight = height
-	e.commands = append(e.commands, &SetViewportCommand{
+	record(e, &e.memory().viewports, SetViewportCommand{
 		width:    float32(width),
 		height:   float32(height),
 		maxDepth: 1,
@@ -502,7 +522,7 @@ func (e *CommandEncoder) setupDepthOnlyTarget(dsa *hal.RenderPassDepthStencilAtt
 	width := max(view.texture.size.Width>>view.baseMip, 1)
 	height := max(view.texture.size.Height>>view.baseMip, 1)
 	rpe.fbHeight = height
-	e.commands = append(e.commands, &SetViewportCommand{
+	record(e, &e.memory().viewports, SetViewportCommand{
 		width:    float32(width),
 		height:   float32(height),
 		maxDepth: 1,
@@ -656,23 +676,21 @@ func (e *RenderPassEncoder) SetPipeline(pipeline hal.RenderPipeline) {
 			e.dirtyVertexBuffers |= 1 << slot
 		}
 	}
-	e.encoder.commands = append(e.encoder.commands,
-		&UseProgramCommand{programID: p.programID},
-		&SetPipelineStateCommand{
-			topology:     p.primitiveTopology,
-			cullMode:     p.cullMode,
-			frontFace:    p.frontFace,
-			depthStencil: p.depthStencil,
-			colorTargets: p.colorTargets,
-			stencilRef:   e.stencilRef,
-			multisample:  p.multisample,
-			unclipped:    p.unclippedDepth,
-			indexedBlend: p.independentBlend,
-			biasClamp:    p.depthBiasClamp,
-			biasUnit:     p.depthBiasUnit,
-			caps:         p.stateCaps,
-		},
-	)
+	record(e.encoder, &e.encoder.memory().programs, UseProgramCommand{programID: p.programID})
+	record(e.encoder, &e.encoder.memory().pipelineStates, SetPipelineStateCommand{
+		topology:     p.primitiveTopology,
+		cullMode:     p.cullMode,
+		frontFace:    p.frontFace,
+		depthStencil: p.depthStencil,
+		colorTargets: p.colorTargets,
+		stencilRef:   e.stencilRef,
+		multisample:  p.multisample,
+		unclipped:    p.unclippedDepth,
+		indexedBlend: p.independentBlend,
+		biasClamp:    p.depthBiasClamp,
+		biasUnit:     p.depthBiasUnit,
+		caps:         p.stateCaps,
+	})
 	e.encoder.setPipelineSamplers(&p.samplerBindMap)
 }
 
@@ -693,16 +711,16 @@ func (e *RenderPassEncoder) SetBindGroup(index uint32, group hal.BindGroup, offs
 // buffers, textures and images, then the samplers of the texture units it
 // changed (Rust wgpu-hal gles set_bind_group).
 func (e *CommandEncoder) setBindGroup(index uint32, bg *BindGroup, offsets []uint32, groupInfos []BindGroupLayoutInfo) {
-	e.commands = append(e.commands, &SetBindGroupCommand{
+	record(e, &e.memory().bindGroups, SetBindGroupCommand{
 		index:                   index,
 		group:                   bg,
-		dynamicOffsets:          slices.Clone(offsets), // played back later; the caller reuses offsets
+		dynamicOffsets:          e.memory().offsetsAndLocations.addSlice(offsets), // played back later; the caller reuses offsets
 		maxTextureUnits:         e.maxTextureUnits,
 		depthStencilTextureMode: e.depthStencilTextureMode,
 		groupInfos:              groupInfos,
 	})
 	dirtyTextures, dirtySamplers := e.samplers.bindGroupSamplers(index, bg, groupInfos)
-	e.commands = append(e.commands, e.samplers.rebind(dirtyTextures, dirtySamplers)...)
+	e.commands = e.samplers.rebind(e.commands, &e.memory().bindSamplers, dirtyTextures, dirtySamplers)
 }
 
 // setPipelineSamplers installs a pipeline's sampler map and rebinds the
@@ -711,7 +729,7 @@ func (e *CommandEncoder) setBindGroup(index uint32, bg *BindGroup, offsets []uin
 // reach the new shader's combined samplers.
 func (e *CommandEncoder) setPipelineSamplers(m *samplerBindMap) {
 	if dirty := e.samplers.setPipelineMap(m); dirty != 0 {
-		e.commands = append(e.commands, e.samplers.rebind(dirty, 0)...)
+		e.commands = e.samplers.rebind(e.commands, &e.memory().bindSamplers, dirty, 0)
 	}
 }
 
@@ -758,7 +776,7 @@ func (e *RenderPassEncoder) prepareVertexBuffers() {
 			// The emulated first instance (Rust rebind_vertex_data).
 			offset += layout.ArrayStride * uint64(e.activeFirstInstance)
 		}
-		e.encoder.commands = append(e.encoder.commands, &SetVertexBufferCommand{
+		record(e.encoder, &e.encoder.memory().vertexBuffers, SetVertexBufferCommand{
 			slot:   uint32(slot),
 			buffer: vb.buffer,
 			offset: offset,
@@ -807,14 +825,17 @@ func (e *RenderPassEncoder) disableVertexAttribs() {
 	if e.pipeline == nil {
 		return
 	}
-	var locations []uint32
+	var storage [32]uint32 // drivers have 16 or 32 locations; more go to the heap
+	locations := storage[:0]
 	for i := range e.pipeline.vertexBuffers {
 		for _, attr := range e.pipeline.vertexBuffers[i].Attributes {
 			locations = append(locations, attr.ShaderLocation)
 		}
 	}
 	if len(locations) > 0 {
-		e.encoder.commands = append(e.encoder.commands, &DisableVertexAttribsCommand{locations: locations})
+		record(e.encoder, &e.encoder.memory().disableAttribs, DisableVertexAttribsCommand{
+			locations: e.encoder.memory().offsetsAndLocations.addSlice(locations),
+		})
 	}
 }
 
@@ -828,7 +849,7 @@ func (e *RenderPassEncoder) SetIndexBuffer(buffer hal.Buffer, format gputypes.In
 	e.indexOffset = offset
 	e.indexFormat = format
 
-	e.encoder.commands = append(e.encoder.commands, &SetIndexBufferCommand{
+	record(e.encoder, &e.encoder.memory().indexBuffers, SetIndexBufferCommand{
 		buffer: buf,
 		format: format,
 		offset: offset,
@@ -837,7 +858,7 @@ func (e *RenderPassEncoder) SetIndexBuffer(buffer hal.Buffer, format gputypes.In
 
 // SetViewport sets the viewport.
 func (e *RenderPassEncoder) SetViewport(vp gputypes.Viewport) {
-	e.encoder.commands = append(e.encoder.commands, &SetViewportCommand{
+	record(e.encoder, &e.encoder.memory().viewports, SetViewportCommand{
 		x: vp.X, y: vp.Y, width: vp.Width, height: vp.Height,
 		minDepth: vp.MinDepth, maxDepth: vp.MaxDepth,
 	})
@@ -846,14 +867,14 @@ func (e *RenderPassEncoder) SetViewport(vp gputypes.Viewport) {
 // SetScissorRect sets the scissor rectangle.
 // With ADJUST_COORDINATE_SPACE, no Y-flip is needed — coordinates pass through directly.
 func (e *RenderPassEncoder) SetScissorRect(rect gputypes.ScissorRect) {
-	e.encoder.commands = append(e.encoder.commands, &SetScissorCommand{
+	record(e.encoder, &e.encoder.memory().scissors, SetScissorCommand{
 		x: rect.X, y: rect.Y, width: rect.Width, height: rect.Height,
 	})
 }
 
 // SetBlendConstant sets the blend constant.
 func (e *RenderPassEncoder) SetBlendConstant(color *gputypes.Color) {
-	e.encoder.commands = append(e.encoder.commands, &SetBlendConstantCommand{
+	record(e.encoder, &e.encoder.memory().blendConstants, SetBlendConstantCommand{
 		r: float32(color.R),
 		g: float32(color.G),
 		b: float32(color.B),
@@ -868,7 +889,7 @@ func (e *RenderPassEncoder) SetStencilReference(ref uint32) {
 	if e.pipeline != nil {
 		ds = e.pipeline.depthStencil
 	}
-	e.encoder.commands = append(e.encoder.commands, &SetStencilRefCommand{
+	record(e.encoder, &e.encoder.memory().stencilRefs, SetStencilRefCommand{
 		ref:          ref,
 		depthStencil: ds,
 	})
@@ -892,7 +913,7 @@ func (e *RenderPassEncoder) needsRestartIndex() bool {
 // Draw draws primitives.
 func (e *RenderPassEncoder) Draw(args gputypes.DrawArgs) {
 	e.prepareDraw(args.FirstInstance)
-	e.encoder.commands = append(e.encoder.commands, &DrawCommand{
+	record(e.encoder, &e.encoder.memory().draws, DrawCommand{
 		vertexCount:           args.VertexCount,
 		instanceCount:         args.InstanceCount,
 		firstVertex:           args.FirstVertex,
@@ -906,7 +927,7 @@ func (e *RenderPassEncoder) Draw(args gputypes.DrawArgs) {
 // DrawIndexed draws indexed primitives.
 func (e *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 	e.prepareDraw(args.FirstInstance)
-	e.encoder.commands = append(e.encoder.commands, &DrawIndexedCommand{
+	record(e.encoder, &e.encoder.memory().indexedDraws, DrawIndexedCommand{
 		indexCount:            args.IndexCount,
 		instanceCount:         args.InstanceCount,
 		firstIndex:            args.FirstIndex,
@@ -935,7 +956,7 @@ func (e *RenderPassEncoder) DrawIndirect(buffer hal.Buffer, offset uint64, drawC
 		return
 	}
 	e.prepareDraw(0)
-	e.encoder.commands = append(e.encoder.commands, &DrawIndirectCommand{
+	record(e.encoder, &e.encoder.memory().indirectDraws, DrawIndirectCommand{
 		buffer:                buf.id,
 		offset:                offset,
 		count:                 drawCount,
@@ -954,7 +975,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 		return
 	}
 	e.prepareDraw(0)
-	cmd := &DrawIndexedIndirectCommand{
+	cmd := DrawIndexedIndirectCommand{
 		buffer:                buf.id,
 		offset:                offset,
 		count:                 drawCount,
@@ -968,7 +989,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 		cmd.indexOffset = e.indexOffset
 		cmd.indexBufferSize = e.indexBuffer.size
 	}
-	e.encoder.commands = append(e.encoder.commands, cmd)
+	record(e.encoder, &e.encoder.memory().indexedIndirect, cmd)
 }
 
 // DrawIndirectCount is not supported by the GLES backend.
@@ -1012,7 +1033,7 @@ func (e *ComputePassEncoder) SetPipeline(pipeline hal.ComputePipeline) {
 		return
 	}
 	e.pipeline = p
-	e.encoder.commands = append(e.encoder.commands, &UseProgramCommand{
+	record(e.encoder, &e.encoder.memory().programs, UseProgramCommand{
 		programID: p.programID,
 	})
 	e.encoder.setPipelineSamplers(&p.samplerBindMap)
@@ -1033,7 +1054,7 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 
 // Dispatch dispatches compute work.
 func (e *ComputePassEncoder) Dispatch(x, y, z uint32) {
-	e.encoder.commands = append(e.encoder.commands, &DispatchCommand{
+	record(e.encoder, &e.encoder.memory().dispatches, DispatchCommand{
 		x: x, y: y, z: z,
 	})
 }
@@ -1044,7 +1065,7 @@ func (e *ComputePassEncoder) DispatchIndirect(buffer hal.Buffer, offset uint64) 
 	if !ok {
 		return
 	}
-	e.encoder.commands = append(e.encoder.commands, &DispatchIndirectCommand{
+	record(e.encoder, &e.encoder.memory().indirectDispatches, DispatchIndirectCommand{
 		buffer: buf,
 		offset: offset,
 	})

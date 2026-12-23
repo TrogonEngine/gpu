@@ -1,0 +1,251 @@
+PushDebugGroupCommand{ label:frame }
+MemoryBarrierCommand{ barriers:8775 }
+MemoryBarrierCommand{ barriers:1448 }
+ClearBufferCommand{ buffer:storage offset:3 size:16 }
+CopyBufferCommand{ srcID:11 dstID:15 srcOffset:3 size:4 }
+CopyBufferCommand{ srcID:11 dstID:15 dstOffset:8 size:4 }
+CopyBufferToTextureCommand{ srcBuffer:storage dstTex:color copySize:[ 1 1 1 ] }
+TimestampQueryCommand{ query:41 }
+UseProgramCommand{ programID:23 }
+BindSamplerCommand{ }
+SetBindGroupCommand{ group:group groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+BindSamplerCommand{ sampler:51 }
+DispatchCommand{ x:3 y:2 z:3 }
+DispatchIndirectCommand{ buffer:args offset:16 }
+TimestampQueryCommand{ query:42 }
+BindVAOCommand{ vao:9 }
+EnsureOffscreenFBOCommand{ texture:msaa maxColorAttachments:4 }
+AttachDepthStencilCommand{ colorTexture:msaa depthTexture:depth }
+SetViewportCommand{ width:64 height:32 maxDepth:1 }
+ResetScissorCommand{ }
+SetDrawColorBuffersCommand{ count:1 }
+ClearColorBufferCommand{ sampleType:1 color:[ 1 0 0 1 ] ints:[ 1 0 0 1 ] uints:[ 1 0 0 1 ] }
+ClearDepthCommand{ depth:1 }
+ClearStencilCommand{ stencil:7 }
+SetViewportCommand{ x:1 width:32 height:16 maxDepth:1 }
+SetScissorCommand{ x:3 width:8 height:8 }
+SetBlendConstantCommand{ g:0.5 }
+UseProgramCommand{ programID:21 }
+SetPipelineStateCommand{ depthStencil:DepthStencilState{ Format:47 StencilReadMask:255 } colorTargets:[ ColorTargetDesc{ } ] }
+SetStencilRefCommand{ ref:3 depthStencil:DepthStencilState{ Format:47 StencilReadMask:255 } }
+SetIndexBufferCommand{ buffer:indices format:1 offset:4 }
+SetBindGroupCommand{ group:group groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+BindSamplerCommand{ sampler:51 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ buffer:vertices layout:VertexBufferLayout{ ArrayStride:12 Attributes:[ VertexAttribute{ Format:21 } ] } }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:3 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:3 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 259 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:4 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 515 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:5 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 771 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:6 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1027 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:7 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1283 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:8 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1539 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:9 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1795 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:10 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2051 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:19 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:11 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2307 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:12 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2563 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:13 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2819 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:14 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3075 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:15 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3331 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:16 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3587 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:17 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3843 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:18 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4099 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:35 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:19 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4355 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:20 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4611 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:21 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4867 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:22 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5123 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:23 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5379 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:24 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5635 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:25 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5891 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:26 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6147 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:51 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:27 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6403 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:28 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6659 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:29 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6915 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:30 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7171 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:31 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7427 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:32 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7683 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:33 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7939 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:34 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8195 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:67 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:35 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8451 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:36 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8707 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:37 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8963 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:38 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9219 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:39 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9475 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:40 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9731 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:41 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9987 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:42 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+BeginQueryCommand{ target:35887 query:32 }
+DisableVertexAttribsCommand{ locations:[ 0 1 ] }
+UseProgramCommand{ programID:22 }
+SetPipelineStateCommand{ topology:4 stencilRef:3 }
+BindSamplerCommand{ }
+SetVertexBufferCommand{ buffer:vertices layout:VertexBufferLayout{ ArrayStride:12 Attributes:[ VertexAttribute{ Format:21 } ] } }
+DrawCommand{ vertexCount:3 instanceCount:2 firstVertex:1 topology:4 firstInstanceLocation:-1 }
+EndQueryCommand{ target:35887 }
+DrawIndirectCommand{ buffer:14 count:2 topology:4 firstInstanceLocation:-1 }
+DrawIndexedIndirectCommand{ buffer:14 count:1 indexFormat:1 topology:4 firstInstanceLocation:-1 restartIndex:true indexBuffer:13 indexOffset:4 indexBufferSize:4096 }
+DisableVertexAttribsCommand{ locations:[ 0 ] }
+MSAAResolveCommand{ msaaTexture:msaa resolve:msaaResolve{ src:msaa dst:color } width:64 height:32 }
+BindFramebufferCommand{ }
+BindVAOCommand{ vao:9 }
+EnsureOffscreenFBOCommand{ texture:msaa maxColorAttachments:4 }
+AttachDepthStencilCommand{ colorTexture:msaa depthTexture:depth }
+SetViewportCommand{ width:64 height:32 maxDepth:1 }
+ResetScissorCommand{ }
+SetDrawColorBuffersCommand{ count:1 }
+ClearColorBufferCommand{ sampleType:1 color:[ 1 0 0 1 ] ints:[ 1 0 0 1 ] uints:[ 1 0 0 1 ] }
+ClearDepthCommand{ depth:1 }
+ClearStencilCommand{ stencil:7 }
+SetViewportCommand{ x:1 width:32 height:16 maxDepth:1 }
+SetScissorCommand{ x:3 width:8 height:8 }
+SetBlendConstantCommand{ g:0.5 }
+UseProgramCommand{ programID:21 }
+SetPipelineStateCommand{ depthStencil:DepthStencilState{ Format:47 StencilReadMask:255 } colorTargets:[ ColorTargetDesc{ } ] }
+BindSamplerCommand{ sampler:51 }
+SetStencilRefCommand{ ref:4 depthStencil:DepthStencilState{ Format:47 StencilReadMask:255 } }
+SetIndexBufferCommand{ buffer:indices format:1 offset:4 }
+SetBindGroupCommand{ group:group groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+BindSamplerCommand{ sampler:51 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ buffer:vertices layout:VertexBufferLayout{ ArrayStride:12 Attributes:[ VertexAttribute{ Format:21 } ] } }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:3 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:3 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 259 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:4 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 515 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:5 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 771 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:6 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1027 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:7 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1283 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:8 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1539 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:9 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 1795 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:10 instanceCount:1 indexOffset:4 baseVertex:-1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2051 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:19 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:11 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2307 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:12 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2563 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:13 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 2819 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:14 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3075 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:15 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3331 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:16 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3587 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:17 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 3843 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:18 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:1 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4099 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:35 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:19 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4355 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:20 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4611 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:21 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 4867 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:22 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5123 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:23 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5379 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:24 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5635 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:25 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 5891 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:26 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:2 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6147 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:51 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:27 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6403 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:28 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6659 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:29 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 6915 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:30 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7171 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:31 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7427 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:32 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7683 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:33 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 7939 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:34 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:3 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8195 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+SetVertexBufferCommand{ slot:1 buffer:instances offset:67 layout:VertexBufferLayout{ ArrayStride:16 StepMode:3 Attributes:[ VertexAttribute{ Format:22 ShaderLocation:1 } ] } }
+DrawIndexedCommand{ indexCount:35 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8451 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:36 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8707 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:37 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 8963 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:38 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9219 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:39 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9475 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:40 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9731 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:41 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+SetBindGroupCommand{ index:1 group:dynamicGroup dynamicOffsets:[ 9987 ] groupInfos:[ BindGroupLayoutInfo{ BindingToSlot:[ 0 0 0 ] } BindGroupLayoutInfo{ BindingToSlot:[ 1 ] } ] }
+DrawIndexedCommand{ indexCount:42 instanceCount:1 indexOffset:4 baseVertex:-1 firstInstance:4 indexFormat:1 firstInstanceLocation:5 }
+BeginQueryCommand{ target:35887 query:32 }
+DisableVertexAttribsCommand{ locations:[ 0 1 ] }
+UseProgramCommand{ programID:22 }
+SetPipelineStateCommand{ topology:4 stencilRef:4 }
+BindSamplerCommand{ }
+SetVertexBufferCommand{ buffer:vertices layout:VertexBufferLayout{ ArrayStride:12 Attributes:[ VertexAttribute{ Format:21 } ] } }
+DrawCommand{ vertexCount:3 instanceCount:2 firstVertex:1 topology:4 firstInstanceLocation:-1 }
+EndQueryCommand{ target:35887 }
+DrawIndirectCommand{ buffer:14 count:2 topology:4 firstInstanceLocation:-1 }
+DrawIndexedIndirectCommand{ buffer:14 count:1 indexFormat:1 topology:4 firstInstanceLocation:-1 restartIndex:true indexBuffer:13 indexOffset:4 indexBufferSize:4096 }
+DisableVertexAttribsCommand{ locations:[ 0 ] }
+MSAAResolveCommand{ msaaTexture:msaa resolve:msaaResolve{ src:msaa dst:color } width:64 height:32 }
+BindFramebufferCommand{ }
+PopDebugGroupCommand{ }

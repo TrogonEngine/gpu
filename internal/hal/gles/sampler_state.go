@@ -59,10 +59,13 @@ func (s *samplerState) setSampler(slot, sampler uint32) uint32 {
 	return 1 << slot
 }
 
-// rebind returns a BindSamplerCommand for every texture unit that is dirty
-// or takes a dirty sampler slot (Rust rebind_sampler_states).
-func (s *samplerState) rebind(dirtyTextures, dirtySamplers uint32) []Command {
-	var cmds []Command
+// rebind appends to cmds a BindSamplerCommand, stored in mem, for every
+// texture unit that is dirty or takes a dirty sampler slot (Rust
+// rebind_sampler_states).
+func (s *samplerState) rebind(cmds []Command, mem *slab[BindSamplerCommand], dirtyTextures, dirtySamplers uint32) []Command {
+	if dirtyTextures|dirtySamplers == 0 {
+		return cmds // most bind groups change no texture or sampler
+	}
 	for unit, next := range s.textureSampler {
 		hasSlot := next != 0
 		slot := uint32(next) - 1
@@ -73,7 +76,7 @@ func (s *samplerState) rebind(dirtyTextures, dirtySamplers uint32) []Command {
 		if hasSlot {
 			sampler = s.samplers[slot]
 		}
-		cmds = append(cmds, &BindSamplerCommand{unit: uint32(unit), sampler: sampler})
+		cmds = append(cmds, mem.add(BindSamplerCommand{unit: uint32(unit), sampler: sampler}))
 	}
 	return cmds
 }
