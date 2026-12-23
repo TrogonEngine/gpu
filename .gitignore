@@ -54,3 +54,19 @@ tmp/
 # Investigation backups
 .backup-investigation/*.json
 VP_VULKANINFO*.json
+
+# Go
+*.prof
+*.pprof
+*.coverprofile
+/go.work
+/go.work.sum
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local settings and editors
+.env.*
+!.env.example
