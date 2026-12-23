@@ -1202,7 +1202,9 @@ var (
 // atomic, so fragments in different rows can run in any order.
 func (r *RenderPassEncoder) buildQuadShaderFunc() (raster.QuadShaderFactory, bool, bool) {
 	fi, ok := r.fragmentInterfaceOf()
-	if !ok || !fi.hasInputs || len(fi.outputs) == 0 || !fi.parsed.NeedsQuads(fi.entry) {
+	// A depth-only shader can still discard lanes after an implicit-LOD
+	// alpha sample. The rasterizer accepts an empty color list per lane.
+	if !ok || !fi.hasInputs || (len(fi.outputs) == 0 && !r.pipeline.fragmentMayDiscard) || !fi.parsed.NeedsQuads(fi.entry) {
 		return nil, false, false
 	}
 	numOutputs := 0
@@ -1263,7 +1265,7 @@ func (qs *quadShader) shade(q *raster.Quad, helpers uint8) (*[raster.QuadLanes][
 		}
 	}
 	discarded := sq.Discarded
-	if qs.a2c != 0 {
+	if qs.a2c != 0 && len(colors[0]) != 0 {
 		// Alpha to coverage: a lane keeps the samples its location 0
 		// alpha selects, and one left with none writes nothing.
 		for lane := range colors {
@@ -1317,7 +1319,8 @@ func (r *RenderPassEncoder) buildFragmentShaderFunc() (raster.FragmentShaderFunc
 			colorOutputVarID = o.varID
 		}
 	}
-	if colorOutputVarID == 0 {
+	// A depth-only discard needs the interpolated inputs of each pixel.
+	if colorOutputVarID == 0 && !r.pipeline.fragmentMayDiscard {
 		return nil, false
 	}
 

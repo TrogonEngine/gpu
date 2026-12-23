@@ -428,6 +428,12 @@ func (d *Device) PopErrorScope() (*GPUError, error) {
 	return &GPUError{Type: ErrorFilter(e.Type), Message: e.Message}, nil
 }
 
+// WaitSubmission blocks until an index returned by Queue.Submit completes.
+// Devices without a timeline wait for the entire queue.
+func (d *Device) WaitSubmission(index uint64) error {
+	return d.impl.WaitSubmission(index)
+}
+
 // WaitIdle waits for all GPU work to complete.
 func (d *Device) WaitIdle() error {
 	return d.impl.WaitIdle()
