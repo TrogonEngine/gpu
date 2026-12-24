@@ -7,6 +7,7 @@ package vulkan
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/spirv"
 )
@@ -29,7 +30,9 @@ var instanceAPIVersion = vkMakeVersion(1, 2, 0)
 //   - Bounds checks: Restrict on indices always. Buffer accesses and image
 //     loads are Restrict unless the device checks them itself: Unchecked
 //     with robustBufferAccess2 and with robust image access, which Open
-//     enables wherever supported. Binding arrays are Unchecked, as in Rust.
+//     enables wherever supported. Binding arrays are Restrict, unlike in
+//     Rust: no device checks a descriptor index, and one past the end reads
+//     whatever the descriptor pool holds there.
 //   - Workgroup zeroing: Native (null initializers the driver honors) where
 //     the device enabled shaderZeroInitializeWorkgroupMemory, Polyfill (zero
 //     stores in the shader) otherwise. A compute stage that turns zeroing
@@ -54,7 +57,7 @@ func spirvOptions(deviceAPIVersion uint32, ext *extendedFeatureSupport) spirv.Op
 			Index:        backend.BoundsCheckRestrict,
 			Buffer:       checkedUnless(ext.robustBufferAccess2()),
 			ImageLoad:    checkedUnless(ext.robustImageAccess()),
-			BindingArray: backend.BoundsCheckUnchecked,
+			BindingArray: backend.BoundsCheckRestrict,
 		},
 		ZeroInitializeWorkgroupMemory: zeroInit,
 		DemoteToHelperInvocation:      ext.demoteToHelperInvocation(),
@@ -71,7 +74,7 @@ func spirvOptions(deviceAPIVersion uint32, ext *extendedFeatureSupport) spirv.Op
 // shaderIntegerDotProduct rejects (P2-VK-014).
 //
 // Rust entries for features our Vulkan backend has no counterpart for
-// (multiview, non-uniform binding-array indexing, 64-bit texture atomics,
+// (multiview, 64-bit texture atomics,
 // ray-tracing pipelines, mesh shaders, cooperative matrices, Int8) are left
 // out; they join the list with the feature. Demote-to-helper has no Rust
 // entry (Rust naga never emits it) and is listed where the device enabled it.
@@ -112,6 +115,7 @@ func spirvCapabilities(requested gputypes.Features, downlevel gputypes.Downlevel
 	// the feature wherever supported (extendedFeatureSupport.enable).
 	add(ext.shaderIntegerDotProduct(), spirv.CapabilityDotProductInputAll, spirv.CapabilityDotProductInput4x8Bit,
 		spirv.CapabilityDotProductInput4x8BitPacked, spirv.CapabilityDotProduct)
+	add(requested.Contains(nativefeature.BindlessTextures), spirv.CapabilityShaderNonUniform)
 	add(ext.demoteToHelperInvocation(), spirv.CapabilityDemoteToHelperInvocation)
 	return set
 }

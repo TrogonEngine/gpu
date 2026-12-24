@@ -48,6 +48,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
 )
 
@@ -344,7 +345,10 @@ func commandEncoderDescriptorFromHAL(h *hal.CommandEncoderDescriptor) CommandEnc
 }
 
 func bindGroupLayoutDescriptorFromHAL(h *hal.BindGroupLayoutDescriptor) BindGroupLayoutDescriptor {
-	return BindGroupLayoutDescriptor{Label: h.Label, Entries: copyBindGroupLayoutEntries(h.Entries)}
+	return BindGroupLayoutDescriptor{
+		Label: h.Label, Entries: copyBindGroupLayoutEntries(h.Entries),
+		Arrays: core.Convert(h.Arrays, func(a hal.BindingArray) BindingArray { return BindingArray(a) }),
+	}
 }
 
 func stencilFaceStateFromHAL(h *hal.StencilFaceState) StencilFaceState {

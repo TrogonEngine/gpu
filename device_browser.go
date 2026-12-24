@@ -169,6 +169,9 @@ func (d *Device) CreateBindGroupLayout(desc *BindGroupLayoutDescriptor) (*BindGr
 	if desc == nil {
 		return nil, fmt.Errorf("wgpu: bind group layout descriptor is nil")
 	}
+	if len(desc.Arrays) > 0 {
+		return nil, fmt.Errorf("wgpu: no browser has binding arrays")
+	}
 	entries := convertBindGroupLayoutEntries(desc.Entries)
 	jsDesc := browser.BuildBindGroupLayoutDescriptor(desc.Label, entries)
 	impl, err := d.impl.CreateBindGroupLayout(jsDesc)
@@ -612,3 +615,6 @@ func convertFragmentState(fs *FragmentState) *browser.FragmentStateJS {
 	}
 	return result
 }
+
+// MaxBindingArrayTextures returns 0: no browser has binding arrays.
+func (d *Device) MaxBindingArrayTextures() uint32 { return 0 }

@@ -4,6 +4,7 @@ package resource
 
 import (
 	"runtime"
+	"slices"
 	"sync/atomic"
 
 	"github.com/gogpu/gputypes"
@@ -23,6 +24,8 @@ type BindGroupLayout struct {
 	// This matches Rust wgpu-core's pattern where binder.check_compatibility()
 	// compares layouts by their entries, not by pointer identity.
 	entries []gputypes.BindGroupLayoutEntry
+	// arrays names the entries that are texture arrays, usually none.
+	arrays []hal.BindingArray
 }
 
 // NewBindGroupLayout builds a bind group layout over a HAL object and the
@@ -48,6 +51,20 @@ func (l *BindGroupLayout) Entries() []gputypes.BindGroupLayoutEntry {
 	return l.entries
 }
 
+// WithArrays gives a layout being created its texture arrays and returns it.
+func (l *BindGroupLayout) WithArrays(arrays []hal.BindingArray) *BindGroupLayout {
+	l.arrays = arrays
+	return l
+}
+
+// Arrays returns the entries that are texture arrays.
+func (l *BindGroupLayout) Arrays() []hal.BindingArray {
+	if l == nil {
+		return nil
+	}
+	return l.arrays
+}
+
 // IsReleased reports whether Release has run on the layout.
 func (l *BindGroupLayout) IsReleased() bool {
 	return l != nil && l.released != nil && l.released.Load()
@@ -61,7 +78,7 @@ func (l *BindGroupLayout) IsCompatibleWith(other *BindGroupLayout) bool {
 	if l == other {
 		return true // pointer equality fast path
 	}
-	if len(l.entries) != len(other.entries) {
+	if len(l.entries) != len(other.entries) || !slices.Equal(l.arrays, other.arrays) {
 		return false
 	}
 	for i := range l.entries {

@@ -38,7 +38,7 @@ func TestSPIRVOptionsPerDevice(t *testing.T) {
 			Index:        backend.BoundsCheckRestrict,
 			Buffer:       backend.BoundsCheckRestrict,
 			ImageLoad:    backend.BoundsCheckRestrict,
-			BindingArray: backend.BoundsCheckUnchecked,
+			BindingArray: backend.BoundsCheckRestrict,
 		}
 		if opts.BoundsCheckPolicies != want {
 			t.Errorf("bounds checks %+v, want %+v", opts.BoundsCheckPolicies, want)
@@ -78,7 +78,7 @@ func TestSPIRVBoundsChecksFollowRobustness(t *testing.T) {
 			Index:        backend.BoundsCheckRestrict,
 			Buffer:       c.buffer,
 			ImageLoad:    c.image,
-			BindingArray: backend.BoundsCheckUnchecked,
+			BindingArray: backend.BoundsCheckRestrict,
 		}
 		if got != want {
 			t.Errorf("%s: bounds checks %+v, want %+v", c.name, got, want)

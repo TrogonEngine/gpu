@@ -542,7 +542,8 @@ func FuzzCommandEncoderDescriptorRoundtrip(f *testing.F) {
 func FuzzBindGroupLayoutDescriptorRoundtrip(f *testing.F) {
 	addSeed(f, BindGroupLayoutDescriptor{})
 	addSeed(f, emptyCollectionsSeed[BindGroupLayoutDescriptor]())
-	addSeed(f, BindGroupLayoutDescriptor{Label: "bgl", Entries: []gputypes.BindGroupLayoutEntry{{Binding: 1}, {Binding: 2}}})
+	addSeed(f, BindGroupLayoutDescriptor{Label: "bgl", Entries: []gputypes.BindGroupLayoutEntry{{Binding: 1}, {Binding: 2}},
+		Arrays: []BindingArray{{Binding: 1, Count: 9}}})
 	for _, stages := range enumValues[gputypes.ShaderStages](8) {
 		addSeed(f, BindGroupLayoutDescriptor{Entries: []gputypes.BindGroupLayoutEntry{{Visibility: stages}}})
 	}

@@ -4,6 +4,7 @@ package wgpu
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
 )
 
@@ -238,6 +239,9 @@ func (d *CommandEncoderDescriptor) toHAL() *hal.CommandEncoderDescriptor {
 type BindGroupLayoutDescriptor struct {
 	Label   string
 	Entries []gputypes.BindGroupLayoutEntry
+	// Arrays turns texture entries into arrays. It needs
+	// FeatureBindlessTextures.
+	Arrays []BindingArray
 }
 
 // toHAL converts a BindGroupLayoutDescriptor to a hal.BindGroupLayoutDescriptor.
@@ -245,6 +249,7 @@ func (d *BindGroupLayoutDescriptor) toHAL() *hal.BindGroupLayoutDescriptor {
 	return &hal.BindGroupLayoutDescriptor{
 		Label:   d.Label,
 		Entries: d.Entries,
+		Arrays:  core.Convert(d.Arrays, bindingArray),
 	}
 }
 
@@ -253,6 +258,9 @@ type BindGroupDescriptor struct {
 	Label   string
 	Layout  *BindGroupLayout
 	Entries []BindGroupEntry
+	// TextureArrays fills the array bindings of the layout, one element for
+	// each. Entries leaves those bindings out.
+	TextureArrays []TextureArray
 }
 
 // BindGroupEntry describes a single resource binding in a bind group.

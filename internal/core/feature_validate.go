@@ -4,6 +4,7 @@ package core
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // FeatureRequirement documents where a WebGPU feature must be validated at usage time.
@@ -56,6 +57,7 @@ var AllFeatureRequirements = []FeatureRequirement{
 	{Feature: gputypes.FeatureRayHitVertexReturn, Resource: "RayTracing", RustRef: rustRefRaytracing},
 	{Feature: gputypes.FeatureExtendedASVertexFormats, Resource: "CreateBlas", RustRef: rustRefRaytracing},
 	{Feature: gputypes.FeatureASBindingArray, Resource: "CreateBindGroupLayout", RustRef: rustRefRaytracing},
+	{Feature: nativefeature.BindlessTextures, Resource: "CreateBindGroupLayout", RustRef: rustRefDeviceResource},
 	{Feature: gputypes.FeatureRayTracingPipelines, Resource: "CreateRayTracingPipeline", RustRef: rustRefRaytracing},
 }
 
@@ -66,5 +68,5 @@ func RequireFeature(features gputypes.Features, feature gputypes.Feature, resour
 	if features.Contains(feature) {
 		return nil
 	}
-	return NewFeatureError(resource, feature.String())
+	return NewFeatureError(resource, nativefeature.Name(feature))
 }

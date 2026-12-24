@@ -12,6 +12,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // Device extensions behind the f16 feature. Vulkan 1.1 promoted the first two
@@ -132,6 +133,9 @@ type extendedFeatureSupport struct {
 	// core in 1.2 but may only be called when this optional feature is
 	// enabled (VUID-vkCmdDrawIndirectCount-None-04445).
 	drawIndirectCount bool
+	// textureIndexing is VkPhysicalDeviceVulkan12Features::
+	// shaderSampledImageArrayNonUniformIndexing, read on Vulkan 1.2 and later.
+	textureIndexing bool
 	// subgroup is VkPhysicalDeviceSubgroupProperties, read through
 	// vkGetPhysicalDeviceProperties2 on Vulkan 1.1 and later.
 	subgroup *vk.PhysicalDeviceSubgroupProperties
@@ -365,15 +369,16 @@ func (s *extendedFeatureSupport) shaderCapabilityFeatures() gputypes.Features {
 	set(gputypes.FeatureShaderPerVertex, s.fragmentBarycentrics())
 	set(gputypes.FeatureShaderDrawIndex, s.drawParameters())
 	set(gputypes.FeatureRayQuery, s.rayQuery())
+	set(nativefeature.BindlessTextures, s.bindlessTextures())
 	return result | s.subgroupFeatures()
 }
 
-// queryDrawIndirectCount reads VkPhysicalDeviceVulkan12Features::drawIndirectCount
-// on a Vulkan 1.2 device, in its own query: the Vulkan 1.2 struct repeats
-// members of structs chained above.
-func (i *Instance) queryDrawIndirectCount(device vk.PhysicalDevice, s *extendedFeatureSupport) bool {
+// queryVulkan12 reads the members of VkPhysicalDeviceVulkan12Features this
+// backend uses on a Vulkan 1.2 device, in its own query: the Vulkan 1.2 struct
+// repeats members of structs chained above.
+func (s *extendedFeatureSupport) queryVulkan12(i *Instance, device vk.PhysicalDevice) {
 	if s.apiVersion < vkMakeVersion(1, 2, 0) {
-		return false
+		return
 	}
 	vulkan12 := vk.PhysicalDeviceVulkan12Features{SType: vk.StructureTypePhysicalDeviceVulkan12Features}
 	features2 := vk.PhysicalDeviceFeatures2{
@@ -381,7 +386,16 @@ func (i *Instance) queryDrawIndirectCount(device vk.PhysicalDevice, s *extendedF
 		PNext: (*uintptr)(unsafe.Pointer(&vulkan12)),
 	}
 	i.cmds.GetPhysicalDeviceFeatures2(device, &features2)
-	return vulkan12.DrawIndirectCount != 0
+	s.drawIndirectCount = vulkan12.DrawIndirectCount != 0
+	s.textureIndexing = vulkan12.ShaderSampledImageArrayNonUniformIndexing != 0
+}
+
+// bindlessTextures reports whether shaders can index an array of sampled
+// textures with a value that differs between pixels. Every slot is always
+// filled and a bind group never changes, so partially bound and
+// update-after-bind descriptors are not needed.
+func (s *extendedFeatureSupport) bindlessTextures() bool {
+	return s.textureIndexing && s.core.ShaderSampledImageArrayDynamicIndexing != 0
 }
 
 // extendedWebGPUFeatures returns the features decided by the pNext feature
@@ -528,7 +542,7 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 	if features2.PNext != nil {
 		i.cmds.GetPhysicalDeviceFeatures2(device, &features2)
 	}
-	s.drawIndirectCount = i.queryDrawIndirectCount(device, s)
+	s.queryVulkan12(i, device)
 	s.subgroup = i.subgroupProperties(device, s)
 	s.asProperties = i.accelerationStructureProperties(device, s)
 	return s
@@ -646,7 +660,8 @@ const enableableFeatures = gputypes.Features(gputypes.FeatureShaderF16) |
 	gputypes.Features(gputypes.FeatureSubgroupOperations) |
 	gputypes.Features(gputypes.FeatureSubgroupBarrier) |
 	gputypes.Features(gputypes.FeatureSubgroupVertex) |
-	gputypes.Features(gputypes.FeatureRayQuery)
+	gputypes.Features(gputypes.FeatureRayQuery) |
+	nativefeature.All
 
 // unsupportedRequest returns the requested features Open enables that the
 // adapter does not offer.
@@ -707,6 +722,7 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 	// Vulkan 1.2, so bufferDeviceAddress always goes in the Vulkan 1.2 struct.
 	rayQuery := requested.Contains(gputypes.FeatureRayQuery)
 	vulkan12 := s.apiVersion >= vkMakeVersion(1, 2, 0)
+	bindless := requested.Contains(nativefeature.BindlessTextures)
 	drawIndirectCount := vulkan12 && s.drawIndirectCount &&
 		requested.Contains(gputypes.FeatureMultiDrawIndirectCount)
 
@@ -722,10 +738,11 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 		*tail = (*uintptr)(ptr)
 		tail = next
 	}
-	if timelineSemaphore || drawIndirectCount || (vulkan12 && (f16 || int64Atomics || rayQuery)) {
+	if timelineSemaphore || drawIndirectCount || (vulkan12 && (f16 || int64Atomics || rayQuery || bindless)) {
 		c.vulkan12.TimelineSemaphore = boolToVk(timelineSemaphore)
 		c.vulkan12.DrawIndirectCount = boolToVk(drawIndirectCount)
 		c.vulkan12.BufferDeviceAddress = boolToVk(vulkan12 && rayQuery)
+		c.vulkan12.ShaderSampledImageArrayNonUniformIndexing = boolToVk(vulkan12 && bindless)
 		c.vulkan12.ShaderFloat16 = boolToVk(vulkan12 && f16)
 		c.vulkan12.ShaderBufferInt64Atomics = boolToVk(vulkan12 && int64Atomics)
 		c.vulkan12.ShaderSharedInt64Atomics = boolToVk(vulkan12 && int64Atomics)

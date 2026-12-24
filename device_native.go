@@ -194,13 +194,23 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*BindGroup, error) 
 			}
 			entries[i] = entry
 		}
-		bgDesc = &device.BindGroupDescriptor{Label: desc.Label, Layout: layout, Entries: entries}
+		arrays := core.Convert(desc.TextureArrays, textureArray)
+		bgDesc = &device.BindGroupDescriptor{Label: desc.Label, Layout: layout, Entries: entries, Arrays: arrays}
 	}
 	impl, err := d.impl.CreateBindGroup(bgDesc)
 	if err != nil {
 		return nil, err
 	}
 	return &BindGroup{impl: impl}, nil
+}
+
+// bindingArray converts one array binding of a layout.
+func bindingArray(a BindingArray) hal.BindingArray { return hal.BindingArray(a) }
+
+// textureArray unwraps the views of one array binding. A nil view stays nil for
+// the device to refuse.
+func textureArray(a TextureArray) device.TextureArray {
+	return device.TextureArray{Binding: a.Binding, Views: core.Convert(a.Views, textureViewImpl)}
 }
 
 // bindGroupEntry converts one public bind group entry into the device-local
@@ -534,4 +544,14 @@ func (d *Device) XeSSProvider() string {
 		return v.XeSSProvider()
 	}
 	return ""
+}
+
+// MaxBindingArrayTextures returns how many textures the arrays of one bind
+// group layout may hold together. It is 0 on a device that was opened without
+// FeatureBindlessTextures.
+func (d *Device) MaxBindingArrayTextures() uint32 {
+	if d == nil {
+		return 0
+	}
+	return d.impl.MaxBindingArrayTextures()
 }

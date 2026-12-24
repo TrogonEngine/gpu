@@ -103,6 +103,9 @@ type CommandEncoderDescriptor struct {
 type BindGroupLayoutDescriptor struct {
 	Label   string
 	Entries []gputypes.BindGroupLayoutEntry
+	// Arrays turns texture entries into arrays. It needs
+	// FeatureBindlessTextures.
+	Arrays []BindingArray
 }
 
 // BindGroupDescriptor describes a bind group.
@@ -110,6 +113,9 @@ type BindGroupDescriptor struct {
 	Label   string
 	Layout  *BindGroupLayout
 	Entries []BindGroupEntry
+	// TextureArrays fills the array bindings of the layout, one element for
+	// each. Entries leaves those bindings out.
+	TextureArrays []TextureArray
 }
 
 // BindGroupEntry describes a single resource binding in a bind group.

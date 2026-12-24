@@ -418,7 +418,7 @@ var commandEncoderDescriptorDrift = DriftSpec{
 // BindGroupLayoutDescriptor — PURE (descriptor.go:244-249). Entries is a
 // gputypes slice shared by both sides, hence one leaf (rule 5).
 var bindGroupLayoutDescriptorDrift = DriftSpec{
-	Mappings: same("Label", "Entries"),
+	Mappings: same("Label", "Entries", "Arrays.Binding", "Arrays.Count"),
 }
 
 // StencilFaceState — PURE (descriptor.go:295-297). Value-in-parent pair.

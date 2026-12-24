@@ -683,6 +683,9 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 	if err := core.ValidateBindGroupLayoutDescriptor(halDesc, d.core.Limits); err != nil {
 		return nil, err
 	}
+	if err := core.ValidateBindingArrayLayout(halDesc, d.core.Features, d.MaxBindingArrayTextures()); err != nil {
+		return nil, err
+	}
 
 	var rays rayBindings
 	if err := rays.add(halDesc.Entries, d.core.Features, d.core.Limits); err != nil {
@@ -704,7 +707,7 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 		}
 	}
 
-	return resource.NewBindGroupLayout(halLayout, d, entriesCopy), nil
+	return resource.NewBindGroupLayout(halLayout, d, entriesCopy).WithArrays(snapshotArrays(halDesc.Arrays)), nil
 }
 
 // CreatePipelineLayout creates a pipeline layout. The HAL layout handles and
@@ -817,15 +820,20 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		halEntries[i] = bindGroupEntryToHAL(entry)
 	}
 
+	halArrays, err := d.halTextureArrays(desc)
+	if err != nil {
+		return nil, err
+	}
 	halDesc := &hal.BindGroupDescriptor{
-		Label:   desc.Label,
-		Layout:  desc.Layout.HAL(),
-		Entries: halEntries,
+		Label:         desc.Label,
+		Layout:        desc.Layout.HAL(),
+		Entries:       halEntries,
+		TextureArrays: halArrays,
 	}
 
 	bufferInfos, samplerInfos, textureInfos := buildBindGroupValidationInfos(desc.Entries)
 
-	if err := core.ValidateBindGroupDescriptor(halDesc, desc.Layout.Entries(), bufferInfos, samplerInfos, textureInfos, d.core.Limits, d.core.Features); err != nil {
+	if err := core.ValidateBindGroupDescriptor(halDesc, scalarEntries(desc.Layout), bufferInfos, samplerInfos, textureInfos, d.core.Limits, d.core.Features); err != nil {
 		return nil, err
 	}
 
@@ -845,14 +853,20 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 	lateInfos := buildLateBufferBindingInfos(desc.Layout.Entries(), desc.Entries)
 
 	// Collect buffer and texture references for submit-time validation (VAL-A6).
-	boundBuffers, boundTextures := collectBindGroupResources(desc.Entries)
+	usages := buildBindGroupUsages(desc.Layout.Entries(), desc.Entries)
+	held := desc.Entries
+	if views := arrayViews(desc.Arrays); len(views) > 0 {
+		addArrayUsages(usages, views)
+		held = append(slices.Clone(held), views...)
+	}
+	boundBuffers, boundTextures := collectBindGroupResources(held)
 
 	// Initialize ResourceRef with onZero callback for refcount-driven destruction.
 	// The bind group keeps its texture views, their textures and its samplers
 	// alive until its HAL bind group is destroyed, as Rust wgpu-core's BindGroup
 	// holds an Arc of each (VUID-vkDestroySampler-sampler-01082).
 	halBG := halGroup
-	heldRefs := cloneBindGroupResourceRefs(desc.Entries)
+	heldRefs := cloneBindGroupResourceRefs(held)
 	destroy := func() {
 		halDevice.DestroyBindGroup(halBG)
 		for _, ref := range heldRefs {
@@ -879,7 +893,7 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		Ref:                    core.NewKindResourceRef(core.ResourceKindBindGroup, desc.Label, bgOnZero),
 		BoundBuffers:           boundBuffers,
 		BoundTextures:          boundTextures,
-		Usages:                 buildBindGroupUsages(desc.Layout.Entries(), desc.Entries),
+		Usages:                 usages,
 	}), nil
 }
 

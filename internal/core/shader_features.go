@@ -10,6 +10,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/valid"
 	"github.com/trogonengine/shader/wgsl"
@@ -164,6 +165,7 @@ var nagaCapabilityFeatures = []nagaCapabilityFeature{
 	{valid.CapShaderInt16, "SHADER_INT16", gputypes.FeatureShaderI16},                                                    // lib.rs:27-30
 	{valid.CapPrimitiveIndex, "PRIMITIVE_INDEX", gputypes.FeaturePrimitiveIndex},                                         // lib.rs:31-34
 	{valid.CapAccelerationStructureBindingArray, "ACCELERATION_STRUCTURE_BINDING_ARRAY", gputypes.FeatureASBindingArray}, // lib.rs:71-74
+	{valid.CapTextureAndSamplerBindingArray, "TEXTURE_AND_SAMPLER_BINDING_ARRAY", nativefeature.BindlessTextures},        // lib.rs:35-38
 	{valid.CapEarlyDepthTest, "EARLY_DEPTH_TEST", gputypes.FeatureShaderEarlyDepthTest},                                  // lib.rs:80-83
 	{valid.CapShaderInt64, "SHADER_INT64", gputypes.FeatureShaderInt64},                                                  // lib.rs:84-87
 	{valid.CapShaderInt64AtomicMinMax, "SHADER_INT64_ATOMIC_MIN_MAX", gputypes.FeatureShaderInt64AtomicMinMax},           // lib.rs:88-93

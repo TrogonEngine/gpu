@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1128,7 +1129,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 	for _, entry := range desc.Entries {
 		binding := vk.DescriptorSetLayoutBinding{
 			Binding:         entry.Binding,
-			DescriptorCount: 1,
+			DescriptorCount: bindingCount(desc.Arrays, entry.Binding),
 			StageFlags:      shaderStagesToVk(entry.Visibility),
 		}
 
@@ -1156,7 +1157,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 			counts.Samplers++
 		case entry.Texture != nil:
 			binding.DescriptorType = vk.DescriptorTypeSampledImage
-			counts.SampledImages++
+			counts.SampledImages += binding.DescriptorCount
 		case entry.StorageTexture != nil:
 			binding.DescriptorType = vk.DescriptorTypeStorageImage
 			counts.StorageImages++
@@ -1193,8 +1194,10 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 		return nil, fmt.Errorf("vulkan: vkCreateDescriptorSetLayout failed: %d", result)
 	}
 
+	counts.dedicated = len(desc.Arrays) > 0
 	bgl := &BindGroupLayout{
 		handle:        layout,
+		arrays:        slices.Clone(desc.Arrays),
 		counts:        counts,
 		bindingTypes:  bindingTypes,
 		computeAccess: computeAccess,
@@ -1257,6 +1260,9 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 		// Free the set on error
 		_ = d.descriptorAllocator.Free(pool, set)
 		return nil, fmt.Errorf("vulkan: failed to update descriptor set: %w", err)
+	}
+	if len(desc.TextureArrays) > 0 {
+		d.writeTextureArrays(set, desc.TextureArrays, vkLayout.arrays)
 	}
 
 	return &BindGroup{
