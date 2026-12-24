@@ -134,7 +134,9 @@ func (sc *Swapchain) setLatencyMode(mode hal.LatencyMode) error {
 		LowLatencyBoost:   boolToVk(mode.Boost),
 		MinimumIntervalUs: uint32(mode.MinInterval.Microseconds()),
 	}
+	sc.hostMu.Lock()
 	result := sc.device.cmds.SetLatencySleepModeNV(sc.device.handle, sc.handle, &info)
+	sc.hostMu.Unlock()
 	runtime.KeepAlive(&info)
 	if result != vk.Success {
 		return mapVulkanResult("vkSetLatencySleepModeNV", result)
@@ -169,7 +171,9 @@ func (s *Surface) BeginLatencyFrame() (uint64, error) {
 		SignalSemaphore: t.fence.timelineSemaphore,
 		Value:           t.fence.nextSignalValue(),
 	}
-	result := d.cmds.LatencySleepNV(d.handle, sc.handle, &info)
+	sc.hostMu.Lock()
+	result := d.cmds.LatencySleepNV(d.handle, sc.handle, &info) // the wait is below
+	sc.hostMu.Unlock()
 	runtime.KeepAlive(&info)
 	if result != vk.Success {
 		return frame, mapVulkanResult("vkLatencySleepNV", result)
@@ -199,7 +203,9 @@ func (sc *Swapchain) markLatency(frame uint64, marker vk.LatencyMarkerNV) {
 		return // BeginLatencyFrame numbers from 1
 	}
 	info := vk.SetLatencyMarkerInfoNV{SType: vk.StructureTypeSetLatencyMarkerInfoNv, PresentID: frame, Marker: marker}
+	sc.hostMu.Lock()
 	sc.device.cmds.SetLatencyMarkerNV(sc.device.handle, sc.handle, &info)
+	sc.hostMu.Unlock()
 	runtime.KeepAlive(&info)
 }
 
@@ -242,7 +248,9 @@ func (s *Surface) LatencyReport(after uint64) (hal.LatencyReport, bool) {
 		timings[i].SType = vk.StructureTypeLatencyTimingsFrameReportNv
 	}
 	info := vk.GetLatencyMarkerInfoNV{SType: vk.StructureTypeGetLatencyMarkerInfoNv, TimingCount: latencyReports, PTimings: &timings[0]}
+	sc.hostMu.Lock()
 	sc.device.cmds.GetLatencyTimingsNV(sc.device.handle, sc.handle, &info)
+	sc.hostMu.Unlock()
 	runtime.KeepAlive(&info)
 	return latencyReportAfter(timings[:min(info.TimingCount, latencyReports)], after)
 }

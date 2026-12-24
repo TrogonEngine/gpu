@@ -4,6 +4,7 @@ package vulkan
 
 import (
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -139,4 +140,57 @@ func TestSealTexture(t *testing.T) {
 		t.Error("an image without work was sealed")
 	}
 	q.deactivateSwapchain(sc)
+}
+
+// The driver may not get a call on a swapchain while another goroutine
+// acquires from it or presents it, not even one that only reads.
+func TestLatencyCallsWaitForPresent(t *testing.T) {
+	s, driver := newFakeAcquireSurface(t)
+	sc := s.swapchain
+	sc.surface, sc.latency = s, true
+	s.latency.frame.Store(1)
+	var inside atomic.Bool
+	var calls, overlaps atomic.Int32
+	entered := make(chan struct{})
+	slow := func() uintptr {
+		inside.Store(true)
+		entered <- struct{}{}
+		time.Sleep(30 * time.Millisecond)
+		inside.Store(false)
+		return 0
+	}
+	quick := func(_, _, _ uintptr) uintptr {
+		calls.Add(1)
+		if inside.Load() {
+			overlaps.Add(1)
+		}
+		return 0
+	}
+	driver.set(t, s.device.cmds, "acquireNextImageKHR", func(_, _, _, _, _, _ uintptr) uintptr { return slow() })
+	driver.set(t, s.device.cmds, "queuePresentKHR", func(_, _ uintptr) uintptr { return slow() })
+	for _, name := range []string{"setLatencyMarkerNV", "getLatencyTimingsNV", "setLatencySleepModeNV"} {
+		driver.set(t, s.device.cmds, name, quick)
+	}
+	during := func(call func() error) {
+		t.Helper()
+		done := make(chan error)
+		go func() { done <- call() }()
+		<-entered
+		s.MarkLatency(hal.LatencySimulationStart)
+		s.LatencyReport(0)
+		if err := sc.setLatencyMode(hal.LatencyMode{Track: true}); err != nil {
+			t.Error(err)
+		}
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	during(func() error { _, err := s.AcquireTexture(nil); return err })
+	sc.acquireUsed, sc.sealed = true, true
+	sc.imageLayouts[0] = vk.ImageLayoutPresentSrcKhr
+	sc.presentPools[0] = presentSemaphorePool{semaphores: []vk.Semaphore{31}, used: 1}
+	during(func() error { return sc.present(s.device.queue, nil) })
+	if calls.Load() < 6 || overlaps.Load() != 0 {
+		t.Errorf("%d of %d calls came during an acquire or a present", overlaps.Load(), calls.Load())
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"sync"
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
@@ -87,6 +88,12 @@ type Swapchain struct {
 	latency       bool
 	lastPresentID uint64
 	imageFrame    uint64 // the frame that acquired the current image, or zero
+
+	// hostMu is held during every driver call that uses the swapchain while it
+	// may be shown. One goroutine may present a frame while another one marks
+	// the times of the next, and vkQueuePresentKHR and vkAcquireNextImageKHR
+	// want the swapchain for themselves, also from calls that only read it.
+	hostMu sync.Mutex
 
 	// sealed: the current image is finished (Surface.SealTexture), and the
 	// swapchain is not in Queue.activeSwapchains although it has an image.
@@ -1140,7 +1147,9 @@ func (sc *Swapchain) acquireNextImage() (*SwapchainTexture, bool, error) {
 	// where the Vulkan driver is using a DXGI swapchain" (issues #8310, #8354).
 	fence := sc.acquireFence
 	var imageIndex uint32
+	sc.hostMu.Lock()
 	result := vkAcquireNextImageKHR(sc.device, sc.handle, timeout, acquireSem, fence, &imageIndex)
+	sc.hostMu.Unlock()
 
 	switch result {
 	case vk.Success, vk.SuboptimalKhr:
@@ -1342,7 +1351,9 @@ func (sc *Swapchain) present(queue *Queue, damageRects []image.Rectangle) error 
 		sc.markLatency(frame, vk.LatencyMarkerPresentStartNv)
 	}
 
+	sc.hostMu.Lock()
 	result := vkQueuePresentKHR(queue, &presentInfo)
+	sc.hostMu.Unlock()
 	runtime.KeepAlive(presentID)
 	if frame != 0 {
 		sc.markLatency(frame, vk.LatencyMarkerPresentEndNv)
