@@ -250,6 +250,12 @@ func (p *RenderPipeline) PassContext() core.RenderPassContext {
 	return p.passContext
 }
 
+// ShadingRate reports whether the pipeline is for passes with a shading rate
+// texture.
+func (p *RenderPipeline) ShadingRate() bool {
+	return p != nil && p.passContext.ShadingRate
+}
+
 // WritesDepth reports whether the pipeline writes the depth aspect.
 func (p *RenderPipeline) WritesDepth() bool {
 	return p != nil && p.writesDepth

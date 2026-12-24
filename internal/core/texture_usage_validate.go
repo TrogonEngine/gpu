@@ -4,6 +4,7 @@ package core
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // ValidateTextureUsageFlags validates texture usage flag combinations at creation time.
@@ -17,7 +18,7 @@ func ValidateTextureUsageFlags(
 	sampleCount uint32,
 	format gputypes.TextureFormat,
 ) error {
-	if usage.ContainsUnknownBits() {
+	if nativefeature.UnknownTextureUsage(usage) {
 		return &CreateTextureError{
 			Kind: CreateTextureErrorInvalidUsage,
 		}

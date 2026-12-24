@@ -9,6 +9,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // TextureUses represents internal texture usage states for tracking.
@@ -26,16 +27,17 @@ type TextureUses uint32
 // Texture usage flags for state tracking.
 const (
 	TextureUsesNone              TextureUses = 0
-	TextureUsesUninitialized     TextureUses = 1 << 0 // Unknown/junk contents
-	TextureUsesPresent           TextureUses = 1 << 1 // Ready for surface presentation
-	TextureUsesCopySrc           TextureUses = 1 << 2 // Source of a hardware copy
-	TextureUsesCopyDst           TextureUses = 1 << 3 // Destination of a hardware copy
-	TextureUsesResource          TextureUses = 1 << 4 // Read-only sampled or fetched
-	TextureUsesColorTarget       TextureUses = 1 << 5 // Render pass color target
-	TextureUsesDepthStencilRead  TextureUses = 1 << 6 // Read-only depth/stencil
-	TextureUsesDepthStencilWrite TextureUses = 1 << 7 // Read-write depth/stencil
-	TextureUsesStorageRead       TextureUses = 1 << 8 // Storage texture read-only
-	TextureUsesStorageWrite      TextureUses = 1 << 9 // Storage texture write-only
+	TextureUsesUninitialized     TextureUses = 1 << 0  // Unknown/junk contents
+	TextureUsesPresent           TextureUses = 1 << 1  // Ready for surface presentation
+	TextureUsesCopySrc           TextureUses = 1 << 2  // Source of a hardware copy
+	TextureUsesCopyDst           TextureUses = 1 << 3  // Destination of a hardware copy
+	TextureUsesResource          TextureUses = 1 << 4  // Read-only sampled or fetched
+	TextureUsesColorTarget       TextureUses = 1 << 5  // Render pass color target
+	TextureUsesDepthStencilRead  TextureUses = 1 << 6  // Read-only depth/stencil
+	TextureUsesDepthStencilWrite TextureUses = 1 << 7  // Read-write depth/stencil
+	TextureUsesStorageRead       TextureUses = 1 << 8  // Storage texture read-only
+	TextureUsesStorageWrite      TextureUses = 1 << 9  // Storage texture write-only
+	TextureUsesShadingRate       TextureUses = 1 << 10 // Shading rates of a render pass
 )
 
 // textureUsesNames names each texture usage flag, in flag order.
@@ -53,6 +55,7 @@ var textureUsesNames = [...]struct {
 	{TextureUsesDepthStencilWrite, "DepthStencilWrite"},
 	{TextureUsesStorageRead, "StorageRead"},
 	{TextureUsesStorageWrite, "StorageWrite"},
+	{TextureUsesShadingRate, "ShadingRate"},
 }
 
 // String names the usages, as "ColorTarget" or "Resource|StorageRead", and
@@ -81,14 +84,16 @@ const textureUsesInclusive = TextureUsesCopySrc | TextureUsesResource |
 
 // textureUsesExclusive is the combination of states that require sole access.
 // Reference: wgpu-types TextureUses::EXCLUSIVE
-const textureUsesExclusive = TextureUsesCopyDst | TextureUsesColorTarget |
+//
+// ShadingRate is a read, but in an image layout that no other read shares.
+const textureUsesExclusive = TextureUsesShadingRate | TextureUsesCopyDst | TextureUsesColorTarget |
 	TextureUsesDepthStencilWrite | TextureUsesStorageWrite | TextureUsesPresent
 
 // textureUsesOrdered is the combination of usages guaranteed to be ordered
 // by hardware. If a texture stays in an ordered state between operations, no
 // barrier is needed.
 // Reference: wgpu-types TextureUses::ORDERED
-const textureUsesOrdered = textureUsesInclusive | TextureUsesColorTarget |
+const textureUsesOrdered = textureUsesInclusive | TextureUsesShadingRate | TextureUsesColorTarget |
 	TextureUsesDepthStencilWrite | TextureUsesStorageRead
 
 // IsReadOnly returns true if the usage contains only read-only operations.
@@ -191,6 +196,9 @@ func (u TextureUses) ToTextureUsage() gputypes.TextureUsage {
 	}
 	if u&(TextureUsesColorTarget|TextureUsesDepthStencilWrite) != 0 {
 		result |= gputypes.TextureUsageRenderAttachment
+	}
+	if u&TextureUsesShadingRate != 0 {
+		result |= nativefeature.TextureUsageShadingRate
 	}
 
 	return result

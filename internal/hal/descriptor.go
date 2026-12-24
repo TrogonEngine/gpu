@@ -467,6 +467,10 @@ type RenderPipelineDescriptor struct {
 
 	// Fragment is the fragment stage (optional for depth-only passes).
 	Fragment *FragmentState
+
+	// ShadingRate is set for the pipelines of passes with a
+	// RenderPassDescriptor.ShadingRate view.
+	ShadingRate bool
 }
 
 // VertexState describes the vertex shader stage.
@@ -607,6 +611,10 @@ type RenderPassDescriptor struct {
 	// OcclusionQuerySet is the occlusion query set that the pass's
 	// BeginOcclusionQuery and EndOcclusionQuery write (optional).
 	OcclusionQuerySet QuerySet
+
+	// ShadingRate holds the shading rate of each tile (optional). Core sets
+	// it only on a ShadingRateDevice.
+	ShadingRate TextureView
 
 	// Hold asks a RenderPassHolder to keep the pass back until
 	// ReleaseRenderPass. Core sets it only after CanHoldRenderPass said yes.

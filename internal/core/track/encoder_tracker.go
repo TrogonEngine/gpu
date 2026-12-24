@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // Usage scopes versus command-buffer trackers
@@ -371,6 +372,9 @@ func TextureUsesFromUsage(usage gputypes.TextureUsage, depthStencil bool) Textur
 		default:
 			uses |= TextureUsesColorTarget
 		}
+	}
+	if usage&nativefeature.TextureUsageShadingRate != 0 {
+		uses |= TextureUsesShadingRate
 	}
 	return uses
 }

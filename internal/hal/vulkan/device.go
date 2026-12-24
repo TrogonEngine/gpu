@@ -21,6 +21,7 @@ import (
 	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/ir"
@@ -102,6 +103,10 @@ type Device struct {
 	// calls, barriers included, into the encoder's command list and make
 	// them with one batched call (CommandEncoder.computeBatch).
 	barrier2 bool
+
+	// shadingRateTile is what a texel of a shading rate image covers, and
+	// zero without nativefeature.VariableRateShading (shading_rate.go).
+	shadingRateTile vk.Extent2D
 
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain
@@ -995,7 +1000,7 @@ func (d *Device) CreateTextureView(texture hal.Texture, desc *hal.TextureViewDes
 // viewCapableUsages are the texture usages a VkImageView can serve: every
 // other usage is a transfer.
 const viewCapableUsages = gputypes.TextureUsageTextureBinding | gputypes.TextureUsageStorageBinding |
-	gputypes.TextureUsageRenderAttachment
+	gputypes.TextureUsageRenderAttachment | nativefeature.TextureUsageShadingRate
 
 // mipLevelExtent returns the extent of mip level mip of a texture of the
 // given mip-0 size: each dimension halves per level, down to 1. A view's
@@ -2055,6 +2060,7 @@ func (d *Device) Destroy() {
 func (d *Device) GetRenderPassCache() *RenderPassCache {
 	if d.renderPassCache == nil {
 		d.renderPassCache = NewRenderPassCache(d.handle, d.cmds)
+		d.renderPassCache.rateTile = d.shadingRateTile
 	}
 	return d.renderPassCache
 }

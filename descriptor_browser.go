@@ -188,6 +188,9 @@ type RenderPipelineDescriptor struct {
 	// 32 bits are used.
 	Multisample gputypes.MultisampleState
 	Fragment    *FragmentState
+	// ShadingRate needs FeatureVariableRateShading, which no browser has. It
+	// is not used.
+	ShadingRate bool
 }
 
 // VertexState describes the vertex shader stage.
@@ -239,6 +242,9 @@ type RenderPassDescriptor struct {
 	Label                  string
 	ColorAttachments       []RenderPassColorAttachment
 	DepthStencilAttachment *RenderPassDepthStencilAttachment
+	// ShadingRate needs FeatureVariableRateShading, which no browser has. It
+	// is not used.
+	ShadingRate *TextureView
 }
 
 // RenderPassColorAttachment describes a color attachment.

@@ -228,6 +228,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		supportsHDRMetadata:        a.ext.extensions["VK_EXT_hdr_metadata"],
 		supports2DViewsOf3D:        a.ext.has2DViewsOf3D(),
 		depthClipControl:           a.ext.depthClipControl(),
+		shadingRateTile:            a.ext.enabledShadingRateTile(requested),
 		depthBiasExact:             chain.depthBias.DepthBiasExact != 0,
 		barrier2:                   chain.sync2.Synchronization2 != 0 && deviceCmds.HasPipelineBarrier2(),
 		spirvOptions:               spirvOptions(a.properties.ApiVersion, a.ext),

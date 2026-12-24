@@ -5,6 +5,7 @@ package core
 import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 func isBCFormat(format gputypes.TextureFormat) bool {
@@ -67,12 +68,18 @@ func validateTextureFormatFeatures(
 		}
 	}
 
-	return nil
+	return validateShadingRateTexture(format, usage, features)
 }
 
 // validateRenderPipelineFormatFeatures checks format-related feature gates (VAL-C5, VAL-C10, VAL-C13).
 func validateRenderPipelineFormatFeatures(desc *hal.RenderPipelineDescriptor, features gputypes.Features) error {
 	label := desc.Label
+
+	if desc.ShadingRate {
+		if err := RequireFeature(features, nativefeature.VariableRateShading, "CreateRenderPipeline"); err != nil {
+			return err
+		}
+	}
 
 	// VAL-C5: Unclipped depth requires FeatureDepthClipControl.
 	if desc.Primitive.UnclippedDepth {

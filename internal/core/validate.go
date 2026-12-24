@@ -9,6 +9,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/pipeconst"
 )
 
@@ -66,7 +67,7 @@ func ValidateTextureDescriptor(desc *hal.TextureDescriptor, limits gputypes.Limi
 	}
 
 	// Usage must not contain unknown bits.
-	if desc.Usage.ContainsUnknownBits() {
+	if nativefeature.UnknownTextureUsage(desc.Usage) {
 		return &CreateTextureError{
 			Kind:  CreateTextureErrorInvalidUsage,
 			Label: label,
@@ -1331,6 +1332,10 @@ type RenderPassContext struct {
 	// SampleCount is the sample count of the attachments.
 	// All attachments must share the same sample count.
 	SampleCount uint32
+
+	// ShadingRate is set when the pass has a shading rate texture. It is part
+	// of what makes render passes compatible in Vulkan.
+	ShadingRate bool
 }
 
 // CheckCompatible validates that a render pipeline's pass context is
@@ -1381,6 +1386,11 @@ func (ctx *RenderPassContext) CheckCompatible(pipeline *RenderPassContext, pipel
 			PipelineLabel:  pipelineLabel,
 			PipelineFormat: pipeline.DepthStencilFormat.String(),
 			PassFormat:     ctx.DepthStencilFormat.String(),
+		}
+	}
+	if pipeline.ShadingRate != ctx.ShadingRate {
+		return &RenderPassCompatibilityError{
+			Kind: RenderPassCompatibilityErrorShadingRate, PipelineLabel: pipelineLabel, PipelineShadingRate: pipeline.ShadingRate,
 		}
 	}
 
@@ -1530,6 +1540,7 @@ func validateRenderPassDescriptorInto(desc *RenderPassDescriptor, limits gputype
 	} else {
 		ctx.SampleCount = 1
 	}
+	ctx.ShadingRate = desc.ShadingRate != nil
 
 	return nil
 }

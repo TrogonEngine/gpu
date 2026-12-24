@@ -1529,6 +1529,7 @@ func makeLateSizedBufferGroups(
 // the WRITES_DEPTH / WRITES_STENCIL flags).
 func renderPipelineTargets(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) (ctx core.RenderPassContext, writesDepth, writesStencil bool) {
 	ctx.SampleCount = max(halDesc.Multisample.Count, 1)
+	ctx.ShadingRate = halDesc.ShadingRate
 	if extras.HasFragment {
 		ctx.ColorFormats = make([]gputypes.TextureFormat, len(extras.FragmentTargets))
 		for i := range extras.FragmentTargets {

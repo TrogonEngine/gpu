@@ -150,6 +150,9 @@ type extendedFeatureSupport struct {
 	accelerationStructure *vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQueryFeatures      *vk.PhysicalDeviceRayQueryFeaturesKHR
 	asProperties          *vk.PhysicalDeviceAccelerationStructurePropertiesKHR
+	// shadingRateTile is not zero where nativefeature.VariableRateShading is
+	// supported (shading_rate.go).
+	shadingRateTile vk.Extent2D
 }
 
 // subgroupFeatures returns the subgroup features as Rust wgpu-hal decides
@@ -374,6 +377,7 @@ func (s *extendedFeatureSupport) shaderCapabilityFeatures() gputypes.Features {
 	set(gputypes.FeatureRayQuery, s.rayQuery())
 	set(nativefeature.BindlessTextures, s.bindlessTextures())
 	set(nativefeature.AsyncCompute, s.asyncCompute)
+	set(nativefeature.VariableRateShading, s.shadingRateTile.Width != 0)
 	return result | s.subgroupFeatures()
 }
 
@@ -551,6 +555,7 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 	s.queryVulkan12(i, device)
 	s.subgroup = i.subgroupProperties(device, s)
 	s.asProperties = i.accelerationStructureProperties(device, s)
+	s.shadingRateTile = i.queryShadingRate(device, s)
 	return s
 }
 
@@ -703,6 +708,7 @@ type deviceFeatureChain struct {
 	// Ray query (deviceFeatureChain.enableRayQuery).
 	accelerationStructure vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
+	shadingRate           vk.PhysicalDeviceFragmentShadingRateFeaturesKHR
 }
 
 // enable fills c with the features to create the device with and returns
@@ -792,6 +798,12 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 	}
 	if rayQuery {
 		extensions = append(extensions, c.enableRayQuery(link)...)
+	}
+	if requested.Contains(nativefeature.VariableRateShading) {
+		extensions = append(extensions, s.shadingRateExtensions()...)
+		c.shadingRate.PipelineFragmentShadingRate = vk.Bool32(vk.True)
+		c.shadingRate.AttachmentFragmentShadingRate = vk.Bool32(vk.True)
+		link(vk.StructureTypePhysicalDeviceFragmentShadingRateFeaturesKhr, &c.shadingRate.SType, &c.shadingRate.PNext, unsafe.Pointer(&c.shadingRate))
 	}
 	// Robustness is enabled wherever supported, whatever was requested, as
 	// Rust does: the SPIR-V bounds-check policies rely on it (spirvOptions).

@@ -384,6 +384,7 @@ func renderPipelineDescriptorFromHAL(h *hal.RenderPipelineDescriptor) RenderPipe
 		Primitive:    copyPrimitiveState(h.Primitive),
 		DepthStencil: depthStencilStateFromHAL(h.DepthStencil),
 		Multisample:  h.Multisample,
+		ShadingRate:  h.ShadingRate,
 	}
 	if h.Fragment != nil {
 		descriptor.Fragment = &FragmentState{

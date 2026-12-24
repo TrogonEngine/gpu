@@ -70,7 +70,7 @@ pools (#32), the software backend (#34 to #46) and the Vulkan buddy allocator (#
 | W3 | `layout: "auto"` and `getBindGroupLayout` for render and compute pipelines | Missing: a pipeline needs an explicit layout | `pipeline.go`, `internal/device`, `internal/core` (layout from shader reflection) | Pipelines built with no layout bind and draw in the suite |
 | W4 | Per-format capability query (`GetTextureFormatFeatures`) | Missing | `adapter_native.go`, `internal/instance`, HAL adapters | Unit tests per backend; compare with `vulkaninfo` |
 | W5 | Ray queries in the public API (gogpu/wgpu#369), Vulkan first. The RTX 3070 Ti advertises `FeatureRayQuery`. | HAL only | `docs/RAY-TRACING.md`, root, `internal/core/ray_tracing.go`, `internal/hal/vulkan/raytracing.go` | Ray-query readback on the RTX 3070 Ti under validation |
-| W6 | Bindless (descriptor indexing), async compute queues, mesh shaders | Bindless textures and async compute done | `internal/hal/vulkan`, `internal/core` | One readback test per feature on the RTX 3070 Ti |
+| W6 | Bindless (descriptor indexing), async compute queues, mesh shaders | Bindless textures, async compute and shading rates done | `internal/hal/vulkan`, `internal/core` | One readback test per feature on the RTX 3070 Ti |
 | W7 | GLES on Linux cannot open a headless device ("adapter has no GL context"), so the suite skips GLES here | Gap | `internal/hal/gles` (EGL surfaceless or pbuffer context) | Suite runs its GLES cases on Mesa |
 
 ### Cannot be checked on this machine
@@ -355,6 +355,7 @@ Target: stable, documented, conformant WebGPU implementation in Pure Go.
 - [ ] Ray tracing pipelines (VK_KHR_ray_tracing_pipeline) — future, after ray query stabilization
 - [x] Bindless textures on Vulkan (descriptor indexing, `docs/BINDLESS.md`)
 - [x] A second queue for compute work on Vulkan (`docs/ASYNC-COMPUTE.md`)
+- [x] Variable rate shading on Vulkan, per draw and per tile (`docs/SHADING-RATE.md`)
 - [ ] Mesh shaders (VK_EXT_mesh_shader)
 - [ ] Video decode/encode (VK_KHR_video_queue)
 

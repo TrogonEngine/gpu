@@ -214,6 +214,7 @@ func encoderRenderPassDescriptor(desc *RenderPassDescriptor, out *encoder.Render
 			EndOfPassWriteIndex:       writes.EndOfPassWriteIndex,
 		}
 	}
+	out.ShadingRate = encoderTextureView(desc.ShadingRate)
 	if desc.OcclusionQuerySet != nil {
 		out.OcclusionQuerySet = encoderQuerySet(desc.OcclusionQuerySet)
 	}

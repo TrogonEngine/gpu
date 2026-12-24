@@ -103,6 +103,9 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	case opSetStencilReference:
 		dst.Fn = c.cmdSetStencilReference
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
+	case opSetFragmentShadingRate:
+		dst.Fn = c.cmdSetFragmentShadingRateKHR
+		setBatchArgs(dst, cb, ptr(r.data), ptr(r.data+1), 0, 0, 0, 0)
 	case opBeginRenderPass:
 		info := at[RenderPassBeginInfo](data, r.data)
 		if info.ClearValueCount > 0 {

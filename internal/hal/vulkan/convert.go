@@ -9,6 +9,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // bufferUsageToVk converts WebGPU buffer usage flags to Vulkan buffer usage flags.
@@ -74,6 +75,9 @@ func textureUsageToVk(usage gputypes.TextureUsage) vk.ImageUsageFlags {
 	}
 	if usage&gputypes.TextureUsageRenderAttachment != 0 {
 		flags |= vk.ImageUsageFlags(vk.ImageUsageColorAttachmentBit)
+	}
+	if usage&nativefeature.TextureUsageShadingRate != 0 {
+		flags |= vk.ImageUsageFlags(vk.ImageUsageFragmentShadingRateAttachmentBitKhr)
 	}
 
 	return flags

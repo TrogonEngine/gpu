@@ -367,6 +367,9 @@ type RenderPipelineDescriptor struct {
 	// 32 bits are used.
 	Multisample gputypes.MultisampleState
 	Fragment    *FragmentState
+	// ShadingRate is set for a pipeline of render passes that have a
+	// RenderPassDescriptor.ShadingRate texture, and only for those.
+	ShadingRate bool
 }
 
 // VertexState describes the vertex shader stage.
@@ -411,6 +414,7 @@ func (d *RenderPipelineDescriptor) toHAL() *hal.RenderPipelineDescriptor {
 		Primitive:    d.Primitive,
 		Multisample:  normalizeMultisample(d.Multisample),
 		DepthStencil: normalizeDepthStencilState(d.DepthStencil).toHAL(),
+		ShadingRate:  d.ShadingRate,
 	}
 
 	if d.Layout != nil && d.Layout.impl != nil {
@@ -504,6 +508,11 @@ type RenderPassDescriptor struct {
 	// GPURenderPassDescriptor.occlusionQuerySet). Optional; it must be a
 	// QueryTypeOcclusion set of the pass's device.
 	OcclusionQuerySet *QuerySet
+	// ShadingRate holds a ShadingRate for each tile of the pass (see
+	// Device.ShadingRateTileSize). Optional; the texture needs
+	// TextureUsageShadingRate, and the pipelines RenderPipelineDescriptor.
+	// ShadingRate.
+	ShadingRate *TextureView
 }
 
 // RenderPassTimestampWrites describes timestamp query writes at render pass boundaries.
@@ -583,6 +592,10 @@ func (d *RenderPassDescriptor) toHAL() *hal.RenderPassDescriptor {
 			halDS.View = ds.View.impl.ResolveHAL()
 		}
 		halDesc.DepthStencilAttachment = halDS
+	}
+
+	if d.ShadingRate != nil && d.ShadingRate.impl != nil {
+		halDesc.ShadingRate = d.ShadingRate.impl.ResolveHAL()
 	}
 
 	if qs := d.OcclusionQuerySet; qs != nil && qs.impl != nil {

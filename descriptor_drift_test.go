@@ -452,7 +452,7 @@ var renderPipelineDescriptorDrift = DriftSpec{
 		"DepthStencil.StencilBack.DepthFailOp", "DepthStencil.StencilBack.PassOp",
 		"DepthStencil.StencilReadMask", "DepthStencil.StencilWriteMask",
 		"DepthStencil.DepthBias", "DepthStencil.DepthBiasSlopeScale", "DepthStencil.DepthBiasClamp",
-		"Fragment.Module", "Fragment.EntryPoint", "Fragment.Constants", "Fragment.Targets",
+		"Fragment.Module", "Fragment.EntryPoint", "Fragment.Constants", "Fragment.Targets", "ShadingRate",
 	),
 }
 
@@ -486,7 +486,7 @@ var renderPassDescriptorDrift = DriftSpec{
 		"DepthStencilAttachment.StencilClearValue", "DepthStencilAttachment.StencilReadOnly",
 		"TimestampWrites.QuerySet", "TimestampWrites.BeginningOfPassWriteIndex",
 		"TimestampWrites.EndOfPassWriteIndex",
-		"OcclusionQuerySet",
+		"OcclusionQuerySet", "ShadingRate",
 	),
 	IgnoredOnMirrorOnly: map[string]string{
 		"Hold": "core sets it per pass for a hal.RenderPassHolder encoder; no user input",

@@ -115,6 +115,7 @@ func (p *RenderPassEncoder) SetPipeline(pl *pipeline.RenderPipeline) {
 	if pl != nil && pl == p.pipeline {
 		return
 	}
+	p.checkShadingRate(pl)
 	if !pl.SameBindings(p.pipeline) {
 		p.binder.UpdateExpectations(pl.BindGroupLayouts())
 		p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())

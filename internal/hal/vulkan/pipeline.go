@@ -324,6 +324,9 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 		vk.DynamicStateBlendConstants,
 		vk.DynamicStateStencilReference,
 	}
+	if d.shadingRateTile.Width != 0 {
+		dynamicStates = append(dynamicStates, vk.DynamicStateFragmentShadingRateKhr)
+	}
 	dynamicState := vk.PipelineDynamicStateCreateInfo{
 		SType:             vk.StructureTypePipelineDynamicStateCreateInfo,
 		DynamicStateCount: uint32(len(dynamicStates)),
@@ -340,6 +343,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	rpKey := RenderPassKey{
 		ColorCount:  len(colorFormats),
 		SampleCount: vk.SampleCountFlagBits(sampleCount),
+		ShadingRate: desc.ShadingRate,
 	}
 	for i, cf := range colorFormats {
 		if i >= hal.MaxColorAttachments {

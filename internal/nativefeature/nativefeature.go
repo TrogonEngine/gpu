@@ -17,10 +17,23 @@ const (
 	// AsyncCompute gives a device a second queue, which runs compute work
 	// beside the first one.
 	AsyncCompute gputypes.Feature = 1 << 62
+	// VariableRateShading runs the fragment shader once for a block of up to
+	// 4x4 pixels, per draw and per tile of the screen.
+	VariableRateShading gputypes.Feature = 1 << 61
 )
 
+// TextureUsageShadingRate lets a texture hold the shading rate of each tile of
+// a render pass. It needs VariableRateShading.
+const TextureUsageShadingRate gputypes.TextureUsage = 1 << 63
+
+// UnknownTextureUsage reports whether usage has a bit that neither gputypes
+// nor this package names.
+func UnknownTextureUsage(usage gputypes.TextureUsage) bool {
+	return (usage &^ TextureUsageShadingRate).ContainsUnknownBits()
+}
+
 // All is every feature of this package.
-const All = gputypes.Features(BindlessTextures | AsyncCompute)
+const All = gputypes.Features(BindlessTextures | AsyncCompute | VariableRateShading)
 
 // Name returns the name of f, whichever package defines it.
 func Name(f gputypes.Feature) string {
@@ -29,6 +42,8 @@ func Name(f gputypes.Feature) string {
 		return "BindlessTextures"
 	case AsyncCompute:
 		return "AsyncCompute"
+	case VariableRateShading:
+		return "VariableRateShading"
 	}
 	return f.String()
 }

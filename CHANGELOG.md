@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A second queue for compute work** (`FeatureAsyncCompute`, Vulkan). `Device.AsyncQueue` runs compute passes beside
   the drawing. Buffers made with `AsyncCompute` belong to both queues, and the library orders the submissions that
   share one. See `docs/ASYNC-COMPUTE.md`.
+- **Variable rate shading** (`FeatureVariableRateShading`, Vulkan). `RenderPassEncoder.SetShadingRate` sets how many
+  pixels one run of the fragment shader colors, and `RenderPassDescriptor.ShadingRate` takes a texture with a rate for
+  each tile. See `docs/SHADING-RATE.md`.
 - **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads
   `VK_EXT_memory_budget`; the other backends report none.
 

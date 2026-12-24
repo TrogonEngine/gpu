@@ -14,4 +14,7 @@ const (
 	// which the hardware can run beside the drawing of the first. See
 	// Device.AsyncQueue.
 	FeatureAsyncCompute = nativefeature.AsyncCompute
+	// FeatureVariableRateShading runs the fragment shader once for a block of
+	// pixels instead of once for each. See ShadingRate.
+	FeatureVariableRateShading = nativefeature.VariableRateShading
 )

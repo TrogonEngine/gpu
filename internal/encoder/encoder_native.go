@@ -1221,6 +1221,9 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		}
 		coreDesc.TimestampWrites = &c.writes
 	}
+	if desc.ShadingRate != nil {
+		coreDesc.ShadingRate = c.convert(desc.ShadingRate)
+	}
 	if desc.OcclusionQuerySet != nil {
 		coreDesc.OcclusionQuerySet = desc.OcclusionQuerySet.LiveCore()
 	}
@@ -1262,6 +1265,7 @@ func (c *renderPassConversion) reset(n int) {
 		c.desc.TimestampWrites = nil
 	}
 	c.desc.OcclusionQuerySet = nil
+	c.desc.ShadingRate = nil
 	old := c.desc.ColorAttachments
 	switch {
 	case n == 0:
