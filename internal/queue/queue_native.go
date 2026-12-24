@@ -175,6 +175,29 @@ func (q *Queue) submitUnderLock(commandBuffers []*encoder.CommandBuffer) (uint64
 	return index, err
 }
 
+// validateSubmit checks the command buffers of a Submit and reports the first
+// fault to the device.
+func (q *Queue) validateSubmit(commandBuffers []*encoder.CommandBuffer) error {
+	for i, cb := range commandBuffers {
+		var err error
+		if cb == nil {
+			err = fmt.Errorf("wgpu: command buffer at index %d is nil", i)
+		} else {
+			err = validateCommandBufferForSubmit(cb, i)
+			if err == nil && (q.peer != nil || cb.Async()) {
+				err = q.validatePeer(cb, i)
+			}
+		}
+		if err != nil {
+			if q.device != nil {
+				q.device.ReportSubmitValidationError(err.Error())
+			}
+			return err
+		}
+	}
+	return nil
+}
+
 // submitLocked is Submit with q.mu held. Queue.WriteTexture calls it for the
 // command buffer of a stencil upload blit.
 func (q *Queue) submitLocked(commandBuffers []*encoder.CommandBuffer) (uint64, error) {
@@ -187,24 +210,8 @@ func (q *Queue) submitLocked(commandBuffers []*encoder.CommandBuffer) (uint64, e
 	// and cannot strand an ended internal command buffer. The error also enters
 	// the device's error-scope sink through the submit-class seam (stage A3):
 	// explicitly this class, never widened out of the encoder funnel.
-	for i, cb := range commandBuffers {
-		if cb == nil {
-			err := fmt.Errorf("wgpu: command buffer at index %d is nil", i)
-			if q.device != nil {
-				q.device.ReportSubmitValidationError(err.Error())
-			}
-			return 0, err
-		}
-		err := validateCommandBufferForSubmit(cb, i)
-		if err == nil && (q.peer != nil || cb.Async()) {
-			err = q.validatePeer(cb, i)
-		}
-		if err != nil {
-			if q.device != nil {
-				q.device.ReportSubmitValidationError(err.Error())
-			}
-			return 0, err
-		}
+	if err := q.validateSubmit(commandBuffers); err != nil {
+		return 0, err
 	}
 
 	if q.peer != nil {
