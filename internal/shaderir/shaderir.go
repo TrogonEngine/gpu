@@ -20,6 +20,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/trogonengine/gpu/internal/hal"
@@ -132,11 +133,16 @@ func LowerOptions(source string, opts valid.Options) (Module, error) {
 // stage: it has overrides, or the pipeline gives constants (which must then
 // name overrides of the module). Otherwise module can be compiled once.
 //
+// A module with a mesh stage is specialized too. NVIDIA's driver 620.85 makes
+// a broken program of a mesh and a fragment stage that share a VkShaderModule:
+// the validation layer has nothing to say, and the draw loses the device.
+//
 // A module from the WGSL frontend without overrides has no override
 // expressions, override workgroup sizes or override-sized arrays (the
 // guarantee of naga.ProcessOverrides).
 func PerStage(module *ir.Module, constants map[string]float64) bool {
-	return len(module.Overrides) > 0 || len(constants) > 0
+	return len(module.Overrides) > 0 || len(constants) > 0 ||
+		slices.ContainsFunc(module.EntryPoints, func(e ir.EntryPoint) bool { return e.Stage == ir.StageMesh })
 }
 
 // Specialize returns module for one pipeline stage: only the entry point

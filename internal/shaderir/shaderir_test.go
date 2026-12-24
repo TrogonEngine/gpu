@@ -55,6 +55,10 @@ func TestPerStage(t *testing.T) {
 	if PerStage(plain.IR, nil) {
 		t.Error("PerStage(module without overrides, nil) = true")
 	}
+	mesh := &ir.Module{EntryPoints: []ir.EntryPoint{{Stage: ir.StageFragment}, {Stage: ir.StageMesh}}}
+	if !PerStage(mesh, nil) {
+		t.Error("PerStage(module with a mesh stage, nil) = false: its stages must not share a module")
+	}
 	if !PerStage(plain.IR, map[string]float64{"x": 1}) {
 		t.Error("PerStage(module without overrides, constants) = false: unknown keys must be rejected")
 	}

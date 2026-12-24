@@ -158,6 +158,11 @@ func TestVulkanMeshShader(t *testing.T) {
 	}
 	check("direct", all, func(_, row int) bool { return true }, func(x *gw.RenderPassEncoder) { x.DrawMeshTasks(4, 2, 1) })
 	check("constants", six, func(col, row int) bool { return col < 6 && row < 3 }, func(x *gw.RenderPassEncoder) { x.DrawMeshTasks(3, 1, 1) })
+	// Without overrides nothing but the mesh stage asks for a module per stage.
+	fixed := must(d.CreateShaderModule(&gw.ShaderModuleDescriptor{WGSL: strings.Replace(meshWGSL, "override cells: u32", "const cells", 1)}))(t)
+	one := describe(&gw.MeshState{Module: fixed, EntryPoint: "all"})
+	one.Fragment.Module = fixed
+	check("one module", must(d.CreateRenderPipeline(one))(t), func(_, row int) bool { return row < 2 }, func(x *gw.RenderPassEncoder) { x.DrawMeshTasks(2, 1, 1) })
 	check("none", all, func(_, _ int) bool { return false }, func(x *gw.RenderPassEncoder) { x.DrawMeshTasks(0, 1, 1) })
 	words(args, 9, 5, 1, 1, 0, 0, 0)
 	check("indirect", all, func(_, row int) bool { return row < 5 }, func(x *gw.RenderPassEncoder) { x.DrawMeshTasksIndirect(args, 4) })
