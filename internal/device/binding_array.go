@@ -9,7 +9,6 @@ import (
 	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/core/track"
 	"github.com/trogonengine/gpu/internal/hal"
-	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/resource"
 	"github.com/trogonengine/shader/ir"
 )
@@ -18,7 +17,7 @@ import (
 // may hold together, 0 on a device without FeatureBindlessTextures.
 func (d *Device) MaxBindingArrayTextures() uint32 {
 	d = orZero(d)
-	if d.core == nil || !d.core.Features.Contains(nativefeature.BindlessTextures) {
+	if d.core == nil || !d.core.HasBindingArrays() {
 		return 0
 	}
 	if limited, ok := d.halDevice().(hal.BindingArrayDevice); ok {

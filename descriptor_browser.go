@@ -33,6 +33,8 @@ type BufferDescriptor struct {
 	Size             uint64
 	Usage            gputypes.BufferUsage
 	MappedAtCreation bool
+	// AsyncCompute needs FeatureAsyncCompute, which no browser has.
+	AsyncCompute bool
 }
 
 // TextureDescriptor describes texture creation parameters.
@@ -97,6 +99,8 @@ type ShaderModuleDescriptor struct {
 // CommandEncoderDescriptor describes command encoder creation.
 type CommandEncoderDescriptor struct {
 	Label string
+	// AsyncCompute needs FeatureAsyncCompute, which no browser has.
+	AsyncCompute bool
 }
 
 // BindGroupLayoutDescriptor describes a bind group layout.

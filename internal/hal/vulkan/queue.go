@@ -151,7 +151,13 @@ type Queue struct {
 	device      *Device
 	familyIndex uint32
 	relay       *relaySemaphores
-	mu          sync.Mutex // Protects Submit() and Present() from concurrent access
+	// ownFence counts the submissions of the second queue (async_queue.go);
+	// the first one uses the device's fence. peer is the other queue, and
+	// after the submission of it that the one being made waits for.
+	ownFence *deviceFence
+	peer     *Queue
+	after    uint64
+	mu       sync.Mutex // Protects Submit() and Present() from concurrent access
 
 	// activeSwapchains are the swapchains with an image acquired and not yet
 	// presented or discarded, in acquire order. Set by AcquireTexture, used by
@@ -237,7 +243,7 @@ func (q *Queue) submitTimeline(
 	swapchains []*Swapchain,
 	signalValue uint64,
 ) (uint64, error) {
-	signalSems = append(signalSems, q.device.timelineFence.timelineSemaphore)
+	signalSems = append(signalSems, q.fence().timelineSemaphore)
 	signalCount := uint32(len(signalSems))
 	submitInfo.SignalSemaphoreCount = signalCount
 	submitInfo.PSignalSemaphores = &signalSems[0]
@@ -246,6 +252,10 @@ func (q *Queue) submitTimeline(
 	// last, gets signalValue.
 	waitCount := submitInfo.WaitSemaphoreCount
 	waitValues, signalValues := q.scratch.values(waitCount, signalCount, signalValue)
+	if q.after != 0 {
+		waitValues[waitCount-1] = q.after
+		defer func() { waitValues[waitCount-1] = 0 }()
+	}
 	timelineSubmitInfo := vk.TimelineSemaphoreSubmitInfo{
 		SType: vk.StructureTypeTimelineSemaphoreSubmitInfo,
 	}
@@ -381,6 +391,11 @@ func (q *Queue) submitLocked(vkCmdBuffers []vk.CommandBuffer, swapchains []*Swap
 	if relaySignal != 0 {
 		signalSems = append(signalSems, relaySignal)
 	}
+	if q.after != 0 {
+		// Last, where submitTimeline puts its value.
+		waitSems = append(waitSems, q.peer.fence().timelineSemaphore)
+		waitStages = append(waitStages, vk.PipelineStageFlags(vk.PipelineStageAllCommandsBit))
+	}
 
 	submitInfo := vk.SubmitInfo{
 		SType:              vk.StructureTypeSubmitInfo,
@@ -397,7 +412,7 @@ func (q *Queue) submitLocked(vkCmdBuffers []vk.CommandBuffer, swapchains []*Swap
 		submitInfo.PSignalSemaphores = &signalSems[0]
 	}
 
-	signalValue := q.device.timelineFence.nextSignalValue()
+	signalValue := q.fence().nextSignalValue()
 
 	// VK-IMPL-004: Record which submission consumed each acquire semaphore,
 	// for the pre-acquire wait.
@@ -405,7 +420,7 @@ func (q *Queue) submitLocked(vkCmdBuffers []vk.CommandBuffer, swapchains []*Swap
 		swapchain.acquireFenceValues[swapchain.currentAcquireIdx] = signalValue
 	}
 
-	if q.device.timelineFence.isTimeline {
+	if q.fence().isTimeline {
 		return q.submitTimeline(&submitInfo, signalSems, swapchains, signalValue)
 	}
 
@@ -413,7 +428,7 @@ func (q *Queue) submitLocked(vkCmdBuffers []vk.CommandBuffer, swapchains []*Swap
 	// BUG-GOGPU-004 FIX: Always use pool fence directly — single vkQueueSubmit per frame.
 	// Previously, user-provided fences caused a double submit (real + empty for pool tracking).
 	// Now the HAL manages fences internally, eliminating the double submit entirely.
-	pool := q.device.timelineFence.pool
+	pool := q.fence().pool
 	poolFence, err := pool.signal(q.device.cmds, q.device.handle, signalValue)
 	if err != nil {
 		err = fmt.Errorf("vulkan: Submit fencePool signal: %w", err)
@@ -437,23 +452,23 @@ func (q *Queue) PollCompleted() uint64 {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	if q.device.timelineFence.isTimeline {
+	if q.fence().isTimeline {
 		// Timeline path: query the semaphore counter value.
 		var value uint64
-		result := q.device.cmds.GetSemaphoreCounterValue(q.device.handle, q.device.timelineFence.timelineSemaphore, &value)
+		result := q.device.cmds.GetSemaphoreCounterValue(q.device.handle, q.fence().timelineSemaphore, &value)
 		if result == vk.Success {
-			if value > q.device.timelineFence.lastCompleted {
-				q.device.timelineFence.lastCompleted = value
+			if value > q.fence().lastCompleted {
+				q.fence().lastCompleted = value
 			}
 			return value
 		}
-		return q.device.timelineFence.lastCompleted
+		return q.fence().lastCompleted
 	}
 
 	// Binary path: poll fences in the pool.
-	pool := q.device.timelineFence.pool
+	pool := q.fence().pool
 	pool.maintain(q.device.cmds, q.device.handle)
-	q.device.timelineFence.lastCompleted = pool.lastCompleted
+	q.fence().lastCompleted = pool.lastCompleted
 	return pool.lastCompleted
 }
 
@@ -712,7 +727,7 @@ func (q *Queue) WriteTexture(dst *hal.ImageCopyTexture, data []byte, layout *hal
 
 	// Wait for the submission to complete (60 second timeout).
 	timeoutNs := uint64(60 * time.Second)
-	if waitErr := q.device.timelineFence.waitForValue(q.device.cmds, q.device.handle, subIdx, timeoutNs); waitErr != nil {
+	if waitErr := q.fence().waitForValue(q.device.cmds, q.device.handle, subIdx, timeoutNs); waitErr != nil {
 		hal.Logger().Warn("vulkan: WriteTexture: wait failed", "err", waitErr)
 	}
 
@@ -733,7 +748,7 @@ func (q *Queue) WriteTexture(dst *hal.ImageCopyTexture, data []byte, layout *hal
 // or binary fence pool (VK-IMPL-003).
 func (q *Queue) waitForGPU() {
 	timeoutNs := uint64(60 * time.Second)
-	_ = q.device.timelineFence.waitForLatest(q.device.cmds, q.device.handle, timeoutNs)
+	_ = q.fence().waitForLatest(q.device.cmds, q.device.handle, timeoutNs)
 }
 
 // Present presents a surface texture to the screen.

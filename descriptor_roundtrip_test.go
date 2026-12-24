@@ -287,7 +287,7 @@ func origin3DFromHAL(h *hal.Origin3D) Origin3D {
 }
 
 func bufferDescriptorFromHAL(h *hal.BufferDescriptor) BufferDescriptor {
-	return BufferDescriptor{Label: h.Label, Size: h.Size, Usage: h.Usage, MappedAtCreation: h.MappedAtCreation}
+	return BufferDescriptor{Label: h.Label, Size: h.Size, Usage: h.Usage, MappedAtCreation: h.MappedAtCreation, AsyncCompute: h.AsyncCompute}
 }
 
 func textureDescriptorFromHAL(h *hal.TextureDescriptor) TextureDescriptor {
@@ -341,7 +341,7 @@ func shaderModuleDescriptorFromHAL(h *hal.ShaderModuleDescriptor) ShaderModuleDe
 }
 
 func commandEncoderDescriptorFromHAL(h *hal.CommandEncoderDescriptor) CommandEncoderDescriptor {
-	return CommandEncoderDescriptor{Label: h.Label}
+	return CommandEncoderDescriptor{Label: h.Label, AsyncCompute: h.AsyncCompute}
 }
 
 func bindGroupLayoutDescriptorFromHAL(h *hal.BindGroupLayoutDescriptor) BindGroupLayoutDescriptor {

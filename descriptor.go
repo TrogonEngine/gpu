@@ -47,6 +47,9 @@ type BufferDescriptor struct {
 	Size             uint64
 	Usage            gputypes.BufferUsage
 	MappedAtCreation bool
+	// AsyncCompute lets the queue of Device.AsyncQueue use the buffer too.
+	// It cannot be mapped then.
+	AsyncCompute bool
 }
 
 // toHAL converts a BufferDescriptor to a hal.BufferDescriptor.
@@ -56,6 +59,7 @@ func (d *BufferDescriptor) toHAL() *hal.BufferDescriptor {
 		Size:             d.Size,
 		Usage:            d.Usage,
 		MappedAtCreation: d.MappedAtCreation,
+		AsyncCompute:     d.AsyncCompute,
 	}
 }
 
@@ -210,6 +214,9 @@ func (d *ShaderModuleDescriptor) toHAL() *hal.ShaderModuleDescriptor {
 // CommandEncoderDescriptor describes command encoder creation.
 type CommandEncoderDescriptor struct {
 	Label string
+	// AsyncCompute makes an encoder whose command buffer goes to
+	// Device.AsyncQueue.
+	AsyncCompute bool
 }
 
 // RenderBundleEncoderDescriptor describes the render pass compatibility of a

@@ -357,7 +357,7 @@ var origin3DDrift = DriftSpec{
 
 // BufferDescriptor — PURE (descriptor.go:52-59).
 var bufferDescriptorDrift = DriftSpec{
-	Mappings: same("Label", "Size", "Usage", "MappedAtCreation"),
+	Mappings: same("Label", "Size", "Usage", "MappedAtCreation", "AsyncCompute"),
 }
 
 // TextureDescriptor — PURE pair, NORMALIZING public path (descriptor.go:78-89;
@@ -412,7 +412,7 @@ var shaderModuleDescriptorDrift = DriftSpec{
 
 // CommandEncoderDescriptor — PURE (descriptor.go:231-235).
 var commandEncoderDescriptorDrift = DriftSpec{
-	Mappings: same("Label"),
+	Mappings: same("Label", "AsyncCompute"),
 }
 
 // BindGroupLayoutDescriptor — PURE (descriptor.go:244-249). Entries is a

@@ -136,6 +136,9 @@ type extendedFeatureSupport struct {
 	// textureIndexing is VkPhysicalDeviceVulkan12Features::
 	// shaderSampledImageArrayNonUniformIndexing, read on Vulkan 1.2 and later.
 	textureIndexing bool
+	// asyncCompute: there is a queue family for a second queue
+	// (async_queue.go) and timeline semaphores to order the two with.
+	asyncCompute bool
 	// subgroup is VkPhysicalDeviceSubgroupProperties, read through
 	// vkGetPhysicalDeviceProperties2 on Vulkan 1.1 and later.
 	subgroup *vk.PhysicalDeviceSubgroupProperties
@@ -370,6 +373,7 @@ func (s *extendedFeatureSupport) shaderCapabilityFeatures() gputypes.Features {
 	set(gputypes.FeatureShaderDrawIndex, s.drawParameters())
 	set(gputypes.FeatureRayQuery, s.rayQuery())
 	set(nativefeature.BindlessTextures, s.bindlessTextures())
+	set(nativefeature.AsyncCompute, s.asyncCompute)
 	return result | s.subgroupFeatures()
 }
 
@@ -388,6 +392,8 @@ func (s *extendedFeatureSupport) queryVulkan12(i *Instance, device vk.PhysicalDe
 	i.cmds.GetPhysicalDeviceFeatures2(device, &features2)
 	s.drawIndirectCount = vulkan12.DrawIndirectCount != 0
 	s.textureIndexing = vulkan12.ShaderSampledImageArrayNonUniformIndexing != 0
+	_, second := asyncFamily(i.queueFamilies(device))
+	s.asyncCompute = second && vulkan12.TimelineSemaphore != 0
 }
 
 // bindlessTextures reports whether shaders can index an array of sampled

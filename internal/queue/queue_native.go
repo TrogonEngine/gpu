@@ -43,6 +43,10 @@ type Queue struct {
 
 	pending *pendingwrites.Writes
 
+	// peer is the queue's part in a pair (peer.go), nil on a device with
+	// one queue.
+	peer *peerState
+
 	// test, when non-nil, records the public calls for package wgputest.
 	test core.TestHooks
 
@@ -191,12 +195,21 @@ func (q *Queue) submitLocked(commandBuffers []*encoder.CommandBuffer) (uint64, e
 			}
 			return 0, err
 		}
-		if err := validateCommandBufferForSubmit(cb, i); err != nil {
+		err := validateCommandBufferForSubmit(cb, i)
+		if err == nil && (q.peer != nil || cb.Async()) {
+			err = q.validatePeer(cb, i)
+		}
+		if err != nil {
 			if q.device != nil {
 				q.device.ReportSubmitValidationError(err.Error())
 			}
 			return 0, err
 		}
+	}
+
+	if q.peer != nil {
+		q.peer.link.Lock()
+		defer q.peer.link.Unlock()
 	}
 
 	// Flush pending writes (the domain takes its own lock), then go on to
@@ -222,7 +235,7 @@ func (q *Queue) submitLocked(commandBuffers []*encoder.CommandBuffer) (uint64, e
 		return 0, err
 	}
 
-	subIdx, err := q.hal.Submit(allBuffers)
+	subIdx, err := q.submitHAL(allBuffers, commandBuffers)
 	q.recycleSubmitList(allBuffers)
 	if err != nil {
 		// The device tracker already holds the usages these command buffers
@@ -267,7 +280,7 @@ func (q *Queue) submitLocked(commandBuffers []*encoder.CommandBuffer) (uint64, e
 	// completed so beginner code paths that read a buffer right after a
 	// Submit see the mapping resolve without having to call Device.Poll
 	// explicitly. (FEAT-WGPU-MAPPING-001)
-	if q.device != nil && q.device.Core() != nil && q.device.Core().HasPendingMaps() {
+	if q.device != nil && !q.second() && q.device.Core() != nil && q.device.Core().HasPendingMaps() {
 		q.device.Core().PollMaps(q.hal.PollCompleted())
 	}
 
@@ -342,13 +355,13 @@ func (q *Queue) postSubmit(subIdx uint64, commandBuffers []*encoder.CommandBuffe
 			continue
 		}
 		halCmdBufs := cb.HALBufferList() // all CBs from this encoder
-		dq.DeferTask(subIdx, "CmdEncoder", newEncoderRecycle(halEnc, halCmdBufs, q.device.EncoderPool()))
+		dq.DeferTask(subIdx, "CmdEncoder", newEncoderRecycle(halEnc, halCmdBufs, q.encoderPool()))
 	}
 
 	// ADR-060: Defer transit encoder recycling with the CURRENT submission
 	// index (not the stale lastSubmissionIndex set before hal.Submit).
 	for _, t := range q.transits {
-		r := newEncoderRecycle(t.encoder, nil, q.device.EncoderPool())
+		r := newEncoderRecycle(t.encoder, nil, q.encoderPool())
 		r.one[0] = t.cmdBuf
 		r.cmdBufs = r.one[:]
 		dq.DeferTask(subIdx, "BarrierEncoder", r)
@@ -438,6 +451,10 @@ func (q *Queue) WriteBuffer(buffer *resource.Buffer, offset uint64, data []byte)
 		return fmt.Errorf("wgpu: WriteBuffer: offset %d + size %d exceeds buffer size %d", offset, dataSize, buffer.Size())
 	}
 
+	if q.second() && (buffer.CoreBuffer() == nil || buffer.CoreBuffer().Peers == nil) {
+		return fmt.Errorf("wgpu: WriteBuffer: buffer %q: %w", buffer.Label(), ErrPeerResource)
+	}
+
 	// --- end VAL-A1 ---
 
 	halBuffer := buffer.HALBuffer()
@@ -458,6 +475,7 @@ func (q *Queue) WriteBuffer(buffer *resource.Buffer, offset uint64, data []byte)
 		if td := coreBuf.TrackingData(); td != nil {
 			index = td.Index()
 		}
+		q.notePeerWrite(coreBuf)
 		return q.pending.WriteBuffer(coreBuf.Ref, halBuffer, index, offset, data)
 	}
 
@@ -472,6 +490,9 @@ func (q *Queue) WriteBuffer(buffer *resource.Buffer, offset uint64, data []byte)
 func (q *Queue) WriteTexture(dst *ImageCopyTexture, data []byte, layout *ImageDataLayout, size *Extent3D) error {
 	if q == nil || q.hal == nil || dst == nil {
 		return fmt.Errorf("wgpu: WriteTexture: queue or destination is nil")
+	}
+	if q.second() {
+		return fmt.Errorf("wgpu: WriteTexture: %w", ErrPeerResource)
 	}
 	if dst.Texture != nil && dst.Texture.ResolveHAL() == nil {
 		return core.ErrReleased
@@ -714,6 +735,9 @@ func (q *Queue) Release() {
 
 // destroyQueue returns the device's DestroyQueue, or nil if unavailable.
 func (q *Queue) destroyQueue() *core.DestroyQueue {
+	if q.second() {
+		return q.peer.destroy
+	}
 	if q.device != nil && q.device.Core() != nil {
 		return q.device.Core().DestroyQueueRef()
 	}
@@ -895,7 +919,7 @@ func (q *Queue) recycleSubmitList(list []hal.CommandBuffer) {
 func (q *Queue) releaseTransits() {
 	for _, t := range q.transits {
 		t.encoder.ResetAll([]hal.CommandBuffer{t.cmdBuf})
-		q.device.EncoderPool().Release(t.encoder)
+		q.encoderPool().Release(t.encoder)
 	}
 	q.transits = q.transits[:0]
 }
@@ -915,7 +939,7 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 	if q.device == nil || q.device.Core() == nil {
 		return nil, nil //nolint:nilnil // no device = no barriers needed
 	}
-	tracker := q.device.Core().Tracker()
+	tracker := q.tracker()
 	if tracker == nil {
 		return nil, nil //nolint:nilnil // no tracker = no barriers needed
 	}
@@ -933,7 +957,7 @@ func (q *Queue) injectBarriers(commandBuffers []*encoder.CommandBuffer) (hal.Com
 	}
 
 	// Acquire an encoder from the device pool and record the barriers.
-	if q.device.EncoderPool() == nil {
+	if q.encoderPool() == nil {
 		return nil, nil //nolint:nilnil // no pool = cannot create barrier CB
 	}
 
@@ -1141,7 +1165,7 @@ func (q *Queue) recordAndTrackAllBarriers(
 	texTransitions []track.TexturePendingTransition,
 	bufTransitions []track.PendingTransition,
 ) (hal.CommandBuffer, error) {
-	halEnc, err := q.device.EncoderPool().Acquire()
+	halEnc, err := q.encoderPool().Acquire()
 	if err != nil {
 		return nil, fmt.Errorf("acquire barrier encoder: %w", err)
 	}
@@ -1150,7 +1174,7 @@ func (q *Queue) recordAndTrackAllBarriers(
 	)
 	if err != nil {
 		halEnc.DiscardEncoding()
-		q.device.EncoderPool().Release(halEnc)
+		q.encoderPool().Release(halEnc)
 		return nil, fmt.Errorf("record barriers: %w", err)
 	}
 

@@ -58,6 +58,7 @@ var AllFeatureRequirements = []FeatureRequirement{
 	{Feature: gputypes.FeatureExtendedASVertexFormats, Resource: "CreateBlas", RustRef: rustRefRaytracing},
 	{Feature: gputypes.FeatureASBindingArray, Resource: "CreateBindGroupLayout", RustRef: rustRefRaytracing},
 	{Feature: nativefeature.BindlessTextures, Resource: "CreateBindGroupLayout", RustRef: rustRefDeviceResource},
+	{Feature: nativefeature.AsyncCompute, Resource: "CreateBuffer", RustRef: rustRefDeviceResource},
 	{Feature: gputypes.FeatureRayTracingPipelines, Resource: "CreateRayTracingPipeline", RustRef: rustRefRaytracing},
 }
 

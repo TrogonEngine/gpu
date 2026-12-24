@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Texture arrays that a shader indexes with any value** (`FeatureBindlessTextures`, Vulkan). Give a layout
   `Arrays`, a bind group `TextureArrays`, and declare `binding_array<texture_2d<f32>, N>` in WGSL. An index past the
   end reads the last slot and empty slots repeat the first texture. See `docs/BINDLESS.md`.
+- **A second queue for compute work** (`FeatureAsyncCompute`, Vulkan). `Device.AsyncQueue` runs compute passes beside
+  the drawing. Buffers made with `AsyncCompute` belong to both queues, and the library orders the submissions that
+  share one. See `docs/ASYNC-COMPUTE.md`.
 - **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads
   `VK_EXT_memory_budget`; the other backends report none.
 

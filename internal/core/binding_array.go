@@ -130,3 +130,8 @@ func Convert[From, To any](in []From, convert func(From) To) []To {
 	}
 	return out
 }
+
+// HasBindingArrays reports whether the device was opened with texture arrays.
+func (d *Device) HasBindingArrays() bool {
+	return d.Features.Contains(nativefeature.BindlessTextures)
+}

@@ -14,16 +14,21 @@ const (
 	// BindlessTextures lets a bind group layout declare an array of sampled
 	// textures that a shader indexes with any value (WGSL binding_array).
 	BindlessTextures gputypes.Feature = 1 << 63
+	// AsyncCompute gives a device a second queue, which runs compute work
+	// beside the first one.
+	AsyncCompute gputypes.Feature = 1 << 62
 )
 
 // All is every feature of this package.
-const All = gputypes.Features(BindlessTextures)
+const All = gputypes.Features(BindlessTextures | AsyncCompute)
 
 // Name returns the name of f, whichever package defines it.
 func Name(f gputypes.Feature) string {
 	switch f {
 	case BindlessTextures:
 		return "BindlessTextures"
+	case AsyncCompute:
+		return "AsyncCompute"
 	}
 	return f.String()
 }

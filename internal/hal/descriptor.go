@@ -222,6 +222,10 @@ type BufferDescriptor struct {
 
 	// MappedAtCreation creates the buffer pre-mapped for writing.
 	MappedAtCreation bool
+
+	// AsyncCompute lets both queues of a device with
+	// nativefeature.AsyncCompute use the buffer.
+	AsyncCompute bool
 }
 
 // TextureDescriptor describes how to create a texture.
@@ -557,6 +561,10 @@ type ComputeState struct {
 type CommandEncoderDescriptor struct {
 	// Label is an optional debug name.
 	Label string
+
+	// AsyncCompute makes an encoder for the device's second queue. The
+	// caller must call Destroy on it when it is done.
+	AsyncCompute bool
 }
 
 // RenderBundleEncoderDescriptor describes a render bundle encoder.

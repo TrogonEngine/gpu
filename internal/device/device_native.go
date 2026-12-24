@@ -58,6 +58,11 @@ type Device struct {
 	core  *core.Device
 	queue *queue.Queue
 
+	// async and asyncPool are the second queue of nativefeature.AsyncCompute
+	// and its encoders, nil on a device without it.
+	async     *queue.Queue
+	asyncPool *encoder.Pool
+
 	// instance is the device domain's seam view of the instance that adopted
 	// it: the teardown scan's surface list and the unregister on release. nil
 	// for a device that was never adopted (a bare HAL or core-only device).
@@ -244,7 +249,11 @@ func (d *Device) CreateBuffer(halDesc *hal.BufferDescriptor) (*resource.Buffer, 
 		return nil, fmt.Errorf("wgpu: buffer descriptor is nil")
 	}
 
-	coreBuffer, err := d.core.CreateBuffer(&gputypes.BufferDescriptor{
+	create := d.core.CreateBuffer
+	if halDesc.AsyncCompute {
+		create = d.core.CreatePeerBuffer
+	}
+	coreBuffer, err := create(&gputypes.BufferDescriptor{
 		Label:            halDesc.Label,
 		Size:             halDesc.Size,
 		Usage:            halDesc.Usage,
@@ -1753,6 +1762,10 @@ func (d *Device) validateComputeWorkgroupSize(label string, wg [3]uint32) error 
 // is acquired from the pool instead of creating a new one. Matches Rust
 // wgpu-core's CommandAllocator pattern (allocator.rs).
 func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, error) {
+	return d.createCommandEncoder(label, d.cmdEncoderPool, false)
+}
+
+func (d *Device) createCommandEncoder(label string, pool *encoder.Pool, async bool) (*encoder.CommandEncoder, error) {
 	if d.released.Load() {
 		return nil, core.ErrReleased
 	}
@@ -1762,8 +1775,8 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 		}
 	}
 
-	if d.cmdEncoderPool != nil {
-		halEnc, err := d.cmdEncoderPool.Acquire()
+	if pool != nil {
+		halEnc, err := pool.Acquire()
 		if err != nil {
 			d.reportEncoderBudgetError(err)
 			return nil, fmt.Errorf("wgpu: encoder pool acquire: %w", err)
@@ -1771,7 +1784,7 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 
 		if err := halEnc.BeginEncoding(label); err != nil {
 			// Failed to begin encoding — return encoder to pool for future use.
-			d.cmdEncoderPool.Release(halEnc)
+			pool.Release(halEnc)
 			d.reportEncoderBudgetError(err)
 			return nil, fmt.Errorf("wgpu: begin encoding: %w", err)
 		}
@@ -1779,15 +1792,16 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 		coreEncoder, err := d.core.CreateCommandEncoderWithHAL(halEnc, label)
 		if err != nil {
 			halEnc.DiscardEncoding()
-			d.cmdEncoderPool.Release(halEnc)
+			pool.Release(halEnc)
 			return nil, err
 		}
 
 		enc := encoder.NewCommandEncoder(encoder.CommandEncoderInit{
 			Core:       coreEncoder,
-			Device:     d,
+			Device:     d.encoderHost(async),
 			HALEncoder: halEnc,
 			Pooled:     true,
+			Async:      async,
 		})
 		d.recordings.AddEncoder(enc)
 		d.attachTestHooks(enc, label)
@@ -2025,6 +2039,7 @@ func (d *Device) maintainAfterIdle() {
 	if d.queue == nil || d.queue.HALQueue() == nil {
 		return
 	}
+	d.async.MaintainPeer()
 	completed := d.queue.HALQueue().PollCompleted()
 	if dq := d.destroyQueue(); dq != nil {
 		dq.Triage(completed)
@@ -2088,6 +2103,9 @@ func (d *Device) Release() {
 	if d.queue != nil {
 		d.queue.Release()
 	}
+
+	d.async.ReleasePeer()
+	d.async, d.asyncPool = nil, nil
 
 	// Step 3: Flush deferred destructions. WaitIdle above ensures PollCompleted()
 	// returns the final submission index.

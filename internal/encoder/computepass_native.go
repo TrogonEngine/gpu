@@ -226,6 +226,11 @@ func (p *ComputePassEncoder) DispatchIndirect(buffer *resource.Buffer, offset ui
 		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.DispatchIndirect: buffer is nil"))
 		return
 	}
+	if p.encoder.async {
+		// The check of the indirect arguments uses buffers of the first queue.
+		p.encoder.SetError(fmt.Errorf("wgpu: ComputePass.DispatchIndirect: %w", ErrAsyncCommand))
+		return
+	}
 	// VAL-B3: Validate indirect buffer has INDIRECT usage.
 	// Matches Rust wgpu-core compute.rs:896 (check_usage(BufferUsages::INDIRECT)).
 	if buffer.Usage()&gputypes.BufferUsageIndirect == 0 {

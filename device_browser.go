@@ -34,6 +34,9 @@ func (d *Device) Queue() *Queue {
 	return d.queue
 }
 
+// AsyncQueue returns nil: no browser has FeatureAsyncCompute.
+func (d *Device) AsyncQueue() *Queue { return nil }
+
 // Features returns the device's enabled features.
 func (d *Device) Features() gputypes.Features {
 	if d == nil || d.impl == nil {
@@ -54,6 +57,9 @@ func (d *Device) Limits() gputypes.Limits {
 func (d *Device) CreateBuffer(desc *BufferDescriptor) (*Buffer, error) {
 	if desc == nil {
 		return nil, fmt.Errorf("wgpu: buffer descriptor is nil")
+	}
+	if desc.AsyncCompute {
+		return nil, fmt.Errorf("wgpu: no browser has a second queue")
 	}
 	impl, err := d.impl.CreateBuffer(desc.Label, desc.Size, desc.Usage, desc.MappedAtCreation)
 	if err != nil {
@@ -272,6 +278,9 @@ func (d *Device) CreateCommandEncoder(desc *CommandEncoderDescriptor) (*CommandE
 	label := ""
 	if desc != nil {
 		label = desc.Label
+	}
+	if desc != nil && desc.AsyncCompute {
+		return nil, fmt.Errorf("wgpu: no browser has a second queue")
 	}
 	impl, err := d.impl.CreateCommandEncoder(label)
 	if err != nil {

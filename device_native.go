@@ -31,6 +31,7 @@ import (
 type Device struct {
 	impl  *device.Device
 	queue *Queue
+	async *Queue // the queue of FeatureAsyncCompute, or nil
 
 	// instance is the identity-check cache: the root Instance that adopted this
 	// device, written once by the adapter's RequestDevice at construction and
@@ -44,6 +45,24 @@ type Device struct {
 // Queue returns the device's command queue.
 func (d *Device) Queue() *Queue {
 	return d.queue
+}
+
+// AsyncQueue returns the second queue of a device with FeatureAsyncCompute,
+// and nil for any other. It runs compute work beside what the first queue
+// draws. Give it command buffers of encoders created with AsyncCompute, which
+// compute and copy with buffers created with AsyncCompute.
+//
+// The two queues count their submissions apart. When a submission uses a
+// buffer that the other queue used before, it waits for it on the GPU; there
+// is nothing to synchronize by hand. Work overlaps only while the queues use
+// different buffers, so keep two of what one queue writes and the other
+// reads. Data given to WriteBuffer belongs to the queue it was given to, and
+// the other queue sees it after the next Submit there.
+func (d *Device) AsyncQueue() *Queue {
+	if d == nil {
+		return nil
+	}
+	return d.async
 }
 
 // Features returns the device's enabled features.
@@ -332,7 +351,11 @@ func (d *Device) CreateCommandEncoder(desc *CommandEncoderDescriptor) (*CommandE
 	if desc != nil {
 		label = desc.Label
 	}
-	impl, err := d.impl.CreateCommandEncoder(label)
+	create := d.impl.CreateCommandEncoder
+	if desc != nil && desc.AsyncCompute {
+		create = d.impl.CreateAsyncEncoder
+	}
+	impl, err := create(label)
 	if err != nil {
 		return nil, err
 	}

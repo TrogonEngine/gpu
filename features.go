@@ -10,4 +10,8 @@ const (
 	// sampled textures that a shader indexes with any value, also one that
 	// differs between the pixels of a draw. See BindingArray.
 	FeatureBindlessTextures = nativefeature.BindlessTextures
+	// FeatureAsyncCompute gives the device a second queue for compute work,
+	// which the hardware can run beside the drawing of the first. See
+	// Device.AsyncQueue.
+	FeatureAsyncCompute = nativefeature.AsyncCompute
 )

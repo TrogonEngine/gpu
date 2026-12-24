@@ -106,6 +106,9 @@ func (a *Adapter) RequestDevice(desc *DeviceDescriptor) (*Device, error) {
 	if q != nil {
 		dev.queue = &Queue{impl: q}
 	}
+	if second := impl.AsyncQueue(); second != nil {
+		dev.async = &Queue{impl: second}
+	}
 	return dev, nil
 }
 

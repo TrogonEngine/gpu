@@ -82,6 +82,7 @@ type Device struct {
 	hasDrawIndexedIndirectCount bool                 // vkCmdDrawIndexedIndirectCount loaded (cmds)
 	descriptorAllocator         *DescriptorAllocator // Descriptor pool management for bind groups
 	queue                       *Queue               // Primary queue (for swapchain synchronization)
+	asyncQueue                  *Queue               // Second queue of nativefeature.AsyncCompute, or nil
 	renderPassCache             *RenderPassCache     // Cache for VkRenderPass and VkFramebuffer objects
 	pipelineCache               vk.PipelineCache     // Driver-compiled ISA cache (#331)
 	pipelineCachePath           string               // Disk path for pipeline cache persistence
@@ -411,6 +412,13 @@ func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
 		Size:        vk.DeviceSize(desc.Size),
 		Usage:       vkUsage,
 		SharingMode: vk.SharingModeExclusive,
+	}
+
+	var families [2]uint32
+	if desc.AsyncCompute {
+		if err := d.shareBuffer(&createInfo, &families); err != nil {
+			return nil, err
+		}
 	}
 
 	var buffer vk.Buffer
@@ -1719,7 +1727,11 @@ func (d *Device) acquireAllocator() (commandAllocator, error) {
 		return alloc, nil
 	}
 	d.allocatorMu.Unlock()
+	return d.newAllocator(d.graphicsFamily)
+}
 
+// newAllocator makes a command pool for the queues of family.
+func (d *Device) newAllocator(family uint32) (commandAllocator, error) {
 	// Create a new dedicated pool with TRANSIENT_BIT (short-lived buffers).
 	// No RESET_COMMAND_BUFFER_BIT — we use vkResetCommandPool for batch reset
 	// instead of individual vkResetCommandBuffer. Mesa explicitly warns against
@@ -1727,7 +1739,7 @@ func (d *Device) acquireAllocator() (commandAllocator, error) {
 	createInfo := vk.CommandPoolCreateInfo{
 		SType:            vk.StructureTypeCommandPoolCreateInfo,
 		Flags:            vk.CommandPoolCreateFlags(vk.CommandPoolCreateTransientBit),
-		QueueFamilyIndex: d.graphicsFamily,
+		QueueFamilyIndex: family,
 	}
 
 	var pool vk.CommandPool
@@ -1763,6 +1775,9 @@ func (d *Device) recyclePool(pool vk.CommandPool) {
 // that caused "Couldn't find VkCommandBuffer Object" crashes (VK-POOL-001).
 // Uses sync.Pool for CommandEncoder struct reuse (VK-PERF-003).
 func (d *Device) CreateCommandEncoder(desc *hal.CommandEncoderDescriptor) (hal.CommandEncoder, error) {
+	if desc.AsyncCompute {
+		return d.asyncEncoder(desc.Label)
+	}
 	alloc, err := d.acquireAllocator()
 	if err != nil {
 		return nil, err
@@ -2003,6 +2018,11 @@ func (d *Device) Destroy() {
 	if d.queue != nil && d.queue.relay != nil {
 		d.queue.relay.destroy(d.cmds, d.handle)
 		d.queue.relay = nil
+	}
+	if q := d.asyncQueue; q != nil {
+		q.relay.destroy(d.cmds, d.handle)
+		q.ownFence.destroy(d.cmds, d.handle)
+		d.asyncQueue, d.queue.peer = nil, nil
 	}
 
 	// Destroy all recycled command pools (VK-POOL-001).

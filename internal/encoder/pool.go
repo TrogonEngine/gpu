@@ -47,6 +47,7 @@ type Pool struct {
 	outstanding map[hal.CommandEncoder]struct{}
 
 	halDevice hal.Device
+	async     bool // for the second queue
 }
 
 // NewPool creates a new encoder pool for the given HAL device.
@@ -55,6 +56,14 @@ func NewPool(halDevice hal.Device) *Pool {
 		outstanding: make(map[hal.CommandEncoder]struct{}),
 		halDevice:   halDevice,
 	}
+}
+
+// NewAsyncPool creates a pool of encoders for the second queue of a device
+// with nativefeature.AsyncCompute.
+func NewAsyncPool(halDevice hal.Device) *Pool {
+	p := NewPool(halDevice)
+	p.async = true
+	return p
 }
 
 // poolManagedSetter is implemented by HAL encoders that need special setup
@@ -79,7 +88,8 @@ func (p *Pool) Acquire() (hal.CommandEncoder, error) {
 
 	// Create a new encoder from the HAL device.
 	enc, err := p.halDevice.CreateCommandEncoder(&hal.CommandEncoderDescriptor{
-		Label: "(wgpu internal) pending writes",
+		Label:        "(wgpu internal) pending writes",
+		AsyncCompute: p.async,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encoder pool: create encoder: %w", err)

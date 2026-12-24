@@ -138,6 +138,22 @@ type OpenDevice struct {
 
 	// Queue is the device's command queue.
 	Queue Queue
+
+	// AsyncQueue is the second queue of a device with
+	// nativefeature.AsyncCompute, and nil otherwise. Its submission indices
+	// count apart from those of Queue.
+	AsyncQueue PeerQueue
+}
+
+// PeerQueue is one of the two queues of a device with
+// nativefeature.AsyncCompute. Both of them implement it.
+type PeerQueue interface {
+	Queue
+
+	// SubmitAfter is Submit for command buffers that may only start once the
+	// peer has finished its submission after. What that one wrote is then
+	// visible to them. The peer must already have submitted it.
+	SubmitAfter(commandBuffers []CommandBuffer, after uint64) (submissionIndex uint64, err error)
 }
 
 // Device represents a logical GPU device.
