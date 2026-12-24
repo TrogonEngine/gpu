@@ -49,6 +49,15 @@ func ValidateBindingArrayLayout(desc *hal.BindGroupLayoutDescriptor, features gp
 	return nil
 }
 
+// CheckBindingArrayTotal holds the arrays of all groups of a pipeline layout to
+// maxTextures: a shader sees them together, and the limit counts what it sees.
+func CheckBindingArrayTotal(label string, total uint64, maxTextures uint32) error {
+	if total > uint64(maxTextures) {
+		return fmt.Errorf("pipeline layout %q: %d textures in the arrays of its groups exceeds limit %d", label, total, maxTextures)
+	}
+	return nil
+}
+
 // BindingArrayViews is what validation reads from the views of one array of a
 // bind group: its binding and the format, dimension, usage and sample count of
 // each view.

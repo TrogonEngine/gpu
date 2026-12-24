@@ -13,8 +13,8 @@ import (
 	"github.com/trogonengine/shader/ir"
 )
 
-// MaxBindingArrayTextures returns how many textures the arrays of one layout
-// may hold together, 0 on a device without FeatureBindlessTextures.
+// MaxBindingArrayTextures returns how many textures the arrays of one
+// pipeline layout may hold together, 0 on a device without FeatureBindlessTextures.
 func (d *Device) MaxBindingArrayTextures() uint32 {
 	d = orZero(d)
 	if d.core == nil || !d.core.HasBindingArrays() {

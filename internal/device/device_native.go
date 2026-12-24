@@ -742,6 +742,7 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 	}
 
 	var rays rayBindings
+	var arrayTextures uint64
 	halLayouts := make([]hal.BindGroupLayout, len(layouts))
 	for i, layout := range layouts {
 		if layout == nil {
@@ -755,7 +756,15 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 		if err := rays.add(layout.Entries(), d.core.Features, d.core.Limits); err != nil {
 			return nil, err
 		}
+		for _, array := range layout.Arrays() {
+			arrayTextures += uint64(array.Count)
+		}
 		halLayouts[i] = layout.HAL()
+	}
+	if arrayTextures > 0 {
+		if err := core.CheckBindingArrayTotal(halDesc.Label, arrayTextures, d.MaxBindingArrayTextures()); err != nil {
+			return nil, err
+		}
 	}
 	halDesc.BindGroupLayouts = halLayouts
 
