@@ -16,6 +16,14 @@ func TestFrameABI(t *testing.T) {
 	}
 }
 
+func TestFrameGenerationABI(t *testing.T) {
+	var f FrameGeneration
+	if unsafe.Sizeof(f) != 440 || unsafe.Offsetof(f.Images) != 32 || unsafe.Offsetof(f.Width) != 80 ||
+		unsafe.Offsetof(f.JitterX) != 112 || unsafe.Offsetof(f.ViewToClip) != 136 || unsafe.Offsetof(f.Eye) != 392 {
+		t.Fatal("the call no longer matches struct Generation of the bridges", unsafe.Sizeof(f), unsafe.Offsetof(f.ViewToClip), unsafe.Offsetof(f.Eye))
+	}
+}
+
 func TestInvalidBridge(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	for _, tc := range []struct {
@@ -31,6 +39,9 @@ func TestInvalidBridge(t *testing.T) {
 	if release, err := PrepareXeSS(missing); err == nil || release != nil {
 		t.Fatal("registered missing provider")
 	}
+	if release, err := PrepareDLSSG(missing); err == nil || release != nil {
+		t.Fatal("registered missing frame generation")
+	}
 	path, unlock, err := VulkanRequirements(nil, 0, 0)
 	defer unlock()
 	if path != "" || err != nil {
@@ -42,6 +53,9 @@ func TestUnopenedLibrary(t *testing.T) {
 	for _, lib := range []*Library{nil, {}} {
 		if err := lib.Call(&fsr3.Frame{}); err == nil {
 			t.Error("unopened provider accepted a frame")
+		}
+		if err := lib.Generate(&FrameGeneration{}); err == nil {
+			t.Error("unopened provider generated a frame")
 		}
 		if err := lib.Close(); err != nil {
 			t.Errorf("close unopened provider: %v", err)

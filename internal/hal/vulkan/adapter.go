@@ -190,7 +190,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	if err != nil || xeSS != a.instance.xeSS {
 		unlock()
 		if err == nil {
-			err = fmt.Errorf("vulkan: XeSS settings changed during device creation")
+			err = fmt.Errorf("vulkan: provider settings changed during device creation")
 		}
 		return hal.OpenDevice{}, err
 	}

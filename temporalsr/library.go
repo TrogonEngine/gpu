@@ -46,7 +46,7 @@ func open(path, symbol string, instance uint64) (*Library, error) {
 // Open resolves a trusted bridge. Vulkan providers borrow the instance until Close.
 func Open(path, name string, instance uintptr) (*Library, error) {
 	switch name {
-	case "dlss", "xess":
+	case "dlss", "dlssg", "xess":
 		if instance == 0 {
 			return nil, fmt.Errorf("temporalsr: missing Vulkan instance")
 		}
@@ -81,6 +81,8 @@ func (l *Library) Call(f *fsr3.Frame) error {
 	}
 	return l.invoke(unsafe.Pointer(f), uint64(unsafe.Sizeof(*f)), l.instance) // #nosec G103 -- fixed Frame layout and size checked against the native ABI
 }
+
+func (l *Library) vulkanInstance() uint64 { return l.instance }
 
 // Close unloads the bridge after all per-view states have been released.
 func (l *Library) Close() error {
