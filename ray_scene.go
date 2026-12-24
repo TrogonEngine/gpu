@@ -13,7 +13,8 @@ type RayGeometry struct {
 	Vertices [][3]float32
 	// VertexBuffer optionally supplies GPU-produced float3 positions at a
 	// 16-byte stride instead of Vertices. The storage and BLAS input buffer
-	// must have been written on this queue before building. Supply finite
+	// must have been written on this queue before building, by a submission
+	// or by Queue.WriteBuffer. Supply finite
 	// positions, and serialize updates and Release with scene creation.
 	VertexBuffer             *Buffer
 	FirstVertex, VertexCount uint32
@@ -51,7 +52,7 @@ func (g RayGeometry) unwrap() (device.RayGeometry, error) {
 
 func (i RayInstance) unwrap() device.RayInstance { return device.RayInstance(i) }
 
-// CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
+// CreateRayScene builds a ray query scene. Request FeatureRayQuery
 // and the adapter's acceleration structure limits when creating the device.
 // This operation enqueues the build on the device queue. Subsequent
 // submissions on that queue can use the returned scene immediately. Run it

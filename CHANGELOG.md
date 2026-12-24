@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mesh shaders** (`FeatureMeshShader`, Vulkan). `RenderPipelineDescriptor.Mesh` puts a mesh stage, and a task stage
   before it, in place of the vertex stage. `RenderPassEncoder.DrawMeshTasks` and `DrawMeshTasksIndirect` draw with it.
   See `docs/MESH-SHADERS.md`.
+- **Ray queries on DirectX 12 and Metal.** `FeatureRayQuery` is there with raytracing tier 1.1 and shader model 6.5,
+  and on macOS 15 and iOS 18 with a GPU that traces rays in render stages. `CreateRayScene` and its variants work as on
+  Vulkan. DirectX 12 ran on an RTX 3070 Ti through vkd3d-proton, not on Windows. No Mac has run the Metal path. See
+  `docs/RAY-TRACING.md`.
 - **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads
   `VK_EXT_memory_budget`; the other backends report none.
 
@@ -46,6 +50,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The README caveat that `-tags rust` was not usable for real rendering on v0.5.5 is removed with this pin. The
   device-scoped `PopErrorScope` and the device-lost/uncaptured-error callbacks stay with go-webgpu/webgpu v0.6.0;
   the rust-leg error-source gap stays tracked as P1-API-044.
+
+### Fixed
+
+- **A ray scene sees what `Queue.WriteBuffer` wrote to its vertex buffer.** The write waited for the next submission,
+  and the build read the vertices from before it.
+- **The integration tests compile for macOS again.** Three files named types that moved to `gputypes`.
+- **Vulkan: each stage of a mesh pipeline has a shader module of its own.** NVIDIA's driver 620.85 lost the device
+  when the mesh and the fragment stage came from one module.
 
 The following release notes describe upstream versions. TrogonEngine keeps its own module path, dependency pins and Go requirement.
 

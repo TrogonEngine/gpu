@@ -69,7 +69,7 @@ pools (#32), the software backend (#34 to #46) and the Vulkan buddy allocator (#
 | W2 | Debug groups and markers: `pushDebugGroup`, `popDebugGroup`, `insertDebugMarker` on encoders and passes (`VK_EXT_debug_utils` labels on Vulkan) | Missing | root encoder and pass files, `internal/encoder`, `internal/hal`, Vulkan `command.go` | Validation layer accepts the labels; unbalanced groups are a validation error |
 | W3 | `layout: "auto"` and `getBindGroupLayout` for render and compute pipelines | Missing: a pipeline needs an explicit layout | `pipeline.go`, `internal/device`, `internal/core` (layout from shader reflection) | Pipelines built with no layout bind and draw in the suite |
 | W4 | Per-format capability query (`GetTextureFormatFeatures`) | Missing | `adapter_native.go`, `internal/instance`, HAL adapters | Unit tests per backend; compare with `vulkaninfo` |
-| W5 | Ray queries in the public API (gogpu/wgpu#369), Vulkan first. The RTX 3070 Ti advertises `FeatureRayQuery`. | HAL only | `docs/RAY-TRACING.md`, root, `internal/core/ray_tracing.go`, `internal/hal/vulkan/raytracing.go` | Ray-query readback on the RTX 3070 Ti under validation |
+| W5 | Ray queries in the public API (gogpu/wgpu#369), Vulkan first. The RTX 3070 Ti advertises `FeatureRayQuery`. | Vulkan and DirectX 12 done; Metal written, never run | `docs/RAY-TRACING.md`, root, `internal/core/ray_tracing.go`, `internal/hal/vulkan/raytracing.go` | Ray-query readback on the RTX 3070 Ti under validation |
 | W6 | Bindless (descriptor indexing), async compute queues, mesh shaders | Bindless textures, async compute, shading rates and mesh shaders done | `internal/hal/vulkan`, `internal/core` | One readback test per feature on the RTX 3070 Ti |
 | W7 | GLES on Linux cannot open a headless device ("adapter has no GL context"), so the suite skips GLES here | Gap | `internal/hal/gles` (EGL surfaceless or pbuffer context) | Suite runs its GLES cases on Mesa |
 
@@ -351,7 +351,8 @@ Target: stable, documented, conformant WebGPU implementation in Pure Go.
 - [ ] **Embedded Linux** — headless compute (Mesa surfaceless, Raspberry Pi)
 
 **Advanced GPU Features:**
-- [ ] Inline ray queries in the public API (Rust `EXPERIMENTAL_RAY_QUERY` shape), Vulkan first, then the other backends verified on hardware (#369; HAL code since v0.32.0)
+- [x] Inline ray queries on Vulkan and DirectX 12 (`docs/RAY-TRACING.md`)
+- [ ] A run of the ray query tests on a Mac (the Metal path is written) and on a DirectX driver of Windows
 - [ ] Ray tracing pipelines (VK_KHR_ray_tracing_pipeline) — future, after ray query stabilization
 - [x] Bindless textures on Vulkan (descriptor indexing, `docs/BINDLESS.md`)
 - [x] A second queue for compute work on Vulkan (`docs/ASYNC-COMPUTE.md`)

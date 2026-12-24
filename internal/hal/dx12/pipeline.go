@@ -97,6 +97,7 @@ const (
 	BindingTypeComparisonSampler
 	BindingTypeSampledTexture
 	BindingTypeStorageTexture
+	BindingTypeAccelerationStructure
 )
 
 // BindGroupLayout implements hal.BindGroupLayout for DirectX 12.
@@ -152,6 +153,7 @@ type PipelineLayout struct {
 	specialConstantsRootIndex int                // root param index of the special constants (first vertex/instance, workgroup count)
 	nagaOptions               *hlsl.Options      // HLSL compile options with proper BindingMap
 	pushConstants             pushConstantRoot   // root constants of the push constants, if any
+	scene                     bool               // binds an acceleration structure (hasScene)
 	device                    *Device
 }
 
@@ -653,7 +655,7 @@ func bindingTypeToD3D12DescriptorRangeType(t BindingType) (d3d12.D3D12_DESCRIPTO
 		return d3d12.D3D12_DESCRIPTOR_RANGE_TYPE_SRV, false
 	case BindingTypeSampler, BindingTypeComparisonSampler:
 		return d3d12.D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, true
-	case BindingTypeSampledTexture:
+	case BindingTypeSampledTexture, BindingTypeAccelerationStructure:
 		return d3d12.D3D12_DESCRIPTOR_RANGE_TYPE_SRV, false
 	case BindingTypeStorageTexture:
 		return d3d12.D3D12_DESCRIPTOR_RANGE_TYPE_UAV, false

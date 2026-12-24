@@ -176,7 +176,7 @@ func benchmarkMetalIndexedFrame(b *testing.B, count uint32, forceLoop bool) {
 	}
 }
 
-func benchmarkMetalBuffer(b *testing.B, device *wgpu.Device, queue *wgpu.Queue, data []byte, usage wgpu.BufferUsage) *wgpu.Buffer {
+func benchmarkMetalBuffer(b *testing.B, device *wgpu.Device, queue *wgpu.Queue, data []byte, usage gputypes.BufferUsage) *wgpu.Buffer {
 	b.Helper()
 	buffer, err := device.CreateBuffer(&wgpu.BufferDescriptor{Size: uint64(len(data)), Usage: usage})
 	if err != nil {

@@ -236,7 +236,7 @@ func newBufferSizesFixture(t *testing.T) *bufferSizesFixture {
 	t.Cleanup(device.Release)
 
 	layout, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{
-		Entries: []wgpu.BindGroupLayoutEntry{
+		Entries: []gputypes.BindGroupLayoutEntry{
 			{
 				Binding:    0,
 				Visibility: wgpu.ShaderStageCompute,
@@ -422,7 +422,7 @@ func testArrayLengthReportsBoundSize(t *testing.T, order arrayLengthBindOrder) {
 	defer shader.Release()
 
 	bgl, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{
-		Entries: []wgpu.BindGroupLayoutEntry{{
+		Entries: []gputypes.BindGroupLayoutEntry{{
 			Binding:    0,
 			Visibility: wgpu.ShaderStageCompute,
 			Buffer:     &gputypes.BufferBindingLayout{Type: gputypes.BufferBindingTypeStorage},

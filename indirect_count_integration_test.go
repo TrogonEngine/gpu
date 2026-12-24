@@ -137,7 +137,7 @@ func runCountedIndexedICBCase(t *testing.T, vertices []float32, indexData []byte
 		t.Fatalf("CreateShaderModule(writer): %v", err)
 	}
 	defer writerShader.Release()
-	writerBGL, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{Entries: []wgpu.BindGroupLayoutEntry{{
+	writerBGL, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{Entries: []gputypes.BindGroupLayoutEntry{{
 		Binding: 0, Visibility: wgpu.ShaderStageCompute,
 		Buffer: &gputypes.BufferBindingLayout{Type: gputypes.BufferBindingTypeStorage},
 	}}})
@@ -173,7 +173,7 @@ func runCountedIndexedICBCase(t *testing.T, vertices []float32, indexData []byte
 		t.Fatalf("CreateShaderModule: %v", err)
 	}
 	defer shader.Release()
-	renderBGL, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{Entries: []wgpu.BindGroupLayoutEntry{
+	renderBGL, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{Entries: []gputypes.BindGroupLayoutEntry{
 		{
 			Binding: 0, Visibility: gputypes.ShaderStageVertex,
 			Buffer: &gputypes.BufferBindingLayout{Type: gputypes.BufferBindingTypeUniform, MinBindingSize: 16},
@@ -408,7 +408,7 @@ func runCountedIndexedICBCase(t *testing.T, vertices []float32, indexData []byte
 	return result
 }
 
-func createCountedIndirectTestBuffer(t *testing.T, device *wgpu.Device, queue *wgpu.Queue, data []byte, usage wgpu.BufferUsage) *wgpu.Buffer {
+func createCountedIndirectTestBuffer(t *testing.T, device *wgpu.Device, queue *wgpu.Queue, data []byte, usage gputypes.BufferUsage) *wgpu.Buffer {
 	t.Helper()
 	buffer, err := device.CreateBuffer(&wgpu.BufferDescriptor{Size: uint64(len(data)), Usage: usage})
 	if err != nil {

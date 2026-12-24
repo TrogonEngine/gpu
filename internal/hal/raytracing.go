@@ -88,6 +88,10 @@ type AccelerationStructureInstances struct {
 	Buffer Buffer
 	Offset uint32
 	Count  uint32
+	// Structures lists the bottom-level structures the records refer to. Only
+	// Metal needs it: a build and the shaders that trace the scene have to
+	// declare what they reach through the records.
+	Structures []AccelerationStructure
 }
 
 // AccelerationStructureTriangleIndices describes index data for triangle geometry.

@@ -10,37 +10,58 @@ import (
 
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
-	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
+	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
 
-// Cast four parallel rays against an updated scene and its predecessor.
-// The groups must retain independent snapshots after both handles close.
-func TestVulkanRaySceneBinding(t *testing.T) {
+// forEachRayQueryDevice runs f on the fastest adapter of each native backend
+// that has ray queries.
+func forEachRayQueryDevice(t *testing.T, f func(*testing.T, *gw.Device)) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("requires hardware ray queries")
 	}
-	inst, err := gw.CreateInstance(&gw.InstanceDescriptor{Backends: gw.BackendsVulkan})
-	if err != nil {
-		t.Skip(err)
+	for _, backend := range []struct {
+		name string
+		mask gputypes.Backends
+		want gputypes.Backend
+	}{
+		{"Vulkan", gw.BackendsVulkan, gputypes.BackendVulkan},
+		{"DX12", gw.BackendsDX12, gputypes.BackendDX12},
+		{"Metal", gw.BackendsMetal, gputypes.BackendMetal},
+	} {
+		t.Run(backend.name, func(t *testing.T) {
+			inst, err := gw.CreateInstance(&gw.InstanceDescriptor{Backends: backend.mask})
+			if err != nil {
+				t.Skip(err)
+			}
+			defer inst.Release()
+			ad, err := inst.RequestAdapter(&gw.RequestAdapterOptions{PowerPreference: gputypes.PowerPreferenceHighPerformance})
+			if err != nil {
+				t.Skip(err)
+			}
+			defer ad.Release()
+			if ad.Info().Backend != backend.want || !ad.Features().Contains(gputypes.FeatureRayQuery) {
+				t.Skip("no ray queries")
+			}
+			t.Log(ad.Info().Name)
+			d, err := ad.RequestDevice(&gw.DeviceDescriptor{
+				RequiredFeatures: gputypes.Features(gputypes.FeatureRayQuery),
+				RequiredLimits:   gputypes.DefaultLimits().UsingAccelerationStructureValues(ad.Limits()),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Release()
+			f(t, d)
+		})
 	}
-	defer inst.Release()
-	ad, err := inst.RequestAdapter(&gw.RequestAdapterOptions{PowerPreference: gputypes.PowerPreferenceHighPerformance})
-	if err != nil {
-		t.Skip(err)
-	}
-	defer ad.Release()
-	if ad.Info().Backend != gputypes.BackendVulkan || !ad.Features().Contains(gputypes.FeatureRayQuery) {
-		t.Skip("no Vulkan ray queries")
-	}
-	t.Log(ad.Info().Name)
-	d, err := ad.RequestDevice(&gw.DeviceDescriptor{
-		RequiredFeatures: gputypes.Features(gputypes.FeatureRayQuery),
-		RequiredLimits:   gputypes.DefaultLimits().UsingAccelerationStructureValues(ad.Limits()),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Release()
+}
+
+// Cast four parallel rays against an updated scene and its predecessor.
+// The groups must retain independent snapshots after both handles close.
+func TestRaySceneBinding(t *testing.T) { forEachRayQueryDevice(t, testRaySceneBinding) }
+
+func testRaySceneBinding(t *testing.T, d *gw.Device) {
 	tri := func(z float32) gw.RayGeometry {
 		return gw.RayGeometry{Vertices: [][3]float32{{-1, -1, z}, {1, -1, z}, {0, 1, z}}}
 	}
@@ -71,7 +92,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 		t.Fatal(err)
 	}
 	defer shader.Release()
-	// Detect a missing scene before a descriptor mismatch reaches Vulkan.
+	// Detect a missing scene before a descriptor mismatch reaches the driver.
 	empty, err := d.CreatePipelineLayout(&gw.PipelineLayoutDescriptor{})
 	if err != nil {
 		t.Fatal(err)

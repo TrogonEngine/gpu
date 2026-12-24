@@ -1348,8 +1348,12 @@ func bufferUsageToD3D12State(usage gputypes.BufferUsage) d3d12.D3D12_RESOURCE_ST
 	if usage&gputypes.BufferUsageUniform != 0 {
 		state |= d3d12.D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER
 	}
-	if usage&gputypes.BufferUsageStorage != 0 {
-		state |= d3d12.D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+	if usage&(gputypes.BufferUsageStorage|gputypes.BufferUsageAccelerationStructureScratch) != 0 {
+		// D3D12 takes no other state beside one that writes.
+		return d3d12.D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+	}
+	if usage&(gputypes.BufferUsageBlasInput|gputypes.BufferUsageTlasInput) != 0 {
+		state |= d3d12.D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
 	}
 	if usage&gputypes.BufferUsageIndirect != 0 {
 		state |= d3d12.D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT

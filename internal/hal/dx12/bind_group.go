@@ -14,13 +14,14 @@ import (
 
 // viewBinding pairs a CBV/SRV/UAV bind group entry with the layout entry that
 // describes it. The layout entry type decides which descriptor kind is written.
-// Exactly one of buffer and view is set: the entry's resource, resolved from
+// Exactly one of buffer, view and scene is set: the entry's resource, resolved from
 // its handle.
 type viewBinding struct {
 	layout BindGroupLayoutEntry
 	entry  gputypes.BindGroupEntry
 	buffer *Buffer
 	view   *TextureView
+	scene  uint64 // address of an acceleration structure
 }
 
 // orderBindGroupEntries matches bind group entries to their layout entries and
@@ -76,6 +77,13 @@ func orderBindGroupEntries(handles *resourceHandles, layout *BindGroupLayout, en
 				out.dynamicBuffers = append(out.dynamicBuffers, dynamicBuffer{size: uint32(bufferBindingSize(buf.size, res))})
 			}
 			out.views = append(out.views, viewBinding{layout: le, entry: entry, buffer: buf})
+
+		case BindingTypeAccelerationStructure:
+			address, err := sceneAddress(le.Binding, entry)
+			if err != nil {
+				return out, err
+			}
+			out.views = append(out.views, viewBinding{layout: le, entry: entry, scene: address})
 
 		default: // BindingTypeSampledTexture, BindingTypeStorageTexture
 			res, ok := entry.Resource.(gputypes.TextureViewBinding)

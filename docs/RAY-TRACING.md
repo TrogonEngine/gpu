@@ -1,13 +1,13 @@
-# Experimental Vulkan ray queries
+# Experimental ray queries
 
 The native `wgpu` package exposes inline ray queries for opaque triangles
-on Vulkan. The API extends WebGPU and requires explicit device features.
+on Vulkan, DirectX 12 and Metal. The API extends WebGPU and requires explicit device features.
 See [the integration test](../ray_binding_integration_test.go) for a
 complete compute shader, dispatch and readback.
 
 ## Creating and binding a scene
 
-1. Check the Vulkan adapter for `gputypes.FeatureRayQuery`. Include it in
+1. Check the adapter for `gputypes.FeatureRayQuery`. Include it in
    `RequiredFeatures` and request the adapter's acceleration structure limits
    with `gputypes.DefaultLimits().UsingAccelerationStructureValues(adapter.Limits())`.
 2. Call `device.CreateRayScene(geometry, instances)`. Each `RayGeometry`
@@ -51,7 +51,7 @@ previous = next
 
 For transform-only updates, leave both vertex slices empty. Shared
 geometries require no vertex upload. A changed triangle list with the
-same vertex count uses Vulkan update mode. A different count requires
+same vertex count updates the structure in place of a new build. A different count requires
 a new BLAS. The TLAS is refitted when the instance count is unchanged.
 Updates always write to a distinct destination, so earlier bind groups
 remain valid. If submission returns `ErrDeviceLost`, stop using the device.
@@ -60,7 +60,8 @@ remain valid. If submission returns `ErrDeviceLost`, stop using the device.
 
 Allocate a buffer with both `gputypes.BufferUsageStorage` and
 `gputypes.BufferUsageBlasInput`. Submit the compute pass writing it on
-the same device queue before scene creation. Set `RayGeometry.VertexBuffer`,
+the same device queue before scene creation, or write it with
+`Queue.WriteBuffer`, which scene creation submits first. Set `RayGeometry.VertexBuffer`,
 `FirstVertex` and `VertexCount` instead of supplying `Vertices`. Each
 16-byte record starts with three finite object-space floats. The fourth
 word is free for shading data. Counts are in vertices and must describe
@@ -76,26 +77,35 @@ After creation, later submissions on the same queue may overwrite it.
 | Backend | HAL code | Advertises `FeatureRayQuery` | Has run |
 |---------|----------|------------------------------|---------|
 | Vulkan | VK_KHR_acceleration_structure + VK_KHR_ray_query calls | Yes when the adapter supports both: the extensions and device feature are enabled at device creation | Yes: HAL smoke test on an Intel Arc GPU under the Khronos validation layer |
-| DX12 | DXR Tier 1.1 (ID3D12Device5 / ID3D12GraphicsCommandList4) | No | No |
-| Metal | MTLAccelerationStructure (macOS 15+, iOS 18+) | No | No |
+| DX12 | DXR Tier 1.1 (ID3D12Device5 / ID3D12GraphicsCommandList4) | Yes with raytracing tier 1.1 and shader model 6.5 | Yes: the tests below on an RTX 3070 Ti, through vkd3d-proton under Wine. Never on a DirectX driver of Windows |
+| Metal | MTLAccelerationStructure (macOS 15+, iOS 18+) | Yes on the Apple6 family and on Macs with ray tracing in render stages | No: never on a Mac, see below |
 | Software | CPU BVH build and ray-triangle intersection | No: see below | BVH build and intersection: unit tests |
 | GLES, Noop | none (returns an error) | No | — |
 
 - On Vulkan the HAL enables the ray tracing extensions and the `FeatureRayQuery` device feature when the adapter
-  supports them, and the code has run on hardware: a HAL-level smoke test passed on an Intel Arc GPU under the
-  Khronos validation layer. On DX12 and Metal no adapter advertises `FeatureRayQuery` in our loop yet, and neither
-  path has run on hardware. Work on #369 found that the Vulkan path also needed missing function loading and a
-  struct layout fix before it could run; both landed with the HAL-side Vulkan ray query work.
+  supports them.
+- On DirectX 12 a pipeline whose layout binds a scene compiles all of its stages to DXIL, whatever
+  `GOGPU_DX12_DXIL` says: FXC ends at shader model 5.1, which has no ray queries, and D3D12 does not take a pipeline
+  of both kinds of bytecode. The DXIL of the test shaders passes DXC's validator.
+- The Metal path compiles and its parts are tested without a GPU: the instance records, the slot of a scene in the
+  shader and in the encoder, and the shader language, which matches what Rust naga writes. No Mac has run it. The
+  first run should be the tests below. Metal has no ray flags for culling by facing, or for skipping triangles or
+  boxes, so shaders cannot use those there.
 - The software backend builds BVHs on the CPU, but its SPIR-V interpreter does not execute ray query
   instructions, so it does not advertise `FeatureRayQuery`: a shader that uses `ray_query` cannot run there.
 
 ## Verification tool
 
-Run `go test -tags integration -count=1 -v -run '^TestVulkanRaySceneBinding$' .`
-in the GPU module. A single command buffer traces the refitted and
-original scenes after both application handles are released. Each scene
-returns three hits and one miss at the expected positions. The test
-skips when Vulkan ray queries are unavailable.
+Run `go test -tags integration -count=1 -v -run '^TestRay' .`
+in the GPU module. Each test runs on every backend that has ray queries and
+is skipped on the others:
+
+- `TestRaySceneBinding` traces a refitted scene and the one it came from in
+  one command buffer, after the application released both.
+- `TestRayIntersectionMembers` compares every member of a
+  `RayIntersection`, with a known hit on each side of a turned and scaled
+  triangle, and with a miss.
+- `TestRayScenePatched` moves vertices in a GPU buffer and single instances.
 
 `cmd/raytracing-headless/` creates a software HAL device, builds a BLAS from one triangle, and traces rays
 against the resulting BVH in Go on the CPU to render a PNG. It shows the HAL build path. It does not run a shader
@@ -110,7 +120,8 @@ Each replacement instance corresponds to a strictly increasing slot in
 the original instance array. For a refitted BLAS include every instance
 that uses it, since the new structure has a different address.
 
-The queue uploads one 64-byte record per changed instance. The GPU copies
+The queue uploads one record per changed instance (72 bytes on Metal,
+64 elsewhere). The GPU copies
 the untouched ranges from the previous scene and builds a separate TLAS.
 The previous scene remains valid. Each scene retains its packed placement
 buffer for the next update. Use `CreateRaySceneCached` when the topology
