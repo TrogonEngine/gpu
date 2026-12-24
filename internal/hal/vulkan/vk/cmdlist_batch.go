@@ -103,6 +103,9 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	case opSetStencilReference:
 		dst.Fn = c.cmdSetStencilReference
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), 0, 0, 0, 0)
+	case opSetFragmentShadingRate:
+		dst.Fn = c.cmdSetFragmentShadingRateKHR
+		setBatchArgs(dst, cb, ptr(r.data), ptr(r.data+1), 0, 0, 0, 0)
 	case opBeginRenderPass:
 		info := at[RenderPassBeginInfo](data, r.data)
 		if info.ClearValueCount > 0 {
@@ -113,6 +116,12 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	case opEndRenderPass:
 		dst.Fn = c.cmdEndRenderPass
 		setBatchArgs(dst, cb, 0, 0, 0, 0, 0, 0)
+	case opDrawMeshTasks:
+		dst.Fn = c.cmdDrawMeshTasksEXT
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
+	case opDrawMeshTasksIndirect:
+		dst.Fn = c.cmdDrawMeshTasksIndirectEXT
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)
 	case opDrawIndirect:
 		dst.Fn = c.cmdDrawIndirect
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)

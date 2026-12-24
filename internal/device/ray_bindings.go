@@ -12,10 +12,14 @@ import (
 	"github.com/trogonengine/shader/valid"
 )
 
+// rayStages are the stages a scene can be visible to.
+var rayStages = [...]gputypes.ShaderStages{gputypes.ShaderStageVertex, gputypes.ShaderStageFragment, gputypes.ShaderStageCompute,
+	core.ShaderStageTask, core.ShaderStageMesh}
+
 // rayBindings tracks both the individual and the combined stage limits,
 // first in a single layout and then across the entire pipeline.
 type rayBindings struct {
-	scenes, buffers [3]uint32
+	scenes, buffers [len(rayStages)]uint32
 }
 
 func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gputypes.Features, limits gputypes.Limits) error {
@@ -28,7 +32,7 @@ func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gput
 		if e.AccelerationStructure == nil && e.Buffer == nil {
 			continue
 		}
-		for i, stage := range [...]gputypes.ShaderStages{gputypes.ShaderStageVertex, gputypes.ShaderStageFragment, gputypes.ShaderStageCompute} {
+		for i, stage := range rayStages {
 			if e.Visibility&stage == 0 {
 				continue
 			}
@@ -48,8 +52,8 @@ func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gput
 	return nil
 }
 
-// validateRayShader prevents a scene from being interpreted as an unrelated
-// descriptor type. Only check globals used by this WGSL entry point. Raw
+// validateRayShader prevents a scene or a texture array from being interpreted
+// as an unrelated descriptor type. Only check globals used by this WGSL entry point. Raw
 // SPIR-V has no shader IR here and must supply an explicit matching layout.
 func validateRayShader(mod *ir.Module, info valid.ModuleInfo, index int, layout *resource.PipelineLayout, stage gputypes.ShaderStages) error {
 	if mod == nil || index < 0 {
@@ -60,6 +64,9 @@ func validateRayShader(mod *ir.Module, info valid.ModuleInfo, index int, layout 
 	for i, g := range mod.GlobalVariables {
 		if g.Binding == nil || i >= len(uses) || uses[i] == 0 {
 			continue
+		}
+		if err := checkBindingArray(&g, mod.Types[g.Type].Inner, groups); err != nil {
+			return err
 		}
 		b := g.Binding
 		_, expects := mod.Types[g.Type].Inner.(ir.AccelerationStructureType)

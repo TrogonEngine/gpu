@@ -65,6 +65,7 @@ type directArgs struct {
 	pushData    []byte
 	label       DebugUtilsLabelEXT
 	labelName   []byte
+	rate        shadingRate
 }
 
 // cmdChunk is one fixed block of records and the argument words they copy.
@@ -112,6 +113,9 @@ const (
 	opInsertDebugLabel
 	opBeginQuery
 	opEndQuery
+	opSetFragmentShadingRate
+	opDrawMeshTasks
+	opDrawMeshTasksIndirect
 )
 
 // cmdRecord is one recorded call: the command buffer, up to seven scalar

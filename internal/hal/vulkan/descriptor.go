@@ -32,6 +32,10 @@ type DescriptorCounts struct {
 	// AccelerationStructures counts VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
 	// descriptors. Only non-zero on devices with FeatureRayQuery enabled.
 	AccelerationStructures uint32
+	// dedicated asks for a pool that holds this one set. A set with a texture
+	// array has thousands of descriptors: pools sized for 64 or more such sets
+	// would take tens of megabytes for a renderer that keeps one or two.
+	dedicated bool
 }
 
 // Total returns the total number of descriptors.
@@ -62,6 +66,7 @@ func (c DescriptorCounts) Multiply(factor uint32) DescriptorCounts {
 		StorageTexelBuffer:     c.StorageTexelBuffer * factor,
 		InputAttachments:       c.InputAttachments * factor,
 		AccelerationStructures: c.AccelerationStructures * factor,
+		dedicated:              c.dedicated,
 	}
 }
 
@@ -74,6 +79,8 @@ type DescriptorPool struct {
 	// has (dynamic buffers, acceleration structures) this pool was created
 	// with; only non-zero means present.
 	optional DescriptorCounts
+	// dedicated marks a pool made for one set, destroyed with it.
+	dedicated bool
 }
 
 // supports reports whether the pool has pool sizes for every optional
@@ -95,6 +102,9 @@ type DescriptorAllocator struct {
 	device vk.Device
 	cmds   *vk.Commands
 	pools  []*DescriptorPool
+	// dedicated holds the pools made for one set each. They stay out of pools,
+	// whose length sets the size of the next one.
+	dedicated map[*DescriptorPool]struct{}
 
 	// Configuration
 	initialPoolSize uint32 // Initial sets per pool (default: 64)
@@ -157,6 +167,10 @@ func (a *DescriptorAllocator) Allocate(layout vk.DescriptorSetLayout, counts Des
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	if counts.dedicated {
+		return a.allocateDedicated(layout, counts)
+	}
+
 	// Try to allocate from existing pools
 	for _, pool := range a.pools {
 		if pool.allocatedSets >= pool.maxSets || !pool.supports(counts) {
@@ -197,6 +211,13 @@ func (a *DescriptorAllocator) Allocate(layout vk.DescriptorSetLayout, counts Des
 func (a *DescriptorAllocator) Free(pool *DescriptorPool, set vk.DescriptorSet) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
+	if pool.dedicated {
+		vkDestroyDescriptorPool(a.cmds, a.device, pool.handle, nil)
+		delete(a.dedicated, pool)
+		a.totalFreed++
+		return nil
+	}
 
 	result := vkFreeDescriptorSets(a.cmds, a.device, pool.handle, 1, &set)
 	if result != vk.Success {
@@ -327,6 +348,10 @@ func (a *DescriptorAllocator) Destroy() {
 		vkDestroyDescriptorPool(a.cmds, a.device, pool.handle, nil)
 	}
 	a.pools = nil
+	for pool := range a.dedicated {
+		vkDestroyDescriptorPool(a.cmds, a.device, pool.handle, nil)
+	}
+	a.dedicated = nil
 }
 
 // Stats returns allocator statistics.

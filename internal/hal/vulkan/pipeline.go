@@ -73,43 +73,53 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	var tempModules []vk.ShaderModule   // per-pipeline modules of shaders with overrides
 	defer func() { d.destroyTempShaderModules(tempModules) }()
 
-	// Vertex shader (required)
-	if desc.Vertex.Module == nil {
-		return nil, fmt.Errorf("vulkan: vertex shader module is required")
-	}
-	vertexModule, ok := desc.Vertex.Module.(*ShaderModule)
-	if !ok || vertexModule == nil {
-		return nil, fmt.Errorf("vulkan: invalid vertex shader module")
-	}
-
-	entryPointVertex := desc.Vertex.EntryPoint
-	if entryPointVertex == "" {
-		entryPointVertex = defaultEntryPoint
-	}
-	vertexEntryBytes := append([]byte(entryPointVertex), 0)
 	// The stage infos reference entry point names through uintptr fields,
 	// which keep nothing in place when the goroutine stack moves; pin them
 	// until the pipeline is created (P1-VK-012).
 	var pinner runtime.Pinner
 	defer pinner.Unpin()
-	pinner.Pin(&vertexEntryBytes[0])
 
-	vertexHandle, temp, err := d.compileStage(vertexModule, ir.StageVertex, entryPointVertex, desc.Vertex.Constants, true)
-	if err != nil {
-		return nil, err
-	}
-	if temp {
-		tempModules = append(tempModules, vertexHandle)
-	}
-	shaderModules = append(shaderModules, vertexHandle)
+	// Vertex shader, or the mesh stages in its place
+	var vertexEntryBytes []byte
+	if desc.Mesh != nil {
+		var err error
+		stages, tempModules, err = d.meshStages(desc.Mesh, &pinner)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if desc.Vertex.Module == nil {
+			return nil, fmt.Errorf("vulkan: vertex shader module is required")
+		}
+		vertexModule, ok := desc.Vertex.Module.(*ShaderModule)
+		if !ok || vertexModule == nil {
+			return nil, fmt.Errorf("vulkan: invalid vertex shader module")
+		}
 
-	stages = append(stages, vk.PipelineShaderStageCreateInfo{
-		SType:  vk.StructureTypePipelineShaderStageCreateInfo,
-		Flags:  d.shaderStageFlags,
-		Stage:  vk.ShaderStageVertexBit,
-		Module: vertexHandle,
-		PName:  uintptr(unsafe.Pointer(&vertexEntryBytes[0])),
-	})
+		entryPointVertex := desc.Vertex.EntryPoint
+		if entryPointVertex == "" {
+			entryPointVertex = defaultEntryPoint
+		}
+		vertexEntryBytes = append([]byte(entryPointVertex), 0)
+		pinner.Pin(&vertexEntryBytes[0])
+
+		vertexHandle, temp, err := d.compileStage(vertexModule, ir.StageVertex, entryPointVertex, desc.Vertex.Constants, true)
+		if err != nil {
+			return nil, err
+		}
+		if temp {
+			tempModules = append(tempModules, vertexHandle)
+		}
+		shaderModules = append(shaderModules, vertexHandle)
+
+		stages = append(stages, vk.PipelineShaderStageCreateInfo{
+			SType:  vk.StructureTypePipelineShaderStageCreateInfo,
+			Flags:  d.shaderStageFlags,
+			Stage:  vk.ShaderStageVertexBit,
+			Module: vertexHandle,
+			PName:  uintptr(unsafe.Pointer(&vertexEntryBytes[0])),
+		})
+	}
 
 	// Fragment shader (optional)
 	var fragmentEntryBytes []byte
@@ -324,6 +334,9 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 		vk.DynamicStateBlendConstants,
 		vk.DynamicStateStencilReference,
 	}
+	if d.shadingRateTile.Width != 0 {
+		dynamicStates = append(dynamicStates, vk.DynamicStateFragmentShadingRateKhr)
+	}
 	dynamicState := vk.PipelineDynamicStateCreateInfo{
 		SType:             vk.StructureTypePipelineDynamicStateCreateInfo,
 		DynamicStateCount: uint32(len(dynamicStates)),
@@ -340,6 +353,7 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 	rpKey := RenderPassKey{
 		ColorCount:  len(colorFormats),
 		SampleCount: vk.SampleCountFlagBits(sampleCount),
+		ShadingRate: desc.ShadingRate,
 	}
 	for i, cf := range colorFormats {
 		if i >= hal.MaxColorAttachments {
@@ -387,6 +401,9 @@ func (d *Device) CreateRenderPipeline(desc *hal.RenderPipelineDescriptor) (hal.R
 		Layout:              pipelineLayout,
 		RenderPass:          compatibleRenderPass,
 		Subpass:             0,
+	}
+	if desc.Mesh != nil {
+		createInfo.PVertexInputState, createInfo.PInputAssemblyState = nil, nil
 	}
 
 	var pipeline vk.Pipeline

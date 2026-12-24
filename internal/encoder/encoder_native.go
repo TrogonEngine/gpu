@@ -23,6 +23,7 @@ type CommandEncoder struct {
 	core     *core.CoreCommandEncoder
 	device   DeviceHost
 	released bool
+	async    bool // CommandEncoderInit.Async
 
 	// test, when non-nil, records the public calls for package wgputest;
 	// testEncoder is this user encoder's dense index.
@@ -114,6 +115,9 @@ type CommandEncoderInit struct {
 	// Pooled preallocates the tracked-refs slice the pooled path uses: an
 	// encoder recycling every frame keeps the slice for the frame's refs.
 	Pooled bool
+	// Async is for an encoder of the device's second queue, which only
+	// computes and copies buffers. Device then returns that queue's pool.
+	Async bool
 }
 
 // NewCommandEncoder builds a user command encoder. The device calls it from
@@ -125,6 +129,7 @@ func NewCommandEncoder(init CommandEncoderInit) *CommandEncoder {
 		device:     init.Device,
 		halEncoder: init.HALEncoder,
 		released:   false,
+		async:      init.Async,
 	}
 	if init.Pooled {
 		e.trackedRefs = core.NewRefList()
@@ -408,6 +413,9 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 func (e *CommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *RenderPassEncoder) error {
 	if e.released {
 		return core.ErrReleased
+	}
+	if e.async {
+		return ErrAsyncCommand
 	}
 	if err := validateRenderPassTextureViews(desc); err != nil {
 		return err
@@ -1039,6 +1047,7 @@ func (e *CommandEncoder) Finish() (*CommandBuffer, error) {
 		usedQuerySets:  e.usedQuerySets,
 		pooledSets:     true,
 		internal:       e.internal,
+		async:          e.async,
 	}
 	e.trackedRefs = nil
 	e.internal = nil
@@ -1212,6 +1221,9 @@ func (c *renderPassConversion) convertDesc(desc *RenderPassDescriptor) *core.Ren
 		}
 		coreDesc.TimestampWrites = &c.writes
 	}
+	if desc.ShadingRate != nil {
+		coreDesc.ShadingRate = c.convert(desc.ShadingRate)
+	}
 	if desc.OcclusionQuerySet != nil {
 		coreDesc.OcclusionQuerySet = desc.OcclusionQuerySet.LiveCore()
 	}
@@ -1253,6 +1265,7 @@ func (c *renderPassConversion) reset(n int) {
 		c.desc.TimestampWrites = nil
 	}
 	c.desc.OcclusionQuerySet = nil
+	c.desc.ShadingRate = nil
 	old := c.desc.ColorAttachments
 	switch {
 	case n == 0:
@@ -1332,7 +1345,12 @@ type CommandBuffer struct {
 	// Matches Rust wgpu-core's CommandBuffer::take_finished() which consumes
 	// the buffer, preventing reuse.
 	submitted bool
+
+	async bool // for the device's second queue
 }
+
+// Async reports whether the command buffer is for the device's second queue.
+func (cb *CommandBuffer) Async() bool { return cb.async }
 
 // Release releases a CommandBuffer that will NOT be submitted to the GPU.
 // This returns the HAL encoder to the device pool and drops tracked resource refs.
@@ -1433,6 +1451,12 @@ func (cb *CommandBuffer) SetUsedSetsForTest(buffers map[*resource.Buffer]struct{
 			cb.usedBindGroups[bg] = 0
 		}
 	}
+}
+
+// SetUsedQuerySetsForTest is SetUsedSetsForTest for the query sets.
+func (cb *CommandBuffer) SetUsedQuerySetsForTest(sets map[*resource.QuerySet]struct{}) {
+	cb.usedQuerySets = sets
+	cb.pooledSets = false
 }
 
 // TrackedRefs returns the ResourceRefs the command buffer holds, or nil. It

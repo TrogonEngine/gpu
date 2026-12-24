@@ -48,6 +48,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
 )
 
@@ -286,7 +287,7 @@ func origin3DFromHAL(h *hal.Origin3D) Origin3D {
 }
 
 func bufferDescriptorFromHAL(h *hal.BufferDescriptor) BufferDescriptor {
-	return BufferDescriptor{Label: h.Label, Size: h.Size, Usage: h.Usage, MappedAtCreation: h.MappedAtCreation}
+	return BufferDescriptor{Label: h.Label, Size: h.Size, Usage: h.Usage, MappedAtCreation: h.MappedAtCreation, AsyncCompute: h.AsyncCompute}
 }
 
 func textureDescriptorFromHAL(h *hal.TextureDescriptor) TextureDescriptor {
@@ -340,11 +341,14 @@ func shaderModuleDescriptorFromHAL(h *hal.ShaderModuleDescriptor) ShaderModuleDe
 }
 
 func commandEncoderDescriptorFromHAL(h *hal.CommandEncoderDescriptor) CommandEncoderDescriptor {
-	return CommandEncoderDescriptor{Label: h.Label}
+	return CommandEncoderDescriptor{Label: h.Label, AsyncCompute: h.AsyncCompute}
 }
 
 func bindGroupLayoutDescriptorFromHAL(h *hal.BindGroupLayoutDescriptor) BindGroupLayoutDescriptor {
-	return BindGroupLayoutDescriptor{Label: h.Label, Entries: copyBindGroupLayoutEntries(h.Entries)}
+	return BindGroupLayoutDescriptor{
+		Label: h.Label, Entries: copyBindGroupLayoutEntries(h.Entries),
+		Arrays: core.Convert(h.Arrays, func(a hal.BindingArray) BindingArray { return BindingArray(a) }),
+	}
 }
 
 func stencilFaceStateFromHAL(h *hal.StencilFaceState) StencilFaceState {
@@ -380,12 +384,23 @@ func renderPipelineDescriptorFromHAL(h *hal.RenderPipelineDescriptor) RenderPipe
 		Primitive:    copyPrimitiveState(h.Primitive),
 		DepthStencil: depthStencilStateFromHAL(h.DepthStencil),
 		Multisample:  h.Multisample,
+		ShadingRate:  h.ShadingRate,
 	}
 	if h.Fragment != nil {
 		descriptor.Fragment = &FragmentState{
 			EntryPoint: h.Fragment.EntryPoint,
 			Constants:  copyMap(h.Fragment.Constants),
 			Targets:    copyColorTargetStates(h.Fragment.Targets),
+		}
+	}
+	if h.Mesh != nil {
+		descriptor.Mesh = &MeshState{
+			EntryPoint:                    h.Mesh.EntryPoint,
+			Constants:                     copyMap(h.Mesh.Constants),
+			ZeroInitializeWorkgroupMemory: copyBoolPtr(h.Mesh.ZeroInitializeWorkgroupMemory),
+		}
+		if h.Mesh.Task != nil {
+			descriptor.Mesh.Task = &TaskState{EntryPoint: h.Mesh.Task.EntryPoint, Constants: copyMap(h.Mesh.Task.Constants)}
 		}
 	}
 	return descriptor

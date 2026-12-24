@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/goffi/ffi"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/temporalsr"
 )
 
@@ -74,6 +75,18 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		QueueFamilyIndex: graphicsFamily,
 		QueueCount:       1,
 		PQueuePriorities: &queuePriority,
+	}
+
+	queueInfos := []vk.DeviceQueueCreateInfo{queueCreateInfo}
+	async := requested.Contains(nativefeature.AsyncCompute)
+	secondFamily, hasSecond := asyncFamily(queueFamilies)
+	if async {
+		if !hasSecond {
+			return hal.OpenDevice{}, fmt.Errorf("vulkan: no queue family for %s", nativefeature.Name(nativefeature.AsyncCompute))
+		}
+		info := queueCreateInfo
+		info.QueueFamilyIndex = secondFamily
+		queueInfos = append(queueInfos, info)
 	}
 
 	// Required extensions
@@ -158,8 +171,8 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	deviceCreateInfo := vk.DeviceCreateInfo{
 		SType:                   vk.StructureTypeDeviceCreateInfo,
 		PNext:                   featuresPNext,
-		QueueCreateInfoCount:    1,
-		PQueueCreateInfos:       &queueCreateInfo,
+		QueueCreateInfoCount:    uint32(len(queueInfos)),
+		PQueueCreateInfos:       &queueInfos[0],
 		EnabledExtensionCount:   uint32(len(extensions)),
 		PpEnabledExtensionNames: uintptr(unsafe.Pointer(&extensionPtrs[0])),
 		PEnabledFeatures:        &chain.core,
@@ -215,6 +228,8 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		supportsHDRMetadata:        a.ext.extensions["VK_EXT_hdr_metadata"],
 		supports2DViewsOf3D:        a.ext.has2DViewsOf3D(),
 		depthClipControl:           a.ext.depthClipControl(),
+		shadingRateTile:            a.ext.enabledShadingRateTile(requested),
+		mesh:                       a.ext.enabledMesh(requested),
 		depthBiasExact:             chain.depthBias.DepthBiasExact != 0,
 		barrier2:                   chain.sync2.Synchronization2 != 0 && deviceCmds.HasPipelineBarrier2(),
 		spirvOptions:               spirvOptions(a.properties.ApiVersion, a.ext),
@@ -226,6 +241,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	// StorageInputOutput16; naga converts them through f32 otherwise
 	// (Rust wgpu-hal vulkan/adapter.rs, use_storage_input_output_16).
 	dev.spirvOptions.UseStorageInputOutput16 = requested.Contains(gputypes.FeatureShaderF16) && a.ext.storageInputOutput16()
+	dev.spirvOptions.TaskDispatchLimits = taskDispatchLimits(dev.mesh)
 	dev.spirvOptions.AllowedCapabilities = spirvCapabilities(requested, downlevelCapabilitiesFromFeatures(&a.features).Flags, a.ext)
 	if a.ext.allowVaryingSubgroupSize(requested) {
 		dev.shaderStageFlags = vk.PipelineShaderStageCreateFlags(vk.PipelineShaderStageCreateAllowVaryingSubgroupSizeBit)
@@ -289,6 +305,14 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 
 	// Store queue reference in device for swapchain synchronization
 	dev.queue = q
+	opened := hal.OpenDevice{Device: dev, Queue: q}
+	if async {
+		if err := dev.openAsyncQueue(secondFamily); err != nil {
+			dev.Destroy()
+			return hal.OpenDevice{}, fmt.Errorf("vulkan: the second queue: %w", err)
+		}
+		opened.AsyncQueue = dev.asyncQueue
+	}
 
 	syncMode := "binary fence pool (VK-IMPL-003)"
 	if dev.timelineFence.isTimeline {
@@ -300,10 +324,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		"syncMode", syncMode,
 	)
 
-	return hal.OpenDevice{
-		Device: dev,
-		Queue:  q,
-	}, nil
+	return opened, nil
 }
 
 // selectGraphicsQueueFamily preserves the exact family chosen during surface

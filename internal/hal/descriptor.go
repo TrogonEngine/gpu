@@ -222,6 +222,10 @@ type BufferDescriptor struct {
 
 	// MappedAtCreation creates the buffer pre-mapped for writing.
 	MappedAtCreation bool
+
+	// AsyncCompute lets both queues of a device with
+	// nativefeature.AsyncCompute use the buffer.
+	AsyncCompute bool
 }
 
 // TextureDescriptor describes how to create a texture.
@@ -326,6 +330,23 @@ type BindGroupLayoutDescriptor struct {
 
 	// Entries define the bindings in this layout.
 	Entries []gputypes.BindGroupLayoutEntry
+
+	// Arrays makes texture entries arrays (nativefeature.BindlessTextures).
+	// A binding it does not name holds one resource.
+	Arrays []BindingArray
+}
+
+// BindingArray gives the entry at Binding room for Count textures.
+type BindingArray struct {
+	Binding uint32
+	Count   uint32
+}
+
+// BindingArrayDevice is a [Device] that takes BindGroupLayoutDescriptor.Arrays.
+type BindingArrayDevice interface {
+	// MaxBindingArrayTextures is how many textures the arrays of one pipeline layout
+	// may hold together.
+	MaxBindingArrayTextures() uint32
 }
 
 // BindGroupDescriptor describes a bind group.
@@ -338,6 +359,18 @@ type BindGroupDescriptor struct {
 
 	// Entries are the resource bindings.
 	Entries []gputypes.BindGroupEntry
+
+	// TextureArrays fill the array bindings of the layout, which Entries
+	// leaves out.
+	TextureArrays []TextureArray
+}
+
+// TextureArray fills the array at Binding with texture views, given as their
+// native handles. Slots after the last view repeat the first one, so every
+// slot a shader can index holds a texture.
+type TextureArray struct {
+	Binding uint32
+	Views   []uintptr
 }
 
 // PipelineLayoutDescriptor describes a pipeline layout.
@@ -434,6 +467,14 @@ type RenderPipelineDescriptor struct {
 
 	// Fragment is the fragment stage (optional for depth-only passes).
 	Fragment *FragmentState
+
+	// ShadingRate is set for the pipelines of passes with a
+	// RenderPassDescriptor.ShadingRate view.
+	ShadingRate bool
+
+	// Mesh replaces the vertex stage (optional). Core sets it only on a
+	// MeshDevice, and then Vertex is empty.
+	Mesh *MeshState
 }
 
 // VertexState describes the vertex shader stage.
@@ -528,6 +569,10 @@ type ComputeState struct {
 type CommandEncoderDescriptor struct {
 	// Label is an optional debug name.
 	Label string
+
+	// AsyncCompute makes an encoder for the device's second queue. The
+	// caller must call Destroy on it when it is done.
+	AsyncCompute bool
 }
 
 // RenderBundleEncoderDescriptor describes a render bundle encoder.
@@ -570,6 +615,10 @@ type RenderPassDescriptor struct {
 	// OcclusionQuerySet is the occlusion query set that the pass's
 	// BeginOcclusionQuery and EndOcclusionQuery write (optional).
 	OcclusionQuerySet QuerySet
+
+	// ShadingRate holds the shading rate of each tile (optional). Core sets
+	// it only on a ShadingRateDevice.
+	ShadingRate TextureView
 
 	// Hold asks a RenderPassHolder to keep the pass back until
 	// ReleaseRenderPass. Core sets it only after CanHoldRenderPass said yes.

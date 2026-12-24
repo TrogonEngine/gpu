@@ -10,6 +10,7 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/valid"
 	"github.com/trogonengine/shader/wgsl"
@@ -148,7 +149,7 @@ type nagaCapabilityFeature struct {
 // nagaCapabilityFeatures lists, in Rust's order, the capabilities a device
 // feature enables. A capability Rust gates on a feature that gputypes has no
 // member for yet (DUAL_SOURCE_BLENDING, the binding arrays, TEXTURE_ATOMIC,
-// MULTIVIEW, 16-bit norm storage formats, mesh shaders, ...) is never
+// MULTIVIEW, 16-bit norm storage formats, ...) is never
 // granted, so a shader that needs it is rejected, as Rust rejects it on a
 // device without the feature. The DownlevelFlags rows of Rust's function
 // (SHADER_FLOAT16_IN_FLOAT32, MULTISAMPLED_SHADING, CUBE_ARRAY_TEXTURES,
@@ -164,6 +165,7 @@ var nagaCapabilityFeatures = []nagaCapabilityFeature{
 	{valid.CapShaderInt16, "SHADER_INT16", gputypes.FeatureShaderI16},                                                    // lib.rs:27-30
 	{valid.CapPrimitiveIndex, "PRIMITIVE_INDEX", gputypes.FeaturePrimitiveIndex},                                         // lib.rs:31-34
 	{valid.CapAccelerationStructureBindingArray, "ACCELERATION_STRUCTURE_BINDING_ARRAY", gputypes.FeatureASBindingArray}, // lib.rs:71-74
+	{valid.CapTextureAndSamplerBindingArray, "TEXTURE_AND_SAMPLER_BINDING_ARRAY", nativefeature.BindlessTextures},        // lib.rs:35-38
 	{valid.CapEarlyDepthTest, "EARLY_DEPTH_TEST", gputypes.FeatureShaderEarlyDepthTest},                                  // lib.rs:80-83
 	{valid.CapShaderInt64, "SHADER_INT64", gputypes.FeatureShaderInt64},                                                  // lib.rs:84-87
 	{valid.CapShaderInt64AtomicMinMax, "SHADER_INT64_ATOMIC_MIN_MAX", gputypes.FeatureShaderInt64AtomicMinMax},           // lib.rs:88-93
@@ -179,6 +181,7 @@ var nagaCapabilityFeatures = []nagaCapabilityFeature{
 	{valid.CapShaderBarycentrics, "SHADER_BARYCENTRICS", gputypes.FeatureShaderBarycentrics},                             // lib.rs:150-153
 	{valid.CapPerVertex, "PER_VERTEX", gputypes.FeatureShaderPerVertex},                                                  // lib.rs:166-169
 	{valid.CapDrawIndex, "DRAW_INDEX", gputypes.FeatureShaderDrawIndex},                                                  // lib.rs:170-173
+	{valid.CapMeshShader, "MESH_SHADER", nativefeature.MeshShader},
 }
 
 func nagaCapabilitiesForFeatures(features gputypes.Features) valid.Capabilities {

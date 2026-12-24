@@ -47,6 +47,9 @@ type RenderPassKey struct {
 	DepthReadOnly bool
 
 	SampleCount vk.SampleCountFlagBits
+
+	// ShadingRate adds a shading rate attachment behind all others.
+	ShadingRate bool
 }
 
 // FramebufferKey uniquely identifies a framebuffer configuration.
@@ -54,10 +57,11 @@ type RenderPassKey struct {
 //
 // View order matches the attachment order in the render pass:
 //   - color[0], resolve[0] (if MSAA), color[1], resolve[1] (if MSAA), ...
-//   - depth/stencil (last, if present)
+//   - depth/stencil (if present)
+//   - shading rates (last, if present)
 type FramebufferKey struct {
 	RenderPass vk.RenderPass
-	Views      [hal.MaxTotalAttachments]vk.ImageView
+	Views      [hal.MaxTotalAttachments + 1]vk.ImageView
 	ViewCount  int
 	Width      uint32
 	Height     uint32
@@ -69,6 +73,7 @@ type FramebufferKey struct {
 type RenderPassCache struct {
 	device       vk.Device
 	cmds         *vk.Commands
+	rateTile     vk.Extent2D // Device.shadingRateTile
 	mu           sync.RWMutex
 	renderPasses map[RenderPassKey]vk.RenderPass
 	framebuffers map[FramebufferKey]vk.Framebuffer
@@ -156,6 +161,9 @@ func (c *RenderPassCache) GetOrCreateFramebuffer(key FramebufferKey) (vk.Framebu
 // This matches Rust wgpu-hal make_render_pass (vulkan/device.rs:76-231).
 func (c *RenderPassCache) createRenderPass(key RenderPassKey) (vk.RenderPass, error) {
 	l := buildRenderPassLayout(key)
+	if key.ShadingRate {
+		return c.createShadingRatePass(key, &l)
+	}
 
 	// Subpass
 	subpass := vk.SubpassDescription{

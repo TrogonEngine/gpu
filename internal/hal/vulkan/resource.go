@@ -7,6 +7,7 @@ package vulkan
 
 import (
 	"github.com/gogpu/gputypes"
+	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
@@ -183,7 +184,9 @@ type BindGroupLayout struct {
 	// computeAccess is how a compute shader may access each binding it can
 	// reach (computehazard.BindingKind); nil when it reaches none.
 	computeAccess map[uint32]computehazard.Kind
-	device        *Device
+	// arrays names the texture array bindings, usually none.
+	arrays []hal.BindingArray
+	device *Device
 }
 
 // Destroy releases the bind group layout.

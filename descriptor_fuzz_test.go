@@ -542,7 +542,8 @@ func FuzzCommandEncoderDescriptorRoundtrip(f *testing.F) {
 func FuzzBindGroupLayoutDescriptorRoundtrip(f *testing.F) {
 	addSeed(f, BindGroupLayoutDescriptor{})
 	addSeed(f, emptyCollectionsSeed[BindGroupLayoutDescriptor]())
-	addSeed(f, BindGroupLayoutDescriptor{Label: "bgl", Entries: []gputypes.BindGroupLayoutEntry{{Binding: 1}, {Binding: 2}}})
+	addSeed(f, BindGroupLayoutDescriptor{Label: "bgl", Entries: []gputypes.BindGroupLayoutEntry{{Binding: 1}, {Binding: 2}},
+		Arrays: []BindingArray{{Binding: 1, Count: 9}}})
 	for _, stages := range enumValues[gputypes.ShaderStages](8) {
 		addSeed(f, BindGroupLayoutDescriptor{Entries: []gputypes.BindGroupLayoutEntry{{Visibility: stages}}})
 	}
@@ -658,6 +659,7 @@ func FuzzRenderPassDescriptorRoundtrip(f *testing.F) {
 		}
 		x.TimestampWrites = nil
 		x.OcclusionQuerySet = nil // a resource: no live set in the fuzz domain
+		x.ShadingRate = nil       // likewise
 		reportDiff(t, x, renderPassDescriptorFromHAL(x.toHAL()))
 	})
 }
@@ -785,6 +787,12 @@ func FuzzRenderPipelineDescriptorRoundtrip(f *testing.F) {
 		x.Vertex.Module = nil
 		if x.Fragment != nil {
 			x.Fragment.Module = nil
+		}
+		if x.Mesh != nil {
+			x.Mesh.Module = nil
+			if x.Mesh.Task != nil {
+				x.Mesh.Task.Module = nil
+			}
 		}
 		first := x.toHAL()
 		back := renderPipelineDescriptorFromHAL(first)

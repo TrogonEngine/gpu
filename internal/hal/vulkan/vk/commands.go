@@ -208,6 +208,7 @@ func (c *Commands) LoadDevice(device Device) error {
 	c.destroyFramebuffer = GetDeviceProcAddr(device, "vkDestroyFramebuffer")
 	c.createRenderPass = GetDeviceProcAddr(device, "vkCreateRenderPass")
 	c.destroyRenderPass = GetDeviceProcAddr(device, "vkDestroyRenderPass")
+	c.createRenderPass2 = GetDeviceProcAddr(device, "vkCreateRenderPass2") // Vulkan 1.2
 	c.getRenderAreaGranularity = GetDeviceProcAddr(device, "vkGetRenderAreaGranularity")
 	c.createCommandPool = GetDeviceProcAddr(device, "vkCreateCommandPool")
 	c.destroyCommandPool = GetDeviceProcAddr(device, "vkDestroyCommandPool")
@@ -292,6 +293,13 @@ func (c *Commands) LoadDevice(device Device) error {
 	c.cmdBuildAccelerationStructuresKHR = GetDeviceProcAddr(device, "vkCmdBuildAccelerationStructuresKHR")
 	c.cmdCopyAccelerationStructureKHR = GetDeviceProcAddr(device, "vkCmdCopyAccelerationStructureKHR")
 	c.cmdWriteAccelerationStructuresPropertiesKHR = GetDeviceProcAddr(device, "vkCmdWriteAccelerationStructuresPropertiesKHR")
+
+	// VK_KHR_fragment_shading_rate, nil unless the device enabled it.
+	c.cmdSetFragmentShadingRateKHR = GetDeviceProcAddr(device, "vkCmdSetFragmentShadingRateKHR")
+
+	// VK_EXT_mesh_shader, nil unless the device enabled it.
+	c.cmdDrawMeshTasksEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksEXT")
+	c.cmdDrawMeshTasksIndirectEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksIndirectEXT")
 
 	// Swapchain functions (WSI)
 	c.createSwapchainKHR = GetDeviceProcAddr(device, "vkCreateSwapchainKHR")

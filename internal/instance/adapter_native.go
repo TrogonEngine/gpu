@@ -189,6 +189,14 @@ func (a *Adapter) requestDeviceHAL(desc *DeviceDescriptor) (*device.Device, *que
 
 	impl := device.New(coreDevice, q, pool)
 	q.SetDevice(impl)
+	if openDevice.AsyncQueue != nil {
+		second, pool, err := queue.NewAsync(q, openDevice.AsyncQueue, openDevice.Device, alignments)
+		if err != nil {
+			impl.Release()
+			return nil, nil, err
+		}
+		impl.SetAsyncQueue(second, pool)
+	}
 
 	return impl, q, nil
 }

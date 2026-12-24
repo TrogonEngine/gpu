@@ -9,6 +9,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // bufferUsageToVk converts WebGPU buffer usage flags to Vulkan buffer usage flags.
@@ -74,6 +75,9 @@ func textureUsageToVk(usage gputypes.TextureUsage) vk.ImageUsageFlags {
 	}
 	if usage&gputypes.TextureUsageRenderAttachment != 0 {
 		flags |= vk.ImageUsageFlags(vk.ImageUsageColorAttachmentBit)
+	}
+	if usage&nativefeature.TextureUsageShadingRate != 0 {
+		flags |= vk.ImageUsageFlags(vk.ImageUsageFragmentShadingRateAttachmentBitKhr)
 	}
 
 	return flags
@@ -293,6 +297,13 @@ func shaderStagesToVk(stages gputypes.ShaderStages) vk.ShaderStageFlags {
 	}
 	if stages&gputypes.ShaderStageCompute != 0 {
 		flags |= vk.ShaderStageFlags(vk.ShaderStageComputeBit)
+	}
+	// Core lets these through only with VK_EXT_mesh_shader enabled.
+	if stages&nativefeature.ShaderStageTask != 0 {
+		flags |= vk.ShaderStageFlags(vk.ShaderStageTaskBitExt)
+	}
+	if stages&nativefeature.ShaderStageMesh != 0 {
+		flags |= vk.ShaderStageFlags(vk.ShaderStageMeshBitExt)
 	}
 
 	return flags

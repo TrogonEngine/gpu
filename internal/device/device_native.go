@@ -58,6 +58,11 @@ type Device struct {
 	core  *core.Device
 	queue *queue.Queue
 
+	// async and asyncPool are the second queue of nativefeature.AsyncCompute
+	// and its encoders, nil on a device without it.
+	async     *queue.Queue
+	asyncPool *encoder.Pool
+
 	// instance is the device domain's seam view of the instance that adopted
 	// it: the teardown scan's surface list and the unregister on release. nil
 	// for a device that was never adopted (a bare HAL or core-only device).
@@ -244,7 +249,11 @@ func (d *Device) CreateBuffer(halDesc *hal.BufferDescriptor) (*resource.Buffer, 
 		return nil, fmt.Errorf("wgpu: buffer descriptor is nil")
 	}
 
-	coreBuffer, err := d.core.CreateBuffer(&gputypes.BufferDescriptor{
+	create := d.core.CreateBuffer
+	if halDesc.AsyncCompute {
+		create = d.core.CreatePeerBuffer
+	}
+	coreBuffer, err := create(&gputypes.BufferDescriptor{
 		Label:            halDesc.Label,
 		Size:             halDesc.Size,
 		Usage:            halDesc.Usage,
@@ -683,6 +692,14 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 	if err := core.ValidateBindGroupLayoutDescriptor(halDesc, d.core.Limits); err != nil {
 		return nil, err
 	}
+	if err := core.ValidateBindingArrayLayout(halDesc, d.core.Features, d.MaxBindingArrayTextures()); err != nil {
+		return nil, err
+	}
+	for i := range halDesc.Entries {
+		if err := core.ValidateStageVisibility(halDesc.Entries[i].Visibility, d.core.Features, "CreateBindGroupLayout"); err != nil {
+			return nil, err
+		}
+	}
 
 	var rays rayBindings
 	if err := rays.add(halDesc.Entries, d.core.Features, d.core.Limits); err != nil {
@@ -704,7 +721,7 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 		}
 	}
 
-	return resource.NewBindGroupLayout(halLayout, d, entriesCopy), nil
+	return resource.NewBindGroupLayout(halLayout, d, entriesCopy).WithArrays(snapshotArrays(halDesc.Arrays)), nil
 }
 
 // CreatePipelineLayout creates a pipeline layout. The HAL layout handles and
@@ -725,6 +742,7 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 	}
 
 	var rays rayBindings
+	var arrayTextures uint64
 	halLayouts := make([]hal.BindGroupLayout, len(layouts))
 	for i, layout := range layouts {
 		if layout == nil {
@@ -738,7 +756,15 @@ func (d *Device) CreatePipelineLayout(halDesc *hal.PipelineLayoutDescriptor, lay
 		if err := rays.add(layout.Entries(), d.core.Features, d.core.Limits); err != nil {
 			return nil, err
 		}
+		for _, array := range layout.Arrays() {
+			arrayTextures += uint64(array.Count)
+		}
 		halLayouts[i] = layout.HAL()
+	}
+	if arrayTextures > 0 {
+		if err := core.CheckBindingArrayTotal(halDesc.Label, arrayTextures, d.MaxBindingArrayTextures()); err != nil {
+			return nil, err
+		}
 	}
 	halDesc.BindGroupLayouts = halLayouts
 
@@ -817,15 +843,20 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		halEntries[i] = bindGroupEntryToHAL(entry)
 	}
 
+	halArrays, err := d.halTextureArrays(desc)
+	if err != nil {
+		return nil, err
+	}
 	halDesc := &hal.BindGroupDescriptor{
-		Label:   desc.Label,
-		Layout:  desc.Layout.HAL(),
-		Entries: halEntries,
+		Label:         desc.Label,
+		Layout:        desc.Layout.HAL(),
+		Entries:       halEntries,
+		TextureArrays: halArrays,
 	}
 
 	bufferInfos, samplerInfos, textureInfos := buildBindGroupValidationInfos(desc.Entries)
 
-	if err := core.ValidateBindGroupDescriptor(halDesc, desc.Layout.Entries(), bufferInfos, samplerInfos, textureInfos, d.core.Limits, d.core.Features); err != nil {
+	if err := core.ValidateBindGroupDescriptor(halDesc, scalarEntries(desc.Layout), bufferInfos, samplerInfos, textureInfos, d.core.Limits, d.core.Features); err != nil {
 		return nil, err
 	}
 
@@ -845,14 +876,20 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 	lateInfos := buildLateBufferBindingInfos(desc.Layout.Entries(), desc.Entries)
 
 	// Collect buffer and texture references for submit-time validation (VAL-A6).
-	boundBuffers, boundTextures := collectBindGroupResources(desc.Entries)
+	usages := buildBindGroupUsages(desc.Layout.Entries(), desc.Entries)
+	held := desc.Entries
+	if views := arrayViews(desc.Arrays); len(views) > 0 {
+		addArrayUsages(usages, views)
+		held = append(slices.Clone(held), views...)
+	}
+	boundBuffers, boundTextures := collectBindGroupResources(held)
 
 	// Initialize ResourceRef with onZero callback for refcount-driven destruction.
 	// The bind group keeps its texture views, their textures and its samplers
 	// alive until its HAL bind group is destroyed, as Rust wgpu-core's BindGroup
 	// holds an Arc of each (VUID-vkDestroySampler-sampler-01082).
 	halBG := halGroup
-	heldRefs := cloneBindGroupResourceRefs(desc.Entries)
+	heldRefs := cloneBindGroupResourceRefs(held)
 	destroy := func() {
 		halDevice.DestroyBindGroup(halBG)
 		for _, ref := range heldRefs {
@@ -879,7 +916,7 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*resource.BindGroup
 		Ref:                    core.NewKindResourceRef(core.ResourceKindBindGroup, desc.Label, bgOnZero),
 		BoundBuffers:           boundBuffers,
 		BoundTextures:          boundTextures,
-		Usages:                 buildBindGroupUsages(desc.Layout.Entries(), desc.Entries),
+		Usages:                 usages,
 	}), nil
 }
 
@@ -1308,6 +1345,11 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 	}
 	resolveDepthCompare(halDesc.DepthStencil) // after validation: its absence is checked there
 
+	if halDesc.Mesh != nil {
+		if err := d.validateMeshStages(halDesc, extras); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateRenderStageOverrides(halDesc, extras); err != nil {
 		return nil, err
 	}
@@ -1350,7 +1392,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 	// Matches Rust wgpu-core's check_stage calls that accumulate shader_binding_sizes
 	// with max across stages for the same binding (validation.rs:1126-1139).
 	shaderBindingSizes := mergeShaderBindingSizes(
-		extras.VertexModule.BindingSizes(ir.StageVertex, halDesc.Vertex.EntryPoint),
+		geometryBindingSizes(halDesc, extras),
 		fragmentBindingSizes(halDesc, extras),
 	)
 
@@ -1390,6 +1432,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 		WritesDepth:           writesDepth,
 		WritesStencil:         writesStencil,
 		PushConstants:         pushConstants,
+		MeshDraw:              d.meshDraw(halDesc),
 		Ref:                   core.NewKindResourceRef(core.ResourceKindRenderPipeline, halDesc.Label, rpOnZero),
 	}), nil
 }
@@ -1398,20 +1441,10 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 // and the fragment stage to the overrides of each stage's entry point, as
 // validateComputeShader does for compute.
 func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) error {
-	mod, info, index, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants)
-	if err != nil {
-		return &core.CreateRenderPipelineError{
-			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
-			Label: halDesc.Label,
-			Stage: "vertex",
-			Cause: err,
+	if halDesc.Mesh == nil {
+		if err := validateVertexStage(halDesc, extras); err != nil {
+			return err
 		}
-	}
-	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
-		return err
-	}
-	if err := validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
-		return err
 	}
 	if !extras.HasFragment {
 		return nil
@@ -1420,7 +1453,7 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 	if halDesc.Fragment != nil {
 		fs = *halDesc.Fragment
 	}
-	mod, info, index, err = extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants)
+	mod, info, index, err := extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants)
 	if err != nil {
 		return &core.CreateRenderPipelineError{
 			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
@@ -1433,6 +1466,22 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 		return err
 	}
 	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageFragment)
+}
+
+func validateVertexStage(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) error {
+	mod, info, index, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants)
+	if err != nil {
+		return &core.CreateRenderPipelineError{
+			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
+			Label: halDesc.Label,
+			Stage: "vertex",
+			Cause: err,
+		}
+	}
+	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
+		return err
+	}
+	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex)
 }
 
 // fragmentBindingSizes returns the binding sizes of the fragment entry point,
@@ -1506,6 +1555,7 @@ func makeLateSizedBufferGroups(
 // the WRITES_DEPTH / WRITES_STENCIL flags).
 func renderPipelineTargets(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) (ctx core.RenderPassContext, writesDepth, writesStencil bool) {
 	ctx.SampleCount = max(halDesc.Multisample.Count, 1)
+	ctx.ShadingRate = halDesc.ShadingRate
 	if extras.HasFragment {
 		ctx.ColorFormats = make([]gputypes.TextureFormat, len(extras.FragmentTargets))
 		for i := range extras.FragmentTargets {
@@ -1739,6 +1789,10 @@ func (d *Device) validateComputeWorkgroupSize(label string, wg [3]uint32) error 
 // is acquired from the pool instead of creating a new one. Matches Rust
 // wgpu-core's CommandAllocator pattern (allocator.rs).
 func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, error) {
+	return d.createCommandEncoder(label, d.cmdEncoderPool, false)
+}
+
+func (d *Device) createCommandEncoder(label string, pool *encoder.Pool, async bool) (*encoder.CommandEncoder, error) {
 	if d.released.Load() {
 		return nil, core.ErrReleased
 	}
@@ -1748,8 +1802,8 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 		}
 	}
 
-	if d.cmdEncoderPool != nil {
-		halEnc, err := d.cmdEncoderPool.Acquire()
+	if pool != nil {
+		halEnc, err := pool.Acquire()
 		if err != nil {
 			d.reportEncoderBudgetError(err)
 			return nil, fmt.Errorf("wgpu: encoder pool acquire: %w", err)
@@ -1757,7 +1811,7 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 
 		if err := halEnc.BeginEncoding(label); err != nil {
 			// Failed to begin encoding — return encoder to pool for future use.
-			d.cmdEncoderPool.Release(halEnc)
+			pool.Release(halEnc)
 			d.reportEncoderBudgetError(err)
 			return nil, fmt.Errorf("wgpu: begin encoding: %w", err)
 		}
@@ -1765,15 +1819,16 @@ func (d *Device) CreateCommandEncoder(label string) (*encoder.CommandEncoder, er
 		coreEncoder, err := d.core.CreateCommandEncoderWithHAL(halEnc, label)
 		if err != nil {
 			halEnc.DiscardEncoding()
-			d.cmdEncoderPool.Release(halEnc)
+			pool.Release(halEnc)
 			return nil, err
 		}
 
 		enc := encoder.NewCommandEncoder(encoder.CommandEncoderInit{
 			Core:       coreEncoder,
-			Device:     d,
+			Device:     d.encoderHost(async),
 			HALEncoder: halEnc,
 			Pooled:     true,
+			Async:      async,
 		})
 		d.recordings.AddEncoder(enc)
 		d.attachTestHooks(enc, label)
@@ -1949,7 +2004,8 @@ func (d *Device) PopErrorScope() (*core.GPUError, error) {
 	return d.core.PopErrorScope()
 }
 
-// WaitSubmission leaves later submissions in flight on timeline devices.
+// WaitSubmission leaves later submissions in flight on timeline devices. The
+// index is one of the first queue.
 // Do not run maintainAfterIdle until the *whole* queue has drained.
 func (d *Device) WaitSubmission(index uint64) error {
 	if d == nil || d.released.Load() || d.queue == nil {
@@ -2011,6 +2067,7 @@ func (d *Device) maintainAfterIdle() {
 	if d.queue == nil || d.queue.HALQueue() == nil {
 		return
 	}
+	d.async.MaintainPeer()
 	completed := d.queue.HALQueue().PollCompleted()
 	if dq := d.destroyQueue(); dq != nil {
 		dq.Triage(completed)
@@ -2074,6 +2131,9 @@ func (d *Device) Release() {
 	if d.queue != nil {
 		d.queue.Release()
 	}
+
+	d.async.ReleasePeer()
+	d.async, d.asyncPool = nil, nil
 
 	// Step 3: Flush deferred destructions. WaitIdle above ensures PollCompleted()
 	// returns the final submission index.

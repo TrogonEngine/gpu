@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"github.com/trogonengine/gpu/internal/indirect"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
 // CommandBuffer holds a recorded Vulkan command buffer.
@@ -1339,6 +1340,12 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 		clearValues = append(clearValues, vk.ClearValueDepthStencil(dsa.DepthClearValue, dsa.StencilClearValue))
 	}
 
+	if rates, ok := desc.ShadingRate.(*TextureView); ok && rates != nil {
+		rpKey.ShadingRate = true
+		fbKey.Views[fbKey.ViewCount] = rates.handle
+		fbKey.ViewCount++
+	}
+
 	// Get or create render pass from cache
 	cache := e.device.GetRenderPassCache()
 	renderPass, err := cache.GetOrCreateRenderPass(rpKey)
@@ -1414,6 +1421,9 @@ func (e *CommandEncoder) BeginRenderPass(desc *hal.RenderPassDescriptor) hal.Ren
 	// so they must be initialized before any draw call (VK-PIPE-001).
 	rec.SetBlendConstants(e.active, [4]float32{})
 	rec.SetStencilReference(e.active, vk.StencilFaceFlags(vk.StencilFaceFrontAndBack), 0)
+	if e.device.shadingRateTile.Width != 0 {
+		rec.SetFragmentShadingRate(e.active, vk.Extent2D{Width: 1, Height: 1}, shadingRateCombiners)
+	}
 
 	return rpe
 }
@@ -2098,6 +2108,12 @@ func textureUsageToAccessStageLayout(usage gputypes.TextureUsage, depthStencil b
 		access |= vk.AccessFlags(vk.AccessColorAttachmentWriteBit | vk.AccessColorAttachmentReadBit)
 		stage |= vk.PipelineStageFlags(vk.PipelineStageColorAttachmentOutputBit)
 		layout = vk.ImageLayoutColorAttachmentOptimal
+	}
+	if usage&nativefeature.TextureUsageShadingRate != 0 {
+		// The load operation of the attachment is a color attachment read.
+		access |= vk.AccessFlags(vk.AccessFragmentShadingRateAttachmentReadBitKhr | vk.AccessColorAttachmentReadBit)
+		stage |= vk.PipelineStageFlags(vk.PipelineStageFragmentShadingRateAttachmentBitKhr | vk.PipelineStageColorAttachmentOutputBit)
+		layout = vk.ImageLayoutFragmentShadingRateAttachmentOptimalKhr
 	}
 
 	if stage == 0 {

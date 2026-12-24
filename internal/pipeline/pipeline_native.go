@@ -79,6 +79,8 @@ type RenderPipeline struct {
 	// it against its own formats at SetPipeline.
 	// Matches Rust wgpu-core RenderPipeline.pass_context.
 	passContext core.RenderPassContext
+	// meshDraw is zero for a pipeline with a vertex stage.
+	meshDraw core.MeshDraw
 	// writesDepth and writesStencil report whether the pipeline writes the
 	// depth or the stencil aspect, which a read-only bundle forbids.
 	// Matches Rust wgpu-core PipelineFlags::WRITES_DEPTH and WRITES_STENCIL.
@@ -118,6 +120,8 @@ type RenderPipelineInit struct {
 	LateSizedBufferGroups [core.MaxBindGroups]LateSizedBufferGroup
 	// PassContext is the target formats and sample count the pipeline renders to.
 	PassContext core.RenderPassContext
+	// MeshDraw is what one draw may start, and zero without a mesh stage.
+	MeshDraw core.MeshDraw
 	// WritesDepth and WritesStencil report whether the pipeline writes the
 	// depth or the stencil aspect.
 	WritesDepth   bool
@@ -140,6 +144,7 @@ func NewRenderPipeline(init *RenderPipelineInit) *RenderPipeline {
 		blendConstantRequired: init.BlendConstantRequired,
 		lateSizedBufferGroups: init.LateSizedBufferGroups,
 		passContext:           init.PassContext,
+		meshDraw:              init.MeshDraw,
 		writesDepth:           init.WritesDepth,
 		writesStencil:         init.WritesStencil,
 		pushConstants:         init.PushConstants,
@@ -248,6 +253,26 @@ func (p *RenderPipeline) PassContext() core.RenderPassContext {
 		return core.RenderPassContext{}
 	}
 	return p.passContext
+}
+
+// ShadingRate reports whether the pipeline is for passes with a shading rate
+// texture.
+func (p *RenderPipeline) ShadingRate() bool {
+	return p != nil && p.passContext.ShadingRate
+}
+
+// MeshDraw returns the most workgroups one draw may start.
+func (p *RenderPipeline) MeshDraw() core.MeshDraw {
+	if p == nil {
+		return core.MeshDraw{}
+	}
+	return p.meshDraw
+}
+
+// Mesh reports whether the pipeline has a mesh stage in place of the vertex
+// stage.
+func (p *RenderPipeline) Mesh() bool {
+	return p != nil && p.meshDraw.Total != 0
 }
 
 // WritesDepth reports whether the pipeline writes the depth aspect.

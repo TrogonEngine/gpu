@@ -562,6 +562,10 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 			return nil, err
 		}
 	}
+	if err := e.device.validateShadingRateAttachment(desc); err != nil {
+		e.setError(err)
+		return nil, err
+	}
 	if qs := desc.OcclusionQuerySet; qs != nil {
 		if err := ValidateOcclusionQuerySet(e.device, qs, "BeginRenderPass"); err != nil {
 			e.setError(err)
@@ -1278,6 +1282,9 @@ func (e *CoreCommandEncoder) convertRenderPassDescriptorInto(desc *RenderPassDes
 			}
 		}
 	}
+	if desc.ShadingRate != nil {
+		halDesc.ShadingRate = desc.ShadingRate.HAL
+	}
 	if qs := desc.OcclusionQuerySet; qs != nil {
 		guard := e.device.snatchLock.Read()
 		halDesc.OcclusionQuerySet = qs.Raw(guard)
@@ -1350,6 +1357,9 @@ func (p *renderPassAttachmentScope) build(desc *RenderPassDescriptor) error {
 		if err := p.add(ds.View, depthStencilUsage(ds)); err != nil {
 			return fmt.Errorf("depth/stencil attachment: %w", err)
 		}
+	}
+	if err := p.add(desc.ShadingRate, track.TextureUsesShadingRate); err != nil {
+		return fmt.Errorf("shading rate attachment: %w", err)
 	}
 	return nil
 }
@@ -1522,6 +1532,9 @@ type RenderPassDescriptor struct {
 	// OcclusionQuerySet is the occlusion query set the pass's occlusion
 	// queries write (optional).
 	OcclusionQuerySet *QuerySet
+
+	// ShadingRate holds the shading rate of each tile (optional).
+	ShadingRate *TextureView
 
 	// ResolveAttachmentTexture returns the HAL texture an attachment view
 	// renders into. It is used for the transitions recorded before the pass

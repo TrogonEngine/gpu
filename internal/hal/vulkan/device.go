@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/ir"
@@ -81,6 +83,7 @@ type Device struct {
 	hasDrawIndexedIndirectCount bool                 // vkCmdDrawIndexedIndirectCount loaded (cmds)
 	descriptorAllocator         *DescriptorAllocator // Descriptor pool management for bind groups
 	queue                       *Queue               // Primary queue (for swapchain synchronization)
+	asyncQueue                  *Queue               // Second queue of nativefeature.AsyncCompute, or nil
 	renderPassCache             *RenderPassCache     // Cache for VkRenderPass and VkFramebuffer objects
 	pipelineCache               vk.PipelineCache     // Driver-compiled ISA cache (#331)
 	pipelineCachePath           string               // Disk path for pipeline cache persistence
@@ -100,6 +103,12 @@ type Device struct {
 	// calls, barriers included, into the encoder's command list and make
 	// them with one batched call (CommandEncoder.computeBatch).
 	barrier2 bool
+
+	// shadingRateTile is what a texel of a shading rate image covers, and
+	// zero without nativefeature.VariableRateShading (shading_rate.go).
+	shadingRateTile vk.Extent2D
+	// mesh is not nil on a device opened with nativefeature.MeshShader.
+	mesh *hal.MeshLimits
 
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain
@@ -410,6 +419,13 @@ func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
 		Size:        vk.DeviceSize(desc.Size),
 		Usage:       vkUsage,
 		SharingMode: vk.SharingModeExclusive,
+	}
+
+	var families [2]uint32
+	if desc.AsyncCompute {
+		if err := d.shareBuffer(&createInfo, &families); err != nil {
+			return nil, err
+		}
 	}
 
 	var buffer vk.Buffer
@@ -986,7 +1002,7 @@ func (d *Device) CreateTextureView(texture hal.Texture, desc *hal.TextureViewDes
 // viewCapableUsages are the texture usages a VkImageView can serve: every
 // other usage is a transfer.
 const viewCapableUsages = gputypes.TextureUsageTextureBinding | gputypes.TextureUsageStorageBinding |
-	gputypes.TextureUsageRenderAttachment
+	gputypes.TextureUsageRenderAttachment | nativefeature.TextureUsageShadingRate
 
 // mipLevelExtent returns the extent of mip level mip of a texture of the
 // given mip-0 size: each dimension halves per level, down to 1. A view's
@@ -1128,7 +1144,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 	for _, entry := range desc.Entries {
 		binding := vk.DescriptorSetLayoutBinding{
 			Binding:         entry.Binding,
-			DescriptorCount: 1,
+			DescriptorCount: bindingCount(desc.Arrays, entry.Binding),
 			StageFlags:      shaderStagesToVk(entry.Visibility),
 		}
 
@@ -1156,7 +1172,7 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 			counts.Samplers++
 		case entry.Texture != nil:
 			binding.DescriptorType = vk.DescriptorTypeSampledImage
-			counts.SampledImages++
+			counts.SampledImages += binding.DescriptorCount
 		case entry.StorageTexture != nil:
 			binding.DescriptorType = vk.DescriptorTypeStorageImage
 			counts.StorageImages++
@@ -1193,8 +1209,10 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 		return nil, fmt.Errorf("vulkan: vkCreateDescriptorSetLayout failed: %d", result)
 	}
 
+	counts.dedicated = len(desc.Arrays) > 0
 	bgl := &BindGroupLayout{
 		handle:        layout,
+		arrays:        slices.Clone(desc.Arrays),
 		counts:        counts,
 		bindingTypes:  bindingTypes,
 		computeAccess: computeAccess,
@@ -1257,6 +1275,9 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 		// Free the set on error
 		_ = d.descriptorAllocator.Free(pool, set)
 		return nil, fmt.Errorf("vulkan: failed to update descriptor set: %w", err)
+	}
+	if len(desc.TextureArrays) > 0 {
+		d.writeTextureArrays(set, desc.TextureArrays, vkLayout.arrays)
 	}
 
 	return &BindGroup{
@@ -1713,7 +1734,11 @@ func (d *Device) acquireAllocator() (commandAllocator, error) {
 		return alloc, nil
 	}
 	d.allocatorMu.Unlock()
+	return d.newAllocator(d.graphicsFamily)
+}
 
+// newAllocator makes a command pool for the queues of family.
+func (d *Device) newAllocator(family uint32) (commandAllocator, error) {
 	// Create a new dedicated pool with TRANSIENT_BIT (short-lived buffers).
 	// No RESET_COMMAND_BUFFER_BIT — we use vkResetCommandPool for batch reset
 	// instead of individual vkResetCommandBuffer. Mesa explicitly warns against
@@ -1721,7 +1746,7 @@ func (d *Device) acquireAllocator() (commandAllocator, error) {
 	createInfo := vk.CommandPoolCreateInfo{
 		SType:            vk.StructureTypeCommandPoolCreateInfo,
 		Flags:            vk.CommandPoolCreateFlags(vk.CommandPoolCreateTransientBit),
-		QueueFamilyIndex: d.graphicsFamily,
+		QueueFamilyIndex: family,
 	}
 
 	var pool vk.CommandPool
@@ -1757,6 +1782,9 @@ func (d *Device) recyclePool(pool vk.CommandPool) {
 // that caused "Couldn't find VkCommandBuffer Object" crashes (VK-POOL-001).
 // Uses sync.Pool for CommandEncoder struct reuse (VK-PERF-003).
 func (d *Device) CreateCommandEncoder(desc *hal.CommandEncoderDescriptor) (hal.CommandEncoder, error) {
+	if desc.AsyncCompute {
+		return d.asyncEncoder(desc.Label)
+	}
 	alloc, err := d.acquireAllocator()
 	if err != nil {
 		return nil, err
@@ -1998,6 +2026,11 @@ func (d *Device) Destroy() {
 		d.queue.relay.destroy(d.cmds, d.handle)
 		d.queue.relay = nil
 	}
+	if q := d.asyncQueue; q != nil {
+		q.relay.destroy(d.cmds, d.handle)
+		q.ownFence.destroy(d.cmds, d.handle)
+		d.asyncQueue, d.queue.peer = nil, nil
+	}
 
 	// Destroy all recycled command pools (VK-POOL-001).
 	d.destroyAllocators()
@@ -2029,6 +2062,7 @@ func (d *Device) Destroy() {
 func (d *Device) GetRenderPassCache() *RenderPassCache {
 	if d.renderPassCache == nil {
 		d.renderPassCache = NewRenderPassCache(d.handle, d.cmds)
+		d.renderPassCache.rateTile = d.shadingRateTile
 	}
 	return d.renderPassCache
 }

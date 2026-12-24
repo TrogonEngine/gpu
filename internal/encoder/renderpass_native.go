@@ -82,6 +82,8 @@ type RenderPassEncoder struct {
 	// currentStripIndexFormat stores the pipeline's StripIndexFormat for draw-time validation.
 	// Set by SetPipeline from RenderPipeline.stripIndexFormat.
 	currentStripIndexFormat *gputypes.IndexFormat
+	// meshPipeline is whether the pipeline draws with DrawMeshTasks.
+	meshPipeline bool
 	// blendConstantRequired is true if the current pipeline uses
 	// BlendFactorConstant or BlendFactorOneMinusConstant.
 	// Set by SetPipeline from RenderPipeline.blendConstantRequired.
@@ -115,12 +117,14 @@ func (p *RenderPassEncoder) SetPipeline(pl *pipeline.RenderPipeline) {
 	if pl != nil && pl == p.pipeline {
 		return
 	}
+	p.checkShadingRate(pl)
 	if !pl.SameBindings(p.pipeline) {
 		p.binder.UpdateExpectations(pl.BindGroupLayouts())
 		p.binder.UpdateLateBufferBindingsFromPipeline(pl.LateSizedBufferGroups())
 	}
 	p.pipeline = pl
 	p.pipelineSet = true
+	p.meshPipeline = pl.Mesh()
 	p.requiredVertexBuffers = pl.RequiredVertexBuffers()
 	p.currentStripIndexFormat = pl.StripIndexFormat()
 	if pl.BlendConstantRequired() {
@@ -324,6 +328,15 @@ func (p *RenderPassEncoder) SetStencilReference(reference uint32) {
 // use errors.Is() to identify the failure category programmatically.
 // Matches Rust wgpu-core State::is_ready (command/render.rs:542-593).
 func (p *RenderPassEncoder) validateDrawState(method string) bool {
+	if p.meshPipeline {
+		p.encoder.SetError(fmt.Errorf("wgpu: RenderPass.%s: %w", method, errMeshPipeline))
+		return false
+	}
+	return p.validateReady(method)
+}
+
+// validateReady is what the draws of both kinds of pipeline need.
+func (p *RenderPassEncoder) validateReady(method string) bool {
 	if !p.pipelineSet {
 		p.encoder.SetError(fmt.Errorf("wgpu: RenderPass.%s: no pipeline set (call SetPipeline first): %w",
 			method, core.ErrDrawMissingPipeline))
@@ -669,6 +682,7 @@ func (p *RenderPassEncoder) resetBundleState() {
 	p.pipeline = nil
 	p.requiredVertexBuffers = 0
 	p.currentStripIndexFormat = nil
+	p.meshPipeline = false
 	p.vertexBufferCount = 0
 	p.vertexBuffer = nil
 	p.indexBufferSet = false

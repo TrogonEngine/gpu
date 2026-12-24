@@ -357,7 +357,7 @@ var origin3DDrift = DriftSpec{
 
 // BufferDescriptor — PURE (descriptor.go:52-59).
 var bufferDescriptorDrift = DriftSpec{
-	Mappings: same("Label", "Size", "Usage", "MappedAtCreation"),
+	Mappings: same("Label", "Size", "Usage", "MappedAtCreation", "AsyncCompute"),
 }
 
 // TextureDescriptor — PURE pair, NORMALIZING public path (descriptor.go:78-89;
@@ -412,13 +412,13 @@ var shaderModuleDescriptorDrift = DriftSpec{
 
 // CommandEncoderDescriptor — PURE (descriptor.go:231-235).
 var commandEncoderDescriptorDrift = DriftSpec{
-	Mappings: same("Label"),
+	Mappings: same("Label", "AsyncCompute"),
 }
 
 // BindGroupLayoutDescriptor — PURE (descriptor.go:244-249). Entries is a
 // gputypes slice shared by both sides, hence one leaf (rule 5).
 var bindGroupLayoutDescriptorDrift = DriftSpec{
-	Mappings: same("Label", "Entries"),
+	Mappings: same("Label", "Entries", "Arrays.Binding", "Arrays.Count"),
 }
 
 // StencilFaceState — PURE (descriptor.go:295-297). Value-in-parent pair.
@@ -452,7 +452,9 @@ var renderPipelineDescriptorDrift = DriftSpec{
 		"DepthStencil.StencilBack.DepthFailOp", "DepthStencil.StencilBack.PassOp",
 		"DepthStencil.StencilReadMask", "DepthStencil.StencilWriteMask",
 		"DepthStencil.DepthBias", "DepthStencil.DepthBiasSlopeScale", "DepthStencil.DepthBiasClamp",
-		"Fragment.Module", "Fragment.EntryPoint", "Fragment.Constants", "Fragment.Targets",
+		"Fragment.Module", "Fragment.EntryPoint", "Fragment.Constants", "Fragment.Targets", "ShadingRate",
+		"Mesh.Module", "Mesh.EntryPoint", "Mesh.Constants", "Mesh.ZeroInitializeWorkgroupMemory",
+		"Mesh.Task.Module", "Mesh.Task.EntryPoint", "Mesh.Task.Constants",
 	),
 }
 
@@ -486,7 +488,7 @@ var renderPassDescriptorDrift = DriftSpec{
 		"DepthStencilAttachment.StencilClearValue", "DepthStencilAttachment.StencilReadOnly",
 		"TimestampWrites.QuerySet", "TimestampWrites.BeginningOfPassWriteIndex",
 		"TimestampWrites.EndOfPassWriteIndex",
-		"OcclusionQuerySet",
+		"OcclusionQuerySet", "ShadingRate",
 	),
 	IgnoredOnMirrorOnly: map[string]string{
 		"Hold": "core sets it per pass for a hal.RenderPassHolder encoder; no user input",

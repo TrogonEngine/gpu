@@ -33,6 +33,8 @@ type BufferDescriptor struct {
 	Size             uint64
 	Usage            gputypes.BufferUsage
 	MappedAtCreation bool
+	// AsyncCompute needs FeatureAsyncCompute, which no browser has.
+	AsyncCompute bool
 }
 
 // TextureDescriptor describes texture creation parameters.
@@ -97,12 +99,17 @@ type ShaderModuleDescriptor struct {
 // CommandEncoderDescriptor describes command encoder creation.
 type CommandEncoderDescriptor struct {
 	Label string
+	// AsyncCompute needs FeatureAsyncCompute, which no browser has.
+	AsyncCompute bool
 }
 
 // BindGroupLayoutDescriptor describes a bind group layout.
 type BindGroupLayoutDescriptor struct {
 	Label   string
 	Entries []gputypes.BindGroupLayoutEntry
+	// Arrays turns texture entries into arrays. It needs
+	// FeatureBindlessTextures.
+	Arrays []BindingArray
 }
 
 // BindGroupDescriptor describes a bind group.
@@ -110,6 +117,9 @@ type BindGroupDescriptor struct {
 	Label   string
 	Layout  *BindGroupLayout
 	Entries []BindGroupEntry
+	// TextureArrays fills the array bindings of the layout, one element for
+	// each. Entries leaves those bindings out.
+	TextureArrays []TextureArray
 }
 
 // BindGroupEntry describes a single resource binding in a bind group.
@@ -178,6 +188,12 @@ type RenderPipelineDescriptor struct {
 	// 32 bits are used.
 	Multisample gputypes.MultisampleState
 	Fragment    *FragmentState
+	// ShadingRate needs FeatureVariableRateShading, which no browser has. It
+	// is not used.
+	ShadingRate bool
+
+	// Mesh needs FeatureMeshShader, which no browser has. It is ignored.
+	Mesh *MeshState
 }
 
 // VertexState describes the vertex shader stage.
@@ -229,6 +245,9 @@ type RenderPassDescriptor struct {
 	Label                  string
 	ColorAttachments       []RenderPassColorAttachment
 	DepthStencilAttachment *RenderPassDepthStencilAttachment
+	// ShadingRate needs FeatureVariableRateShading, which no browser has. It
+	// is not used.
+	ShadingRate *TextureView
 }
 
 // RenderPassColorAttachment describes a color attachment.

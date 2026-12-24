@@ -31,6 +31,7 @@ import (
 type Device struct {
 	impl  *device.Device
 	queue *Queue
+	async *Queue // the queue of FeatureAsyncCompute, or nil
 
 	// instance is the identity-check cache: the root Instance that adopted this
 	// device, written once by the adapter's RequestDevice at construction and
@@ -44,6 +45,24 @@ type Device struct {
 // Queue returns the device's command queue.
 func (d *Device) Queue() *Queue {
 	return d.queue
+}
+
+// AsyncQueue returns the second queue of a device with FeatureAsyncCompute,
+// and nil for any other. It runs compute work beside what the first queue
+// draws. Give it command buffers of encoders created with AsyncCompute, which
+// compute and copy with buffers created with AsyncCompute.
+//
+// The two queues count their submissions apart. When a submission uses a
+// buffer that the other queue used before, it waits for it on the GPU; there
+// is nothing to synchronize by hand. Work overlaps only while the queues use
+// different buffers, so keep two of what one queue writes and the other
+// reads. Data given to WriteBuffer belongs to the queue it was given to, and
+// the other queue sees it after the next Submit there.
+func (d *Device) AsyncQueue() *Queue {
+	if d == nil {
+		return nil
+	}
+	return d.async
 }
 
 // Features returns the device's enabled features.
@@ -194,13 +213,23 @@ func (d *Device) CreateBindGroup(desc *BindGroupDescriptor) (*BindGroup, error) 
 			}
 			entries[i] = entry
 		}
-		bgDesc = &device.BindGroupDescriptor{Label: desc.Label, Layout: layout, Entries: entries}
+		arrays := core.Convert(desc.TextureArrays, textureArray)
+		bgDesc = &device.BindGroupDescriptor{Label: desc.Label, Layout: layout, Entries: entries, Arrays: arrays}
 	}
 	impl, err := d.impl.CreateBindGroup(bgDesc)
 	if err != nil {
 		return nil, err
 	}
 	return &BindGroup{impl: impl}, nil
+}
+
+// bindingArray converts one array binding of a layout.
+func bindingArray(a BindingArray) hal.BindingArray { return hal.BindingArray(a) }
+
+// textureArray unwraps the views of one array binding. A nil view stays nil for
+// the device to refuse.
+func textureArray(a TextureArray) device.TextureArray {
+	return device.TextureArray{Binding: a.Binding, Views: core.Convert(a.Views, textureViewImpl)}
 }
 
 // bindGroupEntry converts one public bind group entry into the device-local
@@ -288,6 +317,14 @@ func renderPipelineHal(desc *RenderPipelineDescriptor) (*hal.RenderPipelineDescr
 	if desc.Vertex.Module != nil {
 		extras.VertexModule = desc.Vertex.Module.impl
 	}
+	if desc.Mesh != nil {
+		if desc.Mesh.Module != nil {
+			extras.MeshModule = desc.Mesh.Module.impl
+		}
+		if desc.Mesh.Task != nil && desc.Mesh.Task.Module != nil {
+			extras.TaskModule = desc.Mesh.Task.Module.impl
+		}
+	}
 	return desc.toHAL(), extras
 }
 
@@ -322,7 +359,11 @@ func (d *Device) CreateCommandEncoder(desc *CommandEncoderDescriptor) (*CommandE
 	if desc != nil {
 		label = desc.Label
 	}
-	impl, err := d.impl.CreateCommandEncoder(label)
+	create := d.impl.CreateCommandEncoder
+	if desc != nil && desc.AsyncCompute {
+		create = d.impl.CreateAsyncEncoder
+	}
+	impl, err := create(label)
 	if err != nil {
 		return nil, err
 	}
@@ -428,7 +469,9 @@ func (d *Device) PopErrorScope() (*GPUError, error) {
 	return &GPUError{Type: ErrorFilter(e.Type), Message: e.Message}, nil
 }
 
-// WaitSubmission blocks until an index returned by Queue.Submit completes.
+// WaitSubmission blocks until an index that Device.Queue returned from Submit
+// completes. AsyncQueue counts apart, and an index of it means another
+// submission here: compare Poll of that queue, or use WaitIdle for both.
 // Devices without a timeline wait for the entire queue.
 func (d *Device) WaitSubmission(index uint64) error {
 	return d.impl.WaitSubmission(index)
@@ -534,4 +577,14 @@ func (d *Device) XeSSProvider() string {
 		return v.XeSSProvider()
 	}
 	return ""
+}
+
+// MaxBindingArrayTextures returns how many textures the arrays of one pipeline
+// layout may hold together, over all its bind group layouts. It is 0 on a device that was opened without
+// FeatureBindlessTextures.
+func (d *Device) MaxBindingArrayTextures() uint32 {
+	if d == nil {
+		return 0
+	}
+	return d.impl.MaxBindingArrayTextures()
 }

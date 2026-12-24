@@ -29,6 +29,9 @@ func validateRenderPassTextureViews(desc *RenderPassDescriptor) error {
 	if attachment := desc.DepthStencilAttachment; attachment != nil && attachment.View != nil && attachment.View.ResolveHAL() == nil {
 		return fmt.Errorf("wgpu: BeginRenderPass: depth/stencil attachment view is released: %w", core.ErrReleased)
 	}
+	if desc.ShadingRate != nil && desc.ShadingRate.ResolveHAL() == nil {
+		return fmt.Errorf("wgpu: BeginRenderPass: shading rate view is released: %w", core.ErrReleased)
+	}
 	if qs := desc.OcclusionQuerySet; qs != nil && qs.LiveCore() == nil {
 		return fmt.Errorf("wgpu: BeginRenderPass: occlusion query set is released: %w", core.ErrReleased)
 	}
@@ -49,6 +52,9 @@ func trackRenderPassTextureViews(e *CommandEncoder, desc *RenderPassDescriptor) 
 	}
 	if attachment := desc.DepthStencilAttachment; attachment != nil && attachment.View != nil {
 		e.trackTextureView(attachment.View)
+	}
+	if desc.ShadingRate != nil {
+		e.trackTextureView(desc.ShadingRate)
 	}
 	// The occlusion query set is used by the pass too: it stays alive until
 	// the command buffer is spent, and a submit validates it.

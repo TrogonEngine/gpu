@@ -33,6 +33,13 @@ type BindGroupDescriptor struct {
 	Label   string
 	Layout  *resource.BindGroupLayout
 	Entries []BindGroupEntry
+	Arrays  []TextureArray
+}
+
+// TextureArray fills one array binding of the layout.
+type TextureArray struct {
+	Binding uint32
+	Views   []*resource.TextureView
 }
 
 // BindGroupEntry is one binding of an internal bind group descriptor. Exactly
@@ -65,6 +72,8 @@ type RenderPipelineExtras struct {
 	FragmentModule  *resource.ShaderModule
 	HasFragment     bool
 	FragmentTargets []gputypes.ColorTargetState
+	TaskModule      *resource.ShaderModule
+	MeshModule      *resource.ShaderModule
 }
 
 // resolveDepthCompare gives the HAL CompareFunctionAlways for a depthCompare

@@ -13,6 +13,8 @@ type RenderPassDescriptor struct {
 	// OcclusionQuerySet is the occlusion query set the pass's occlusion
 	// queries write (optional).
 	OcclusionQuerySet *resource.QuerySet
+	// ShadingRate holds the shading rate of each tile (optional).
+	ShadingRate *resource.TextureView
 }
 
 // RenderPassTimestampWrites describes timestamp query writes at render pass boundaries.

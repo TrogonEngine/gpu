@@ -188,6 +188,9 @@ type Device struct {
 	// on the first stencil upload that needs them (StencilBlitResources).
 	// A pointer, so Device stays copyable for the ID-based API.
 	stencilBlit *stencilBlitSlot
+
+	// peers is set by the first resource for two queues (peer_buffer.go).
+	peers uint32
 }
 
 // Backend returns the backend type of the device's adapter.
@@ -446,6 +449,10 @@ func (d *Device) SetAssociatedQueue(queue *Queue) {
 // Returns the buffer and nil on success.
 // Returns nil and an error if validation fails or HAL creation fails.
 func (d *Device) CreateBuffer(desc *gputypes.BufferDescriptor) (*Buffer, error) {
+	return d.createBuffer(desc, false)
+}
+
+func (d *Device) createBuffer(desc *gputypes.BufferDescriptor, async bool) (*Buffer, error) {
 	// 1. Check device validity
 	if err := d.checkValid(); err != nil {
 		return nil, err
@@ -532,6 +539,7 @@ func (d *Device) CreateBuffer(desc *gputypes.BufferDescriptor) (*Buffer, error) 
 		Size:             alignedSize,
 		Usage:            halBufferUsage(desc.Usage),
 		MappedAtCreation: desc.MappedAtCreation,
+		AsyncCompute:     async,
 	}
 
 	// 8. Acquire snatch guard for HAL access
@@ -648,6 +656,10 @@ type Buffer struct {
 	// When the GPU completes the submission, the clone is Drop()'d.
 	// This keeps the resource alive exactly as long as needed.
 	Ref *ResourceRef
+
+	// Peers says which submissions used a buffer that both queues of the
+	// device may use. It is nil for every other buffer.
+	Peers *PeerUse
 
 	// mapDataSlot holds a lazily-allocated BufferMapData pointer.
 	// The indirection keeps core.Buffer copyable (noCopy-marker-free)
@@ -1754,6 +1766,10 @@ type QuerySet struct {
 
 	// Ref is the GPU-aware reference counter for this query set (Phase 2).
 	Ref *ResourceRef
+
+	// Peers orders the two queues of a device with
+	// nativefeature.AsyncCompute, and is nil without it.
+	Peers *PeerUse
 }
 
 // NewQuerySet creates a core QuerySet wrapping a HAL query set.
@@ -1779,6 +1795,7 @@ func NewQuerySet(
 		label:        label,
 		trackingData: NewTrackingData(device.TrackerIndices()),
 	}
+	device.shareQuerySet(qs)
 	trackResource(uintptr(unsafe.Pointer(qs)), "QuerySet") //nolint:gosec // debug tracking uses pointer as unique ID
 	return qs
 }

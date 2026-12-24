@@ -1748,6 +1748,10 @@ const (
 	// depth/stencil format does not match the render pass's depth/stencil format.
 	// Matches Rust wgpu-core check_compatible: self.attachments.depth_stencil != other.attachments.depth_stencil
 	RenderPassCompatibilityErrorDepthStencilFormat
+
+	// RenderPassCompatibilityErrorShadingRate indicates that only one of the
+	// pipeline and the render pass has a shading rate texture.
+	RenderPassCompatibilityErrorShadingRate
 )
 
 // RenderPassCompatibilityError represents a compatibility mismatch between
@@ -1770,6 +1774,9 @@ type RenderPassCompatibilityError struct {
 	// For SampleCount:
 	PipelineSamples uint32
 	PassSamples     uint32
+
+	// For ShadingRate:
+	PipelineShadingRate bool
 }
 
 // Error implements the error interface.
@@ -1796,6 +1803,10 @@ func (e *RenderPassCompatibilityError) Error() string {
 		return fmt.Sprintf(
 			"pipeline %q depth/stencil format %s does not match render pass depth/stencil format %s (WebGPU spec §10.3)",
 			pipelineLabel, e.PipelineFormat, e.PassFormat)
+	case RenderPassCompatibilityErrorShadingRate:
+		return fmt.Sprintf(
+			"pipeline %q has ShadingRate %t but the render pass does the opposite: both or neither need a shading rate texture",
+			pipelineLabel, e.PipelineShadingRate)
 	default:
 		return fmt.Sprintf("pipeline %q: unknown render pass compatibility error", pipelineLabel)
 	}
