@@ -7,7 +7,6 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/core"
-	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/resource"
 	"github.com/trogonengine/shader/ir"
 	"github.com/trogonengine/shader/valid"
@@ -15,7 +14,7 @@ import (
 
 // rayStages are the stages a scene can be visible to.
 var rayStages = [...]gputypes.ShaderStages{gputypes.ShaderStageVertex, gputypes.ShaderStageFragment, gputypes.ShaderStageCompute,
-	nativefeature.ShaderStageTask, nativefeature.ShaderStageMesh}
+	core.ShaderStageTask, core.ShaderStageMesh}
 
 // rayBindings tracks both the individual and the combined stage limits,
 // first in a single layout and then across the entire pipeline.

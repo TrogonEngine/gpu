@@ -66,6 +66,10 @@ type MeshLimits struct {
 	MaxMeshInvocations   uint32
 	// MaxTaskPayloadSize is in bytes.
 	MaxTaskPayloadSize uint32
+	// The workgroup memory of a stage, in bytes. The mesh that a shader writes
+	// is part of it.
+	MaxTaskWorkgroupStorageSize uint32
+	MaxMeshWorkgroupStorageSize uint32
 	// MaxMeshVertices and MaxMeshPrimitives bound the arrays of the output.
 	MaxMeshVertices   uint32
 	MaxMeshPrimitives uint32

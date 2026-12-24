@@ -39,19 +39,22 @@ func (i *Instance) queryMeshShader(device vk.PhysicalDevice, s *extendedFeatureS
 	p2 := vk.PhysicalDeviceProperties2{SType: vk.StructureTypePhysicalDeviceProperties2, PNext: (*uintptr)(unsafe.Pointer(&p))}
 	i.cmds.GetPhysicalDeviceProperties2(device, &p2)
 	return &hal.MeshLimits{
-		MaxTaskWorkgroups:        p.MaxTaskWorkGroupCount,
-		MaxTaskWorkgroupsTotal:   p.MaxTaskWorkGroupTotalCount,
-		MaxMeshWorkgroups:        p.MaxMeshWorkGroupCount,
-		MaxMeshWorkgroupsTotal:   p.MaxMeshWorkGroupTotalCount,
-		MaxTaskWorkgroupSize:     p.MaxTaskWorkGroupSize,
-		MaxTaskInvocations:       p.MaxTaskWorkGroupInvocations,
-		MaxMeshWorkgroupSize:     p.MaxMeshWorkGroupSize,
-		MaxMeshInvocations:       p.MaxMeshWorkGroupInvocations,
-		MaxTaskPayloadSize:       p.MaxTaskPayloadSize,
-		MaxMeshVertices:          p.MaxMeshOutputVertices,
-		MaxMeshPrimitives:        p.MaxMeshOutputPrimitives,
-		PreferredTaskInvocations: p.MaxPreferredTaskWorkGroupInvocations,
-		PreferredMeshInvocations: p.MaxPreferredMeshWorkGroupInvocations,
+		MaxTaskWorkgroups:      p.MaxTaskWorkGroupCount,
+		MaxTaskWorkgroupsTotal: p.MaxTaskWorkGroupTotalCount,
+		MaxMeshWorkgroups:      p.MaxMeshWorkGroupCount,
+		MaxMeshWorkgroupsTotal: p.MaxMeshWorkGroupTotalCount,
+		MaxTaskWorkgroupSize:   p.MaxTaskWorkGroupSize,
+		MaxTaskInvocations:     p.MaxTaskWorkGroupInvocations,
+		MaxMeshWorkgroupSize:   p.MaxMeshWorkGroupSize,
+		MaxMeshInvocations:     p.MaxMeshWorkGroupInvocations,
+		MaxTaskPayloadSize:     p.MaxTaskPayloadSize,
+		// The payload counts against a second limit together with the memory.
+		MaxTaskWorkgroupStorageSize: min(p.MaxTaskSharedMemorySize, p.MaxTaskPayloadAndSharedMemorySize-min(p.MaxTaskPayloadSize, p.MaxTaskPayloadAndSharedMemorySize)),
+		MaxMeshWorkgroupStorageSize: min(p.MaxMeshSharedMemorySize, p.MaxMeshPayloadAndSharedMemorySize),
+		MaxMeshVertices:             p.MaxMeshOutputVertices,
+		MaxMeshPrimitives:           p.MaxMeshOutputPrimitives,
+		PreferredTaskInvocations:    p.MaxPreferredTaskWorkGroupInvocations,
+		PreferredMeshInvocations:    p.MaxPreferredMeshWorkGroupInvocations,
 	}
 }
 

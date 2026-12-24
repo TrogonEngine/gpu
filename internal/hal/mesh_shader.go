@@ -34,19 +34,21 @@ type TaskState struct {
 // MeshLimits is what a MeshDevice accepts; see the public MeshLimits, whose
 // fields these are.
 type MeshLimits struct {
-	MaxTaskWorkgroups        [3]uint32
-	MaxTaskWorkgroupsTotal   uint32
-	MaxMeshWorkgroups        [3]uint32
-	MaxMeshWorkgroupsTotal   uint32
-	MaxTaskWorkgroupSize     [3]uint32
-	MaxTaskInvocations       uint32
-	MaxMeshWorkgroupSize     [3]uint32
-	MaxMeshInvocations       uint32
-	MaxTaskPayloadSize       uint32
-	MaxMeshVertices          uint32
-	MaxMeshPrimitives        uint32
-	PreferredTaskInvocations uint32
-	PreferredMeshInvocations uint32
+	MaxTaskWorkgroups           [3]uint32
+	MaxTaskWorkgroupsTotal      uint32
+	MaxMeshWorkgroups           [3]uint32
+	MaxMeshWorkgroupsTotal      uint32
+	MaxTaskWorkgroupSize        [3]uint32
+	MaxTaskInvocations          uint32
+	MaxMeshWorkgroupSize        [3]uint32
+	MaxMeshInvocations          uint32
+	MaxTaskPayloadSize          uint32
+	MaxTaskWorkgroupStorageSize uint32
+	MaxMeshWorkgroupStorageSize uint32
+	MaxMeshVertices             uint32
+	MaxMeshPrimitives           uint32
+	PreferredTaskInvocations    uint32
+	PreferredMeshInvocations    uint32
 }
 
 // MeshDevice is a Device opened with nativefeature.MeshShader. Its

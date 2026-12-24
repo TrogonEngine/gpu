@@ -12,6 +12,12 @@ import (
 	"github.com/trogonengine/shader/ir"
 )
 
+// Shader stages of a mesh pipeline, for the packages that core is the way to.
+const (
+	ShaderStageTask = nativefeature.ShaderStageTask
+	ShaderStageMesh = nativefeature.ShaderStageMesh
+)
+
 // MeshLimits returns the limits of mesh pipelines, or zeros without
 // nativefeature.MeshShader.
 func (d *Device) MeshLimits() hal.MeshLimits {
@@ -70,11 +76,12 @@ func validateMeshState(desc *hal.RenderPipelineDescriptor, features gputypes.Fea
 }
 
 // ValidateMeshShader checks an entry point of a mesh pipeline against the
-// limits of the device. payload is the size of the task payload it declares.
-func ValidateMeshShader(module *ir.Module, ep *ir.EntryPoint, limits hal.MeshLimits) (payload uint32, err error) {
-	size, invocations := limits.MaxMeshWorkgroupSize, limits.MaxMeshInvocations
+// limits of the device. storage is its workgroup memory in bytes, and payload
+// the size of the task payload it declares.
+func ValidateMeshShader(module *ir.Module, ep *ir.EntryPoint, storage uint64, limits hal.MeshLimits) (payload uint32, err error) {
+	size, invocations, memory := limits.MaxMeshWorkgroupSize, limits.MaxMeshInvocations, limits.MaxMeshWorkgroupStorageSize
 	if ep.Stage == ir.StageTask {
-		size, invocations = limits.MaxTaskWorkgroupSize, limits.MaxTaskInvocations
+		size, invocations, memory = limits.MaxTaskWorkgroupSize, limits.MaxTaskInvocations, limits.MaxTaskWorkgroupStorageSize
 	}
 	total := uint64(1)
 	for i, n := range ep.Workgroup {
@@ -85,6 +92,9 @@ func ValidateMeshShader(module *ir.Module, ep *ir.EntryPoint, limits hal.MeshLim
 	}
 	if total > uint64(invocations) {
 		return 0, fmt.Errorf("entry point %q: %d invocations in a workgroup, and the most is %d", ep.Name, total, invocations)
+	}
+	if storage > uint64(memory) {
+		return 0, fmt.Errorf("entry point %q: %d bytes of workgroup memory, and the most is %d", ep.Name, storage, memory)
 	}
 	if mi := ep.MeshInfo; mi != nil && (mi.MaxVertices > limits.MaxMeshVertices || mi.MaxPrimitives > limits.MaxMeshPrimitives) {
 		return 0, fmt.Errorf("entry point %q: an output of %d vertices and %d primitives, and the most is %d and %d", ep.Name,

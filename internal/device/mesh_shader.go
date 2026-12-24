@@ -8,7 +8,6 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/hal"
-	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/resource"
 	"github.com/trogonengine/shader/ir"
 )
@@ -31,7 +30,7 @@ func (d *Device) validateMeshStages(halDesc *hal.RenderPipelineDescriptor, extra
 		if err != nil || index < 0 {
 			return 0, false, err
 		}
-		if payload, err = core.ValidateMeshShader(mod, &mod.EntryPoints[index], limits); err != nil {
+		if payload, err = core.ValidateMeshShader(mod, &mod.EntryPoints[index], core.WorkgroupStorageSize(mod, info.EntryPoints[index].GlobalUses), limits); err != nil {
 			return 0, false, err
 		}
 		if err := validatePushConstantShader(mod, info, index, extras.Layout, bit); err != nil {
@@ -43,13 +42,13 @@ func (d *Device) validateMeshStages(halDesc *hal.RenderPipelineDescriptor, extra
 		return fmt.Errorf("wgpu: CreateRenderPipeline %q: %s stage: %w", halDesc.Label, stage, err)
 	}
 	mesh := halDesc.Mesh
-	reads, knownMesh, err := check(extras.MeshModule, ir.StageMesh, nativefeature.ShaderStageMesh, mesh.EntryPoint, mesh.Constants)
+	reads, knownMesh, err := check(extras.MeshModule, ir.StageMesh, core.ShaderStageMesh, mesh.EntryPoint, mesh.Constants)
 	if err != nil {
 		return fail("mesh", err)
 	}
 	writes, knownTask := uint32(0), true
 	if mesh.Task != nil {
-		if writes, knownTask, err = check(extras.TaskModule, ir.StageTask, nativefeature.ShaderStageTask, mesh.Task.EntryPoint, mesh.Task.Constants); err != nil {
+		if writes, knownTask, err = check(extras.TaskModule, ir.StageTask, core.ShaderStageTask, mesh.Task.EntryPoint, mesh.Task.Constants); err != nil {
 			return fail("task", err)
 		}
 	}
