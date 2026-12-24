@@ -45,6 +45,8 @@ type MeshLimits struct {
 	MaxTaskPayloadSize          uint32
 	MaxTaskWorkgroupStorageSize uint32
 	MaxMeshWorkgroupStorageSize uint32
+	MaxTaskMemorySize           uint32
+	MaxMeshMemorySize           uint32
 	MaxMeshVertices             uint32
 	MaxMeshPrimitives           uint32
 	PreferredTaskInvocations    uint32

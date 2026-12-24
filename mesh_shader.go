@@ -70,6 +70,10 @@ type MeshLimits struct {
 	// is part of it.
 	MaxTaskWorkgroupStorageSize uint32
 	MaxMeshWorkgroupStorageSize uint32
+	// MaxTaskMemorySize and MaxMeshMemorySize bound the workgroup memory of a
+	// stage and its task payload together, in bytes.
+	MaxTaskMemorySize uint32
+	MaxMeshMemorySize uint32
 	// MaxMeshVertices and MaxMeshPrimitives bound the arrays of the output.
 	MaxMeshVertices   uint32
 	MaxMeshPrimitives uint32
