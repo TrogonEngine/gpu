@@ -1826,7 +1826,19 @@ func (d *Device) TryWaitSubmission(index uint64, timeout time.Duration) (done, t
 }
 
 // WaitIdle waits for all GPU operations to complete.
+//
+// vkDeviceWaitIdle requires "host access to all VkQueue objects created from
+// device" to be synchronized, and another goroutine may present a sealed
+// texture (Surface.SealTexture).
 func (d *Device) WaitIdle() error {
+	if q := d.queue; q != nil {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+	}
+	if q := d.asyncQueue; q != nil {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+	}
 	result := d.cmds.DeviceWaitIdle(d.handle)
 	if result != vk.Success {
 		return mapVulkanResult("vkDeviceWaitIdle", result)

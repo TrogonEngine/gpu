@@ -33,6 +33,12 @@ for running {
 - `MinInterval` limits the frame rate without a queue. Do not add another frame limiter.
 - `Boost` keeps the clocks of the GPU high, for frames that wait for the CPU.
 
+## Pictures between two frames
+
+A generated picture is no frame: it answers no input. Put it between `LatencyExtraStart` and `LatencyExtraEnd`, from `GetCurrentTexture` to `Present`, and the driver leaves it out.
+
+The frame after it should appear half a frame later. `Surface.SealTexture` says that its texture is finished, so that another goroutine can present it at that moment while this one submits the next frame. Without the seal, `Present` waits for those submissions too. Join the goroutine before the next call on the surface.
+
 ## Measure
 
 `LatencyMode{Track: true}` numbers the frames and changes nothing else, for a comparison. `Surface.LatencyReport` returns the times of one finished frame, and `LatencyReport.Latency` the part from the input to the end of the GPU work. What the display adds is not in it.

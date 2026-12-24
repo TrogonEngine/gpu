@@ -39,6 +39,11 @@ const (
 	// LatencyFlash marks a frame that answers a mouse click, for a tool that
 	// watches the screen to measure latency.
 	LatencyFlash LatencyMarker = 7
+	// LatencyExtraStart and LatencyExtraEnd surround a picture that is not a
+	// frame of its own, from GetCurrentTexture to Present, such as one
+	// generated between two frames.
+	LatencyExtraStart LatencyMarker = 10
+	LatencyExtraEnd   LatencyMarker = 11
 )
 
 // LatencyReport is when each part of a frame happened, all on one clock whose

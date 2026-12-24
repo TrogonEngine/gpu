@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"unsafe"
 
@@ -549,6 +550,24 @@ func (s *Surface) DiscardTexture(_ hal.SurfaceTexture) {
 		s.swapchain.imageAcquired = false
 		s.detachSwapchainFromQueue(s.swapchain)
 	}
+}
+
+// SealTexture implements hal.SealingSurface: the submissions that follow no
+// longer signal the present of the acquired image, so it can be shown while
+// they run.
+func (s *Surface) SealTexture() {
+	sc := s.swapchain
+	if sc == nil || !sc.imageAcquired || sc.device == nil || sc.device.queue == nil {
+		return
+	}
+	q := sc.device.queue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if !sc.acquireUsed {
+		return // nothing was drawn: Present still has to submit
+	}
+	sc.sealed = true
+	q.activeSwapchains = slices.DeleteFunc(q.activeSwapchains, func(active *Swapchain) bool { return active == sc })
 }
 
 // Destroy releases the surface.

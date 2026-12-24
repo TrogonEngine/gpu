@@ -85,9 +85,10 @@ type surfaceLatency struct {
 	mode   hal.LatencyMode
 	config hal.SurfaceConfiguration
 
-	frame     atomic.Uint64 // number of the frame that is being made
-	presented atomic.Uint64 // number of the last one presented
-	stalled   atomic.Bool   // the driver did not wake us in time
+	frame    atomic.Uint64 // number of the frame that is being made
+	acquired atomic.Uint64 // number of the last one that has a texture
+	extra    atomic.Bool   // between LatencyExtraStart and LatencyExtraEnd
+	stalled  atomic.Bool   // the driver did not wake us in time
 }
 
 var _ hal.LatencySurface = (*Surface)(nil)
@@ -152,7 +153,7 @@ func (s *Surface) BeginLatencyFrame() (uint64, error) {
 	if sc == nil || !sc.latency {
 		return 0, nil
 	}
-	if frame != 0 && frame != l.presented.Load() {
+	if frame != 0 && frame != l.acquired.Load() {
 		return frame, nil
 	}
 	frame = l.frame.Add(1)
@@ -185,6 +186,9 @@ func (s *Surface) BeginLatencyFrame() (uint64, error) {
 func (s *Surface) MarkLatency(marker hal.LatencyMarker) {
 	s.latency.mu.RLock()
 	defer s.latency.mu.RUnlock()
+	if marker == hal.LatencyExtraStart || marker == hal.LatencyExtraEnd {
+		s.latency.extra.Store(marker == hal.LatencyExtraStart)
+	}
 	if sc := s.swapchain; sc != nil && sc.latency && marker.Valid() {
 		sc.markLatency(s.latency.frame.Load(), vk.LatencyMarkerNV(marker))
 	}
@@ -199,15 +203,25 @@ func (sc *Swapchain) markLatency(frame uint64, marker vk.LatencyMarkerNV) {
 	runtime.KeepAlive(&info)
 }
 
-// latencyPresentID returns the number to present the current frame under, or
+// noteLatencyImage gives the image just acquired to the current frame. The
+// next frame may begin before this one is presented.
+func (sc *Swapchain) noteLatencyImage() {
+	sc.imageFrame = 0
+	if !sc.latency {
+		return
+	}
+	if l := &sc.surface.latency; !l.extra.Load() {
+		sc.imageFrame = l.frame.Load()
+		l.acquired.Store(sc.imageFrame)
+	}
+}
+
+// latencyPresentID returns the number to present the current image under, or
 // zero. The numbers of a swapchain must grow
 // (VUID-VkPresentIdKHR-presentIds-04999), so a frame that is presented twice
 // has one the first time only.
 func (sc *Swapchain) latencyPresentID() uint64 {
-	if !sc.latency {
-		return 0
-	}
-	frame := sc.surface.latency.frame.Load()
+	frame := sc.imageFrame
 	if frame <= sc.lastPresentID {
 		return 0
 	}

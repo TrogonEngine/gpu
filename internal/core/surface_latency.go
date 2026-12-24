@@ -32,6 +32,15 @@ func (s *Surface) SetLatencyMode(mode hal.LatencyMode) error {
 	return err
 }
 
+// SealTexture takes the acquired texture out of the submissions that follow.
+func (s *Surface) SealTexture() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if raw, ok := s.raw.(hal.SealingSurface); ok && s.state == SurfaceStateAcquired {
+		raw.SealTexture()
+	}
+}
+
 // Latency returns the latency side of the backend's surface, or nil when it
 // has none.
 func (s *Surface) Latency() hal.LatencySurface {

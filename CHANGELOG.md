@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and on macOS 15 and iOS 18 with a GPU that traces rays in render stages. `CreateRayScene` and its variants work as on
   Vulkan. DirectX 12 ran on an RTX 3070 Ti through vkd3d-proton, not on Windows. No Mac has run the Metal path. See
   `docs/RAY-TRACING.md`.
+- **Pictures between two frames.** `Surface.SealTexture` lets another goroutine present a finished texture while the next
+  frame is submitted, and the markers `LatencyExtraStart` and `LatencyExtraEnd` leave a generated picture out of the
+  latency reports.
 - **Low latency frames** (`FeatureLowLatency`, NVIDIA Reflex, Vulkan). `Surface.SetLatencyMode` and
   `BeginLatencyFrame` let the driver choose when a frame begins, `MarkLatency` tells it how far the frame is, and
   `LatencyReport` returns the times. See `docs/LOW-LATENCY.md`.

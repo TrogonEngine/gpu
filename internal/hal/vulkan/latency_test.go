@@ -48,3 +48,95 @@ func TestLatencyWithoutFeature(t *testing.T) {
 		t.Error("a report without a mode")
 	}
 }
+
+// A generated picture has no number, and the frame after it keeps its own when
+// the next one begins before the present.
+func TestLatencyFrameOfImage(t *testing.T) {
+	s := &Surface{}
+	sc := &Swapchain{surface: s, latency: true}
+	s.latency.frame.Store(4)
+	s.latency.extra.Store(true)
+	sc.noteLatencyImage()
+	if id := sc.latencyPresentID(); id != 0 || s.latency.acquired.Load() != 0 {
+		t.Errorf("the extra picture is presented as frame %d", id)
+	}
+	s.latency.extra.Store(false)
+	sc.noteLatencyImage()
+	s.latency.frame.Store(5)
+	if id := sc.latencyPresentID(); id != 4 || s.latency.acquired.Load() != 4 {
+		t.Errorf("frame 4 is presented as %d", id)
+	}
+	if id := sc.latencyPresentID(); id != 0 {
+		t.Errorf("the same number again: %d", id)
+	}
+}
+
+func TestSealTexture(t *testing.T) {
+	device, destroyInstance := openFirstDevice(t)
+	defer destroyInstance()
+	defer device.Destroy()
+	d := device.(*Device)
+	q := d.queue
+	sc := &Swapchain{device: d, imageAcquired: true, presentPools: make([]presentSemaphorePool, 1),
+		acquireSemaphores: make([]vk.Semaphore, 1), acquireFenceValues: make([]uint64, 1)}
+	s := &Surface{device: d, swapchain: sc}
+	sc.surface = s
+	defer func() {
+		_ = device.WaitIdle()
+		for _, sem := range sc.presentPools[0].semaphores {
+			vkDestroySemaphore(d, sem, nil)
+		}
+		s.swapchain, s.device = nil, nil
+	}()
+	submit := func() {
+		t.Helper()
+		enc, err := device.CreateCommandEncoder(&hal.CommandEncoderDescriptor{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := enc.BeginEncoding(""); err != nil {
+			t.Fatal(err)
+		}
+		commands, err := enc.EndEncoding()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.Submit([]hal.CommandBuffer{commands}); err != nil {
+			t.Fatal(err)
+		}
+		if err := device.WaitIdle(); err != nil {
+			t.Fatal(err)
+		}
+		device.FreeCommandBuffer(commands)
+	}
+	q.activateSwapchain(sc)
+	sc.acquireUsed = true // no semaphore to wait for
+	submit()
+	if n := len(sc.presentWaitSemaphores()); n != 1 {
+		t.Fatalf("the present waits for %d submissions, want 1", n)
+	}
+	s.SealTexture()
+	submit()
+	q.SetSwapchainSuppressed(true)
+	q.SetSwapchainSuppressed(false)
+	submit()
+	if n := len(sc.presentWaitSemaphores()); n != 1 {
+		t.Errorf("after the seal the present waits for %d submissions, want 1", n)
+	}
+	if !sc.sealed || !sc.acquireUsed || sc.broken {
+		t.Errorf("sealed %v, acquire used %v, broken %v", sc.sealed, sc.acquireUsed, sc.broken)
+	}
+	q.deactivateSwapchain(sc)
+	if sc.sealed {
+		t.Error("still sealed after the present")
+	}
+
+	// Without a submission the present has to submit by itself.
+	sc.acquireUsed = false
+	q.activateSwapchain(sc)
+	s.SealTexture()
+	if sc.sealed || len(q.activeSwapchains) != 1 {
+		t.Error("an image without work was sealed")
+	}
+	q.deactivateSwapchain(sc)
+}

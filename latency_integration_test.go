@@ -105,7 +105,7 @@ func TestLowLatencyPacing(t *testing.T) {
 			{Format: config.Format, WriteMask: gputypes.ColorWriteMaskAll},
 		}},
 	}))(t)
-	draw := func(view *gw.TextureView) uint64 {
+	draw := func(view *gw.TextureView, vertices uint32) uint64 {
 		encoder, err := device.CreateCommandEncoder(nil)
 		if err != nil {
 			t.Fatal(err)
@@ -117,7 +117,7 @@ func TestLowLatencyPacing(t *testing.T) {
 			t.Fatal(err)
 		}
 		pass.SetPipeline(pipeline)
-		pass.Draw(gputypes.DrawArgs{VertexCount: 3, InstanceCount: 1})
+		pass.Draw(gputypes.DrawArgs{VertexCount: vertices, InstanceCount: 1})
 		if err := pass.End(); err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,9 @@ func TestLowLatencyPacing(t *testing.T) {
 
 	var last, reported uint64
 	type times struct{ reported, watched, frame time.Duration }
-	run := func(mode gw.LatencyMode) times {
+	// Between two frames it can show a picture that is no frame, and it then
+	// presents the frame from another goroutine while the next one begins.
+	run := func(mode gw.LatencyMode, extra bool) times {
 		t.Helper()
 		if err := surface.SetLatencyMode(mode); err != nil {
 			t.Fatal(err)
@@ -145,6 +147,12 @@ func TestLowLatencyPacing(t *testing.T) {
 		var mu sync.Mutex
 		count := 0
 		var start time.Time
+		present := func(image *gw.SurfaceTexture) {
+			if err := surface.Present(image); err != nil {
+				t.Error(err)
+			}
+		}
+		var presenting sync.WaitGroup
 		for i := range frames {
 			if i == warm {
 				start = time.Now()
@@ -165,20 +173,41 @@ func TestLowLatencyPacing(t *testing.T) {
 			surface.MarkLatency(gw.LatencyInputSample)
 			surface.MarkLatency(gw.LatencySimulationEnd)
 			surface.MarkLatency(gw.LatencyRenderStart)
-			image, _, err := surface.GetCurrentTexture()
-			if err != nil {
-				t.Fatal(err)
+			acquire := func() (*gw.SurfaceTexture, *gw.TextureView) {
+				image, _, err := surface.GetCurrentTexture()
+				if err != nil {
+					t.Fatal(err)
+				}
+				view, err := image.CreateView(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return image, view
 			}
-			view, err := image.CreateView(nil)
-			if err != nil {
-				t.Fatal(err)
+			presenting.Wait()
+			if extra {
+				surface.MarkLatency(gw.LatencyExtraStart)
+				image, view := acquire()
+				draw(view, 0)
+				present(image)
+				view.Release()
+				surface.MarkLatency(gw.LatencyExtraEnd)
 			}
-			index := draw(view)
-			surface.MarkLatency(gw.LatencyRenderEnd)
-			if err := surface.Present(image); err != nil {
-				t.Fatal(err)
-			}
+			image, view := acquire()
+			index := draw(view, 3)
 			view.Release()
+			surface.MarkLatency(gw.LatencyRenderEnd)
+			if extra {
+				surface.SealTexture()
+				presenting.Add(1)
+				go func() {
+					defer presenting.Done()
+					time.Sleep(time.Millisecond)
+					present(image)
+				}()
+			} else {
+				present(image)
+			}
 			if i >= warm {
 				watchers.Add(1)
 				go func() {
@@ -215,21 +244,26 @@ func TestLowLatencyPacing(t *testing.T) {
 		}
 		took := time.Since(start) / (frames - warm)
 		watchers.Wait()
+		presenting.Wait()
 		if count < 20 {
 			t.Fatalf("%d reports in %d frames", count, frames-warm)
 		}
 		out := times{sum / time.Duration(count), watched / (frames - warm), took}
-		t.Logf("%+v: %+v", mode, out)
+		t.Logf("%+v, extra pictures %v: %+v", mode, extra, out)
 		return out
 	}
 
-	queued := run(gw.LatencyMode{Track: true})
-	paced := run(gw.LatencyMode{LowLatency: true})
+	queued := run(gw.LatencyMode{Track: true}, false)
+	paced := run(gw.LatencyMode{LowLatency: true}, false)
 	if paced.watched > queued.watched*3/4 || paced.reported > queued.reported*3/4 {
 		t.Errorf("the low latency mode does not lower the latency")
 	}
-	if limited := run(gw.LatencyMode{LowLatency: true, MinInterval: 25 * time.Millisecond}); limited.frame < 24*time.Millisecond {
+	if limited := run(gw.LatencyMode{LowLatency: true, MinInterval: 25 * time.Millisecond}, false); limited.frame < 24*time.Millisecond {
 		t.Errorf("frames limited to 25ms took %v", limited.frame)
+	}
+
+	if pairs := run(gw.LatencyMode{LowLatency: true}, true); pairs.watched > queued.watched*3/4 || pairs.frame > paced.frame*3/2 {
+		t.Errorf("with a picture between the frames: %+v", pairs)
 	}
 
 	// The mode outlives the swapchain.
@@ -237,7 +271,7 @@ func TestLowLatencyPacing(t *testing.T) {
 	if err := surface.Configure(device, config); err != nil {
 		t.Fatal(err)
 	}
-	run(gw.LatencyMode{LowLatency: true})
+	run(gw.LatencyMode{LowLatency: true}, false)
 
 	if err := surface.SetLatencyMode(gw.LatencyMode{}); err != nil {
 		t.Fatal(err)

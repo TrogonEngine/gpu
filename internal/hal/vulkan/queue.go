@@ -213,7 +213,7 @@ func (q *Queue) activateSwapchain(swapchain *Swapchain) {
 // deactivateSwapchain forgets swapchain's acquired image once it is
 // presented, discarded or retired. q.mu is held.
 func (q *Queue) deactivateSwapchain(swapchain *Swapchain) {
-	swapchain.acquireUsed = false
+	swapchain.acquireUsed, swapchain.sealed = false, false
 	q.activeSwapchains = slices.DeleteFunc(q.activeSwapchains, func(active *Swapchain) bool { return active == swapchain })
 }
 

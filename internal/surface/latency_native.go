@@ -39,6 +39,13 @@ func (s *Surface) LatencyReport(after uint64) (hal.LatencyReport, bool) {
 	return hal.LatencyReport{}, false
 }
 
+// SealTexture says that the acquired texture is finished.
+func (s *Surface) SealTexture() {
+	if s != nil && !s.released && s.core != nil {
+		s.core.SealTexture()
+	}
+}
+
 func (s *Surface) latency() hal.LatencySurface {
 	if s == nil || s.released || s.core == nil {
 		return nil

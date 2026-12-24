@@ -21,3 +21,6 @@ func (s *Surface) MarkLatency(LatencyMarker) {}
 
 // LatencyReport returns no report.
 func (s *Surface) LatencyReport(uint64) (LatencyReport, bool) { return LatencyReport{}, false }
+
+// SealTexture does nothing: the browser presents.
+func (s *Surface) SealTexture() {}

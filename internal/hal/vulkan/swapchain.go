@@ -86,6 +86,11 @@ type Swapchain struct {
 	// lastPresentID is the number of the last frame presented (latency.go).
 	latency       bool
 	lastPresentID uint64
+	imageFrame    uint64 // the frame that acquired the current image, or zero
+
+	// sealed: the current image is finished (Surface.SealTexture), and the
+	// swapchain is not in Queue.activeSwapchains although it has an image.
+	sealed bool
 }
 
 // ADR-058: presentSemaphorePool manages a growable pool of binary semaphores
@@ -1227,6 +1232,8 @@ func (sc *Swapchain) acquireNextImage() (*SwapchainTexture, bool, error) {
 
 	sc.currentImage = imageIndex
 	sc.imageAcquired = true
+	sc.sealed = false
+	sc.noteLatencyImage()
 
 	// BUG-WGPU-VK-006: Per Vulkan spec, acquired swapchain images are in
 	// UNDEFINED layout regardless of previous usage. Track this so present()
@@ -1253,7 +1260,7 @@ func (sc *Swapchain) present(queue *Queue, damageRects []image.Rectangle) error 
 	if queue == nil || queue.device != sc.device {
 		return fmt.Errorf("vulkan: present queue does not belong to swapchain device")
 	}
-	if !slices.Contains(queue.activeSwapchains, sc) || !sc.acquireUsed {
+	if !sc.sealed && !slices.Contains(queue.activeSwapchains, sc) || !sc.acquireUsed {
 		err := fmt.Errorf("vulkan: no successful swapchain submission is ready for presentation")
 		sc.markBroken(err)
 		return err
@@ -1339,7 +1346,6 @@ func (sc *Swapchain) present(queue *Queue, damageRects []image.Rectangle) error 
 	runtime.KeepAlive(presentID)
 	if frame != 0 {
 		sc.markLatency(frame, vk.LatencyMarkerPresentEndNv)
-		sc.surface.latency.presented.Store(frame)
 	}
 	sc.imageAcquired = false
 	// ADR-058: Reset the pool after present so semaphores are recycled next frame.

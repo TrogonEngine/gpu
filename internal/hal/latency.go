@@ -26,12 +26,20 @@ const (
 	latencyPresentEnd   // set by Present
 	LatencyInputSample
 	LatencyFlash
+	latencyOtherRenderStart
+	latencyOtherRenderEnd
+	LatencyExtraStart
+	LatencyExtraEnd
 	latencyMarkers
 )
 
 // Valid reports whether an application may set the marker.
 func (m LatencyMarker) Valid() bool {
-	return m < latencyMarkers && m != latencyPresentStart && m != latencyPresentEnd
+	switch m {
+	case latencyPresentStart, latencyPresentEnd, latencyOtherRenderStart, latencyOtherRenderEnd:
+		return false
+	}
+	return m < latencyMarkers
 }
 
 // LatencyReport is the public LatencyReport, whose comments describe it.
@@ -54,11 +62,17 @@ type LatencySurface interface {
 	// replace the current one, so no texture may be acquired.
 	SetLatencyMode(mode LatencyMode) error
 	// BeginLatencyFrame waits until the driver wants the next frame begun and
-	// returns its number. When the last frame has not been presented it
+	// returns its number. When the last frame has acquired no texture yet it
 	// returns that one again, without waiting.
 	BeginLatencyFrame() (uint64, error)
 	// MarkLatency records a Valid marker for the current frame.
 	MarkLatency(marker LatencyMarker)
 	// LatencyReport returns the oldest report of a frame after the given one.
 	LatencyReport(after uint64) (LatencyReport, bool)
+}
+
+// SealingSurface is a Surface whose acquired texture can be taken out of the
+// submissions that follow.
+type SealingSurface interface {
+	SealTexture()
 }
