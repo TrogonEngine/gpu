@@ -695,6 +695,11 @@ func (d *Device) CreateBindGroupLayout(halDesc *hal.BindGroupLayoutDescriptor) (
 	if err := core.ValidateBindingArrayLayout(halDesc, d.core.Features, d.MaxBindingArrayTextures()); err != nil {
 		return nil, err
 	}
+	for i := range halDesc.Entries {
+		if err := core.ValidateStageVisibility(halDesc.Entries[i].Visibility, d.core.Features, "CreateBindGroupLayout"); err != nil {
+			return nil, err
+		}
+	}
 
 	var rays rayBindings
 	if err := rays.add(halDesc.Entries, d.core.Features, d.core.Limits); err != nil {
@@ -1331,6 +1336,11 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 	}
 	resolveDepthCompare(halDesc.DepthStencil) // after validation: its absence is checked there
 
+	if halDesc.Mesh != nil {
+		if err := d.validateMeshStages(halDesc, extras); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateRenderStageOverrides(halDesc, extras); err != nil {
 		return nil, err
 	}
@@ -1373,7 +1383,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 	// Matches Rust wgpu-core's check_stage calls that accumulate shader_binding_sizes
 	// with max across stages for the same binding (validation.rs:1126-1139).
 	shaderBindingSizes := mergeShaderBindingSizes(
-		extras.VertexModule.BindingSizes(ir.StageVertex, halDesc.Vertex.EntryPoint),
+		geometryBindingSizes(halDesc, extras),
 		fragmentBindingSizes(halDesc, extras),
 	)
 
@@ -1413,6 +1423,7 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 		WritesDepth:           writesDepth,
 		WritesStencil:         writesStencil,
 		PushConstants:         pushConstants,
+		MeshDraw:              d.meshDraw(halDesc),
 		Ref:                   core.NewKindResourceRef(core.ResourceKindRenderPipeline, halDesc.Label, rpOnZero),
 	}), nil
 }
@@ -1421,20 +1432,10 @@ func (d *Device) CreateRenderPipeline(halDesc *hal.RenderPipelineDescriptor, ext
 // and the fragment stage to the overrides of each stage's entry point, as
 // validateComputeShader does for compute.
 func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) error {
-	mod, info, index, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants)
-	if err != nil {
-		return &core.CreateRenderPipelineError{
-			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
-			Label: halDesc.Label,
-			Stage: "vertex",
-			Cause: err,
+	if halDesc.Mesh == nil {
+		if err := validateVertexStage(halDesc, extras); err != nil {
+			return err
 		}
-	}
-	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
-		return err
-	}
-	if err := validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
-		return err
 	}
 	if !extras.HasFragment {
 		return nil
@@ -1443,7 +1444,7 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 	if halDesc.Fragment != nil {
 		fs = *halDesc.Fragment
 	}
-	mod, info, index, err = extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants)
+	mod, info, index, err := extras.FragmentModule.SpecializedEntryPoint(ir.StageFragment, fs.EntryPoint, fs.Constants)
 	if err != nil {
 		return &core.CreateRenderPipelineError{
 			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
@@ -1456,6 +1457,22 @@ func validateRenderStageOverrides(halDesc *hal.RenderPipelineDescriptor, extras 
 		return err
 	}
 	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageFragment)
+}
+
+func validateVertexStage(halDesc *hal.RenderPipelineDescriptor, extras RenderPipelineExtras) error {
+	mod, info, index, err := extras.VertexModule.SpecializedEntryPoint(ir.StageVertex, halDesc.Vertex.EntryPoint, halDesc.Vertex.Constants)
+	if err != nil {
+		return &core.CreateRenderPipelineError{
+			Kind:  core.CreateRenderPipelineErrorPipelineConstants,
+			Label: halDesc.Label,
+			Stage: "vertex",
+			Cause: err,
+		}
+	}
+	if err := validatePushConstantShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex); err != nil {
+		return err
+	}
+	return validateRayShader(mod, info, index, extras.Layout, gputypes.ShaderStageVertex)
 }
 
 // fragmentBindingSizes returns the binding sizes of the fragment entry point,

@@ -107,6 +107,8 @@ type Device struct {
 	// shadingRateTile is what a texel of a shading rate image covers, and
 	// zero without nativefeature.VariableRateShading (shading_rate.go).
 	shadingRateTile vk.Extent2D
+	// mesh is not nil on a device opened with nativefeature.MeshShader.
+	mesh *hal.MeshLimits
 
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain

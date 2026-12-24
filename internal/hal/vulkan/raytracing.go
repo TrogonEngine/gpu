@@ -785,6 +785,16 @@ func (e *CommandEncoder) PlaceAccelerationStructureBarrier(barrier hal.Accelerat
 	srcStage, srcAccess := mapAccelerationStructureUsageToBarrier(barrier.Usage.OldUsage)
 	dstStage, dstAccess := mapAccelerationStructureUsageToBarrier(barrier.Usage.NewUsage)
 
+	if e.device.mesh != nil {
+		mesh := vk.PipelineStageFlags(vk.PipelineStageTaskShaderBitExt | vk.PipelineStageMeshShaderBitExt)
+		if barrier.Usage.OldUsage&hal.AccelerationStructureUsesShaderInput != 0 {
+			srcStage |= mesh
+		}
+		if barrier.Usage.NewUsage&hal.AccelerationStructureUsesShaderInput != 0 {
+			dstStage |= mesh
+		}
+	}
+
 	// Rust wgpu-hal ORs TOP_OF_PIPE/BOTTOM_OF_PIPE to ensure non-empty stage masks
 	// (Vulkan spec requires at least one stage bit set in barrier).
 	srcStage |= vk.PipelineStageFlags(vk.PipelineStageTopOfPipeBit)

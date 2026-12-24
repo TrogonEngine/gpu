@@ -17,4 +17,7 @@ const (
 	// FeatureVariableRateShading runs the fragment shader once for a block of
 	// pixels instead of once for each. See ShadingRate.
 	FeatureVariableRateShading = nativefeature.VariableRateShading
+	// FeatureMeshShader lets a render pipeline build its meshes in a compute
+	// like shader instead of reading vertices. See MeshState.
+	FeatureMeshShader = nativefeature.MeshShader
 )

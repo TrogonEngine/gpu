@@ -20,6 +20,16 @@ const (
 	// VariableRateShading runs the fragment shader once for a block of up to
 	// 4x4 pixels, per draw and per tile of the screen.
 	VariableRateShading gputypes.Feature = 1 << 61
+	// MeshShader gives render pipelines a task and a mesh stage in place of
+	// the vertex stage.
+	MeshShader gputypes.Feature = 1 << 60
+)
+
+// The shader stages of a mesh pipeline, which gputypes does not name. They
+// need MeshShader.
+const (
+	ShaderStageTask gputypes.ShaderStages = 1 << 3
+	ShaderStageMesh gputypes.ShaderStages = 1 << 4
 )
 
 // TextureUsageShadingRate lets a texture hold the shading rate of each tile of
@@ -33,7 +43,7 @@ func UnknownTextureUsage(usage gputypes.TextureUsage) bool {
 }
 
 // All is every feature of this package.
-const All = gputypes.Features(BindlessTextures | AsyncCompute | VariableRateShading)
+const All = gputypes.Features(BindlessTextures | AsyncCompute | VariableRateShading | MeshShader)
 
 // Name returns the name of f, whichever package defines it.
 func Name(f gputypes.Feature) string {
@@ -44,6 +54,8 @@ func Name(f gputypes.Feature) string {
 		return "AsyncCompute"
 	case VariableRateShading:
 		return "VariableRateShading"
+	case MeshShader:
+		return "MeshShader"
 	}
 	return f.String()
 }

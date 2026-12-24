@@ -298,6 +298,13 @@ func shaderStagesToVk(stages gputypes.ShaderStages) vk.ShaderStageFlags {
 	if stages&gputypes.ShaderStageCompute != 0 {
 		flags |= vk.ShaderStageFlags(vk.ShaderStageComputeBit)
 	}
+	// Core lets these through only with VK_EXT_mesh_shader enabled.
+	if stages&nativefeature.ShaderStageTask != 0 {
+		flags |= vk.ShaderStageFlags(vk.ShaderStageTaskBitExt)
+	}
+	if stages&nativefeature.ShaderStageMesh != 0 {
+		flags |= vk.ShaderStageFlags(vk.ShaderStageMeshBitExt)
+	}
 
 	return flags
 }

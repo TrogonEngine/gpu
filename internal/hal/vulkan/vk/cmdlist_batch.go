@@ -116,6 +116,12 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 	case opEndRenderPass:
 		dst.Fn = c.cmdEndRenderPass
 		setBatchArgs(dst, cb, 0, 0, 0, 0, 0, 0)
+	case opDrawMeshTasks:
+		dst.Fn = c.cmdDrawMeshTasksEXT
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
+	case opDrawMeshTasksIndirect:
+		dst.Fn = c.cmdDrawMeshTasksIndirectEXT
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)
 	case opDrawIndirect:
 		dst.Fn = c.cmdDrawIndirect
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), uintptr(a[3]), 0, 0)

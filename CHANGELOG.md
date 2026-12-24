@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Variable rate shading** (`FeatureVariableRateShading`, Vulkan). `RenderPassEncoder.SetShadingRate` sets how many
   pixels one run of the fragment shader colors, and `RenderPassDescriptor.ShadingRate` takes a texture with a rate for
   each tile. See `docs/SHADING-RATE.md`.
+- **Mesh shaders** (`FeatureMeshShader`, Vulkan). `RenderPipelineDescriptor.Mesh` puts a mesh stage, and a task stage
+  before it, in place of the vertex stage. `RenderPassEncoder.DrawMeshTasks` and `DrawMeshTasksIndirect` draw with it.
+  See `docs/MESH-SHADERS.md`.
 - **`Adapter.MemoryBudget`** returns the device-local memory the process may use and what it uses now. Vulkan reads
   `VK_EXT_memory_budget`; the other backends report none.
 

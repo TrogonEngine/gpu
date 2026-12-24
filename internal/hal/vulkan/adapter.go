@@ -229,6 +229,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		supports2DViewsOf3D:        a.ext.has2DViewsOf3D(),
 		depthClipControl:           a.ext.depthClipControl(),
 		shadingRateTile:            a.ext.enabledShadingRateTile(requested),
+		mesh:                       a.ext.enabledMesh(requested),
 		depthBiasExact:             chain.depthBias.DepthBiasExact != 0,
 		barrier2:                   chain.sync2.Synchronization2 != 0 && deviceCmds.HasPipelineBarrier2(),
 		spirvOptions:               spirvOptions(a.properties.ApiVersion, a.ext),
@@ -240,6 +241,7 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 	// StorageInputOutput16; naga converts them through f32 otherwise
 	// (Rust wgpu-hal vulkan/adapter.rs, use_storage_input_output_16).
 	dev.spirvOptions.UseStorageInputOutput16 = requested.Contains(gputypes.FeatureShaderF16) && a.ext.storageInputOutput16()
+	dev.spirvOptions.TaskDispatchLimits = taskDispatchLimits(dev.mesh)
 	dev.spirvOptions.AllowedCapabilities = spirvCapabilities(requested, downlevelCapabilitiesFromFeatures(&a.features).Flags, a.ext)
 	if a.ext.allowVaryingSubgroupSize(requested) {
 		dev.shaderStageFlags = vk.PipelineShaderStageCreateFlags(vk.PipelineShaderStageCreateAllowVaryingSubgroupSizeBit)

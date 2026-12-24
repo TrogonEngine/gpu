@@ -114,6 +114,8 @@ const (
 	opBeginQuery
 	opEndQuery
 	opSetFragmentShadingRate
+	opDrawMeshTasks
+	opDrawMeshTasksIndirect
 )
 
 // cmdRecord is one recorded call: the command buffer, up to seven scalar

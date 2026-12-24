@@ -191,6 +191,9 @@ type RenderPipelineDescriptor struct {
 	// ShadingRate needs FeatureVariableRateShading, which no browser has. It
 	// is not used.
 	ShadingRate bool
+
+	// Mesh needs FeatureMeshShader, which no browser has. It is ignored.
+	Mesh *MeshState
 }
 
 // VertexState describes the vertex shader stage.

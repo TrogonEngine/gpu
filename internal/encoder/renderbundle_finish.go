@@ -107,6 +107,9 @@ func (s *bundleState) setPipeline(pl *pipeline.RenderPipeline) error {
 	if pl.Device() != s.device {
 		return fmt.Errorf("SetPipeline: pipeline: %w", ErrBundleDevice)
 	}
+	if pl.Mesh() {
+		return fmt.Errorf("SetPipeline: %w: %w", ErrBundleCommand, errMeshPipeline)
+	}
 	passContext := pl.PassContext()
 	if err := s.target.context.CheckCompatible(&passContext, ""); err != nil {
 		// The pipeline's label is built only for the error: ResourceRef.Label

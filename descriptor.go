@@ -370,6 +370,10 @@ type RenderPipelineDescriptor struct {
 	// ShadingRate is set for a pipeline of render passes that have a
 	// RenderPassDescriptor.ShadingRate texture, and only for those.
 	ShadingRate bool
+
+	// Mesh makes this a mesh pipeline, which needs FeatureMeshShader and
+	// leaves Vertex empty.
+	Mesh *MeshState
 }
 
 // VertexState describes the vertex shader stage.
@@ -415,6 +419,7 @@ func (d *RenderPipelineDescriptor) toHAL() *hal.RenderPipelineDescriptor {
 		Multisample:  normalizeMultisample(d.Multisample),
 		DepthStencil: normalizeDepthStencilState(d.DepthStencil).toHAL(),
 		ShadingRate:  d.ShadingRate,
+		Mesh:         d.Mesh.toHAL(),
 	}
 
 	if d.Layout != nil && d.Layout.impl != nil {

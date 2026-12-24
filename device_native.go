@@ -317,6 +317,14 @@ func renderPipelineHal(desc *RenderPipelineDescriptor) (*hal.RenderPipelineDescr
 	if desc.Vertex.Module != nil {
 		extras.VertexModule = desc.Vertex.Module.impl
 	}
+	if desc.Mesh != nil {
+		if desc.Mesh.Module != nil {
+			extras.MeshModule = desc.Mesh.Module.impl
+		}
+		if desc.Mesh.Task != nil && desc.Mesh.Task.Module != nil {
+			extras.TaskModule = desc.Mesh.Task.Module.impl
+		}
+	}
 	return desc.toHAL(), extras
 }
 

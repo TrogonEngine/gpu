@@ -7,15 +7,20 @@ import (
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/core"
+	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/internal/resource"
 	"github.com/trogonengine/shader/ir"
 	"github.com/trogonengine/shader/valid"
 )
 
+// rayStages are the stages a scene can be visible to.
+var rayStages = [...]gputypes.ShaderStages{gputypes.ShaderStageVertex, gputypes.ShaderStageFragment, gputypes.ShaderStageCompute,
+	nativefeature.ShaderStageTask, nativefeature.ShaderStageMesh}
+
 // rayBindings tracks both the individual and the combined stage limits,
 // first in a single layout and then across the entire pipeline.
 type rayBindings struct {
-	scenes, buffers [3]uint32
+	scenes, buffers [len(rayStages)]uint32
 }
 
 func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gputypes.Features, limits gputypes.Limits) error {
@@ -28,7 +33,7 @@ func (r *rayBindings) add(entries []gputypes.BindGroupLayoutEntry, features gput
 		if e.AccelerationStructure == nil && e.Buffer == nil {
 			continue
 		}
-		for i, stage := range [...]gputypes.ShaderStages{gputypes.ShaderStageVertex, gputypes.ShaderStageFragment, gputypes.ShaderStageCompute} {
+		for i, stage := range rayStages {
 			if e.Visibility&stage == 0 {
 				continue
 			}

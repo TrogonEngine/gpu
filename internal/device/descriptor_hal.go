@@ -72,6 +72,8 @@ type RenderPipelineExtras struct {
 	FragmentModule  *resource.ShaderModule
 	HasFragment     bool
 	FragmentTargets []gputypes.ColorTargetState
+	TaskModule      *resource.ShaderModule
+	MeshModule      *resource.ShaderModule
 }
 
 // resolveDepthCompare gives the HAL CompareFunctionAlways for a depthCompare

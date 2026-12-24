@@ -393,6 +393,16 @@ func renderPipelineDescriptorFromHAL(h *hal.RenderPipelineDescriptor) RenderPipe
 			Targets:    copyColorTargetStates(h.Fragment.Targets),
 		}
 	}
+	if h.Mesh != nil {
+		descriptor.Mesh = &MeshState{
+			EntryPoint:                    h.Mesh.EntryPoint,
+			Constants:                     copyMap(h.Mesh.Constants),
+			ZeroInitializeWorkgroupMemory: copyBoolPtr(h.Mesh.ZeroInitializeWorkgroupMemory),
+		}
+		if h.Mesh.Task != nil {
+			descriptor.Mesh.Task = &TaskState{EntryPoint: h.Mesh.Task.EntryPoint, Constants: copyMap(h.Mesh.Task.Constants)}
+		}
+	}
 	return descriptor
 }
 

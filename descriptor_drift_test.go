@@ -453,6 +453,8 @@ var renderPipelineDescriptorDrift = DriftSpec{
 		"DepthStencil.StencilReadMask", "DepthStencil.StencilWriteMask",
 		"DepthStencil.DepthBias", "DepthStencil.DepthBiasSlopeScale", "DepthStencil.DepthBiasClamp",
 		"Fragment.Module", "Fragment.EntryPoint", "Fragment.Constants", "Fragment.Targets", "ShadingRate",
+		"Mesh.Module", "Mesh.EntryPoint", "Mesh.Constants", "Mesh.ZeroInitializeWorkgroupMemory",
+		"Mesh.Task.Module", "Mesh.Task.EntryPoint", "Mesh.Task.Constants",
 	),
 }
 

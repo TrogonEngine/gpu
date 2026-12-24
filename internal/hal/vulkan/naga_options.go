@@ -75,7 +75,7 @@ func spirvOptions(deviceAPIVersion uint32, ext *extendedFeatureSupport) spirv.Op
 //
 // Rust entries for features our Vulkan backend has no counterpart for
 // (multiview, 64-bit texture atomics,
-// ray-tracing pipelines, mesh shaders, cooperative matrices, Int8) are left
+// ray-tracing pipelines, cooperative matrices, Int8) are left
 // out; they join the list with the feature. Demote-to-helper has no Rust
 // entry (Rust naga never emits it) and is listed where the device enabled it.
 func spirvCapabilities(requested gputypes.Features, downlevel gputypes.DownlevelFlags, ext *extendedFeatureSupport) map[spirv.Capability]struct{} {
@@ -116,6 +116,7 @@ func spirvCapabilities(requested gputypes.Features, downlevel gputypes.Downlevel
 	add(ext.shaderIntegerDotProduct(), spirv.CapabilityDotProductInputAll, spirv.CapabilityDotProductInput4x8Bit,
 		spirv.CapabilityDotProductInput4x8BitPacked, spirv.CapabilityDotProduct)
 	add(requested.Contains(nativefeature.BindlessTextures), spirv.CapabilityShaderNonUniform)
+	add(requested.Contains(nativefeature.MeshShader), spirv.CapabilityMeshShadingEXT)
 	add(ext.demoteToHelperInvocation(), spirv.CapabilityDemoteToHelperInvocation)
 	return set
 }

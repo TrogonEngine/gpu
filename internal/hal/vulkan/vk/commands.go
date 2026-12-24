@@ -297,6 +297,10 @@ func (c *Commands) LoadDevice(device Device) error {
 	// VK_KHR_fragment_shading_rate, nil unless the device enabled it.
 	c.cmdSetFragmentShadingRateKHR = GetDeviceProcAddr(device, "vkCmdSetFragmentShadingRateKHR")
 
+	// VK_EXT_mesh_shader, nil unless the device enabled it.
+	c.cmdDrawMeshTasksEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksEXT")
+	c.cmdDrawMeshTasksIndirectEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksIndirectEXT")
+
 	// Swapchain functions (WSI)
 	c.createSwapchainKHR = GetDeviceProcAddr(device, "vkCreateSwapchainKHR")
 	c.destroySwapchainKHR = GetDeviceProcAddr(device, "vkDestroySwapchainKHR")

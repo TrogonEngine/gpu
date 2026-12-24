@@ -788,6 +788,12 @@ func FuzzRenderPipelineDescriptorRoundtrip(f *testing.F) {
 		if x.Fragment != nil {
 			x.Fragment.Module = nil
 		}
+		if x.Mesh != nil {
+			x.Mesh.Module = nil
+			if x.Mesh.Task != nil {
+				x.Mesh.Task.Module = nil
+			}
+		}
 		first := x.toHAL()
 		back := renderPipelineDescriptorFromHAL(first)
 		reportDiff(t, first, back.toHAL())

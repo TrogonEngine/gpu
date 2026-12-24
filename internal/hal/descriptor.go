@@ -471,6 +471,10 @@ type RenderPipelineDescriptor struct {
 	// ShadingRate is set for the pipelines of passes with a
 	// RenderPassDescriptor.ShadingRate view.
 	ShadingRate bool
+
+	// Mesh replaces the vertex stage (optional). Core sets it only on a
+	// MeshDevice, and then Vertex is empty.
+	Mesh *MeshState
 }
 
 // VertexState describes the vertex shader stage.

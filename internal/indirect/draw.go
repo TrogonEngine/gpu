@@ -15,4 +15,7 @@ const (
 	// argument record: indexCount, instanceCount, firstIndex, baseVertex,
 	// firstInstance (5 × uint32).
 	DrawIndexedIndirectRecordSize uint64 = 20
+	// DrawMeshTasksIndirectRecordSize is the size of one DrawMeshTasksIndirect
+	// argument record: the workgroups along x, y and z (3 × uint32).
+	DrawMeshTasksIndirectRecordSize uint64 = 12
 )

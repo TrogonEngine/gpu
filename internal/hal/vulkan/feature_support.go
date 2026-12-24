@@ -153,6 +153,8 @@ type extendedFeatureSupport struct {
 	// shadingRateTile is not zero where nativefeature.VariableRateShading is
 	// supported (shading_rate.go).
 	shadingRateTile vk.Extent2D
+	// mesh is not nil where nativefeature.MeshShader is supported.
+	mesh *hal.MeshLimits
 }
 
 // subgroupFeatures returns the subgroup features as Rust wgpu-hal decides
@@ -378,6 +380,7 @@ func (s *extendedFeatureSupport) shaderCapabilityFeatures() gputypes.Features {
 	set(nativefeature.BindlessTextures, s.bindlessTextures())
 	set(nativefeature.AsyncCompute, s.asyncCompute)
 	set(nativefeature.VariableRateShading, s.shadingRateTile.Width != 0)
+	set(nativefeature.MeshShader, s.mesh != nil)
 	return result | s.subgroupFeatures()
 }
 
@@ -556,6 +559,7 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 	s.subgroup = i.subgroupProperties(device, s)
 	s.asProperties = i.accelerationStructureProperties(device, s)
 	s.shadingRateTile = i.queryShadingRate(device, s)
+	s.mesh = i.queryMeshShader(device, s)
 	return s
 }
 
@@ -709,6 +713,7 @@ type deviceFeatureChain struct {
 	accelerationStructure vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
 	shadingRate           vk.PhysicalDeviceFragmentShadingRateFeaturesKHR
+	mesh                  vk.PhysicalDeviceMeshShaderFeaturesEXT
 }
 
 // enable fills c with the features to create the device with and returns
@@ -804,6 +809,12 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 		c.shadingRate.PipelineFragmentShadingRate = vk.Bool32(vk.True)
 		c.shadingRate.AttachmentFragmentShadingRate = vk.Bool32(vk.True)
 		link(vk.StructureTypePhysicalDeviceFragmentShadingRateFeaturesKhr, &c.shadingRate.SType, &c.shadingRate.PNext, unsafe.Pointer(&c.shadingRate))
+	}
+	if requested.Contains(nativefeature.MeshShader) {
+		extensions = append(extensions, extMeshShader+"\x00")
+		c.mesh.TaskShader = vk.Bool32(vk.True)
+		c.mesh.MeshShader = vk.Bool32(vk.True)
+		link(vk.StructureTypePhysicalDeviceMeshShaderFeaturesExt, &c.mesh.SType, &c.mesh.PNext, unsafe.Pointer(&c.mesh))
 	}
 	// Robustness is enabled wherever supported, whatever was requested, as
 	// Rust does: the SPIR-V bounds-check policies rely on it (spirvOptions).

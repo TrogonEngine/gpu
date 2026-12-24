@@ -584,8 +584,15 @@ func sameBlendAndWriteMask(a, b *gputypes.ColorTargetState) bool {
 func ValidateRenderPipelineDescriptor(desc *hal.RenderPipelineDescriptor, limits gputypes.Limits, features gputypes.Features) error {
 	label := desc.Label
 
+	// A mesh pipeline has other stages in place of the vertex stage.
+	if desc.Mesh != nil {
+		if err := validateMeshState(desc, features); err != nil {
+			return err
+		}
+	}
+
 	// RP1: Vertex module must not be nil.
-	if desc.Vertex.Module == nil {
+	if desc.Vertex.Module == nil && desc.Mesh == nil {
 		return &CreateRenderPipelineError{
 			Kind:  CreateRenderPipelineErrorMissingVertexModule,
 			Label: label,
@@ -593,7 +600,7 @@ func ValidateRenderPipelineDescriptor(desc *hal.RenderPipelineDescriptor, limits
 	}
 
 	// RP2: Vertex entry point must not be empty.
-	if desc.Vertex.EntryPoint == "" {
+	if desc.Vertex.EntryPoint == "" && desc.Mesh == nil {
 		return &CreateRenderPipelineError{
 			Kind:  CreateRenderPipelineErrorMissingVertexEntryPoint,
 			Label: label,
