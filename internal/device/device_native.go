@@ -2004,7 +2004,8 @@ func (d *Device) PopErrorScope() (*core.GPUError, error) {
 	return d.core.PopErrorScope()
 }
 
-// WaitSubmission leaves later submissions in flight on timeline devices.
+// WaitSubmission leaves later submissions in flight on timeline devices. The
+// index is one of the first queue.
 // Do not run maintainAfterIdle until the *whole* queue has drained.
 func (d *Device) WaitSubmission(index uint64) error {
 	if d == nil || d.released.Load() || d.queue == nil {

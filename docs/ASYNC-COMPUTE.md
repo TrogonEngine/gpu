@@ -24,6 +24,8 @@ _, err = device.AsyncQueue().Submit(commands)
 
 The two queues run in the order of the calls wherever they share a buffer, and side by side where they do not. A submission that uses a buffer waits on the GPU for the last submission of the other queue that used it. Two readers wait too, so that the rule stays simple. Query sets follow the same rule, so one queue can resolve the timestamps of the other.
 
+Each queue counts its own submissions. `Device.WaitSubmission` takes the indices of the first queue only. For the second one, compare `AsyncQueue().Poll()` with the index, or call `Device.WaitIdle`, which waits for both.
+
 To gain from the queue, keep the buffers of the two apart within a frame. For example, simulate into one buffer while the frame draws another, and swap them for the next frame.
 
 ## Backends
