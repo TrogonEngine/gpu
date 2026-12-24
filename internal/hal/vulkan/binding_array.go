@@ -57,7 +57,7 @@ func (d *Device) writeTextureArrays(set vk.DescriptorSet, arrays []hal.TextureAr
 			SType:           vk.StructureTypeWriteDescriptorSet,
 			DstSet:          set,
 			DstBinding:      a.Binding,
-			DescriptorCount: uint32(len(infos)), //nolint:gosec // a uint32 count made it
+			DescriptorCount: uint32(len(infos)),
 			DescriptorType:  vk.DescriptorTypeSampledImage,
 			PImageInfo:      &infos[0],
 		}
@@ -87,7 +87,7 @@ func (a *DescriptorAllocator) allocateDedicated(layout vk.DescriptorSetLayout, c
 	info := vk.DescriptorPoolCreateInfo{
 		SType:         vk.StructureTypeDescriptorPoolCreateInfo,
 		MaxSets:       1,
-		PoolSizeCount: uint32(len(sizes)), //nolint:gosec // at most eight
+		PoolSizeCount: uint32(len(sizes)),
 		PPoolSizes:    &sizes[0],
 	}
 	pool := &DescriptorPool{maxSets: 1, dedicated: true}

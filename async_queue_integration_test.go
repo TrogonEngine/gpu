@@ -20,8 +20,8 @@ type asyncKit struct {
 	pipeline *gw.ComputePipeline
 }
 
-func newAsyncKit(t testing.TB) *asyncKit {
-	d := openVulkan(t, gw.FeatureAsyncCompute)
+func newAsyncKit(t testing.TB, features ...gputypes.Feature) *asyncKit {
+	d := openVulkan(t, append(features, gw.FeatureAsyncCompute)...)
 	module := must(d.CreateShaderModule(&gw.ShaderModuleDescriptor{WGSL: `
 struct Step { a: u32, b: u32, rounds: u32, spare: u32 };
 @group(0) @binding(0) var<storage, read_write> state: array<u32>;
@@ -249,5 +249,56 @@ func BenchmarkVulkanAsyncOverlap(b *testing.B) {
 			}
 			b.ReportMetric(float64(b.Elapsed())/float64(b.N)/float64(time.Millisecond), "ms")
 		})
+	}
+}
+
+// The times of a pass on the second queue are resolved on the first, which
+// has to wait for them: each pass begins after the one before it ended.
+func TestVulkanAsyncTimestamps(t *testing.T) {
+	k := newAsyncKit(t, gputypes.FeatureTimestampQuery)
+	const elements = 1 << 18
+	state, step := k.buffer(4*elements, true), k.buffer(16, true)
+	group := k.group(state, step)
+	set := must(k.d.CreateQuerySet(&gw.QuerySetDescriptor{Type: gw.QueryTypeTimestamp, Count: 2}))(t)
+	times := must(k.d.CreateBuffer(&gw.BufferDescriptor{Size: 16, Usage: gw.BufferUsageQueryResolve | gw.BufferUsageCopySrc}))(t)
+	begin, end := uint32(0), uint32(1)
+	last := uint64(0)
+	for i := range 8 {
+		if err := k.d.AsyncQueue().WriteBuffer(step, 0, []byte{3, 0, 0, 0, 1, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
+		encoder, err := k.d.CreateCommandEncoder(&gw.CommandEncoderDescriptor{AsyncCompute: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pass, err := encoder.BeginComputePass(&gw.ComputePassDescriptor{TimestampWrites: &gw.ComputePassTimestampWrites{
+			QuerySet: set, BeginningOfPassWriteIndex: &begin, EndOfPassWriteIndex: &end}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pass.SetPipeline(k.pipeline)
+		pass.SetBindGroup(0, group, nil)
+		pass.Dispatch(elements/64, 1, 1)
+		if err := pass.End(); err != nil {
+			t.Fatal(err)
+		}
+		commands, err := encoder.Finish()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.d.AsyncQueue().Submit(commands); err != nil {
+			t.Fatal(err)
+		}
+		if encoder, err = k.d.CreateCommandEncoder(nil); err != nil {
+			t.Fatal(err)
+		}
+		encoder.ResolveQuerySet(set, 0, 2, times, 0)
+		submit(t, k.d, encoder)
+		data := k.read(times)
+		from, to := binary.LittleEndian.Uint64(data), binary.LittleEndian.Uint64(data[8:])
+		if from < last || to <= from {
+			t.Fatalf("pass %d ran from %d to %d, and the one before it ended at %d", i, from, to, last)
+		}
+		last = to
 	}
 }

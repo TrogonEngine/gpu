@@ -6,6 +6,6 @@ require (
 	github.com/gogpu/gpucontext v0.32.1
 	github.com/gogpu/gputypes v0.9.2
 	github.com/trogonengine/goffi v0.6.9-0.20261215015804-0008ff855f52
-	github.com/trogonengine/shader v0.22.9-0.20261224171536-822f303fe038
+	github.com/trogonengine/shader v0.22.9-0.20261224174124-dcedd688f208
 	golang.org/x/sys v0.47.0
 )

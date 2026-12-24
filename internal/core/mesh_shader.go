@@ -79,9 +79,11 @@ func validateMeshState(desc *hal.RenderPipelineDescriptor, features gputypes.Fea
 // limits of the device. storage is its workgroup memory in bytes, and payload
 // the size of the task payload it declares.
 func ValidateMeshShader(module *ir.Module, ep *ir.EntryPoint, storage uint64, limits hal.MeshLimits) (payload uint32, err error) {
-	size, invocations, memory := limits.MaxMeshWorkgroupSize, limits.MaxMeshInvocations, limits.MaxMeshWorkgroupStorageSize
+	size, invocations := limits.MaxMeshWorkgroupSize, limits.MaxMeshInvocations
+	memory, together := limits.MaxMeshWorkgroupStorageSize, limits.MaxMeshMemorySize
 	if ep.Stage == ir.StageTask {
-		size, invocations, memory = limits.MaxTaskWorkgroupSize, limits.MaxTaskInvocations, limits.MaxTaskWorkgroupStorageSize
+		size, invocations = limits.MaxTaskWorkgroupSize, limits.MaxTaskInvocations
+		memory, together = limits.MaxTaskWorkgroupStorageSize, limits.MaxTaskMemorySize
 	}
 	total := uint64(1)
 	for i, n := range ep.Workgroup {
@@ -100,16 +102,20 @@ func ValidateMeshShader(module *ir.Module, ep *ir.EntryPoint, storage uint64, li
 		return 0, fmt.Errorf("entry point %q: an output of %d vertices and %d primitives, and the most is %d and %d", ep.Name,
 			mi.MaxVertices, mi.MaxPrimitives, limits.MaxMeshVertices, limits.MaxMeshPrimitives)
 	}
-	if ep.TaskPayload == nil {
-		return 0, nil
+	if ep.TaskPayload != nil {
+		var layouter ir.Layouter
+		if err := layouter.Update(module); err != nil {
+			return 0, err
+		}
+		payload = layouter.Layout(module.GlobalVariables[*ep.TaskPayload].Type).Size
+		if payload > limits.MaxTaskPayloadSize {
+			return 0, fmt.Errorf("entry point %q: a task payload of %d bytes, and the most is %d", ep.Name, payload, limits.MaxTaskPayloadSize)
+		}
 	}
-	var layouter ir.Layouter
-	if err := layouter.Update(module); err != nil {
-		return 0, err
-	}
-	payload = layouter.Layout(module.GlobalVariables[*ep.TaskPayload].Type).Size
-	if payload > limits.MaxTaskPayloadSize {
-		return 0, fmt.Errorf("entry point %q: a task payload of %d bytes, and the most is %d", ep.Name, payload, limits.MaxTaskPayloadSize)
+	// The hardware keeps both in one memory, which can be smaller than the two
+	// limits together.
+	if storage+uint64(payload) > uint64(together) {
+		return 0, fmt.Errorf("entry point %q: %d bytes of workgroup memory and task payload together, and the most is %d", ep.Name, storage+uint64(payload), together)
 	}
 	return payload, nil
 }

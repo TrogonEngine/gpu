@@ -10,7 +10,11 @@ import (
 	"github.com/trogonengine/gpu/internal/nativefeature"
 )
 
-// PeerUse keeps the last submission of each queue that used a buffer: the
+// AsyncCompute is the feature of a second queue, for the packages that core is
+// the way to.
+const AsyncCompute = nativefeature.AsyncCompute
+
+// PeerUse keeps the last submission of each queue that used a resource: the
 // device's queue first, and the one of nativefeature.AsyncCompute second.
 // The lock that orders the submissions of the two queues guards it.
 type PeerUse struct {
@@ -42,9 +46,19 @@ func (d *Device) CreatePeerBuffer(desc *gputypes.BufferDescriptor) (*Buffer, err
 	return b, nil
 }
 
-// HasPeerBuffers reports whether the device ever made such a buffer. Until
+// shareQuerySet readies a query set for both queues. Unlike a buffer it needs
+// nothing of the driver for that, so every set of a device with two queues is
+// ordered: one queue may write the times and the other read them.
+func (d *Device) shareQuerySet(qs *QuerySet) {
+	if d != nil && d.Features.Contains(nativefeature.AsyncCompute) {
+		qs.Peers = new(PeerUse)
+		atomic.StoreUint32(&d.peers, 1)
+	}
+}
+
+// HasPeers reports whether the device ever made a resource for both. Until
 // then its queues have nothing to order, and submissions skip the search.
-func (d *Device) HasPeerBuffers() bool { return atomic.LoadUint32(&d.peers) != 0 }
+func (d *Device) HasPeers() bool { return atomic.LoadUint32(&d.peers) != 0 }
 
 // ErrNoAsyncQueue is the error of an encoder for a second queue that the
 // device was opened without.

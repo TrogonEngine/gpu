@@ -344,7 +344,7 @@ type BindingArray struct {
 
 // BindingArrayDevice is a [Device] that takes BindGroupLayoutDescriptor.Arrays.
 type BindingArrayDevice interface {
-	// MaxBindingArrayTextures is how many textures the arrays of one layout
+	// MaxBindingArrayTextures is how many textures the arrays of one pipeline layout
 	// may hold together.
 	MaxBindingArrayTextures() uint32
 }

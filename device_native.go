@@ -469,7 +469,9 @@ func (d *Device) PopErrorScope() (*GPUError, error) {
 	return &GPUError{Type: ErrorFilter(e.Type), Message: e.Message}, nil
 }
 
-// WaitSubmission blocks until an index returned by Queue.Submit completes.
+// WaitSubmission blocks until an index that Device.Queue returned from Submit
+// completes. AsyncQueue counts apart, and an index of it means another
+// submission here: compare Poll of that queue, or use WaitIdle for both.
 // Devices without a timeline wait for the entire queue.
 func (d *Device) WaitSubmission(index uint64) error {
 	return d.impl.WaitSubmission(index)
@@ -577,8 +579,8 @@ func (d *Device) XeSSProvider() string {
 	return ""
 }
 
-// MaxBindingArrayTextures returns how many textures the arrays of one bind
-// group layout may hold together. It is 0 on a device that was opened without
+// MaxBindingArrayTextures returns how many textures the arrays of one pipeline
+// layout may hold together, over all its bind group layouts. It is 0 on a device that was opened without
 // FeatureBindlessTextures.
 func (d *Device) MaxBindingArrayTextures() uint32 {
 	if d == nil {

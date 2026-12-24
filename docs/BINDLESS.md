@@ -24,7 +24,7 @@ enable wgpu_binding_array;
 - The array in WGSL needs a size, at most the `Count` of the layout. The shader clamps every index to that size.
 - A group takes from one view to `Count` views. The slots left over repeat the first view, so no slot is ever empty.
 - A group does not change. To add a texture, make another group. One group with 4096 textures takes about 1.5 ms to make on an RTX 3070 Ti, so keep it between frames.
-- `Device.MaxBindingArrayTextures` is the limit for all arrays of a layout. It does not count toward `MaxSampledTexturesPerShaderStage`.
+- `Device.MaxBindingArrayTextures` is the limit for all arrays of a pipeline layout, over all its groups. It does not count toward `MaxSampledTexturesPerShaderStage`.
 - Only sampled textures can be arrays. Samplers and buffers cannot.
 
 ## Backends

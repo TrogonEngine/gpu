@@ -189,7 +189,7 @@ type Device struct {
 	// A pointer, so Device stays copyable for the ID-based API.
 	stencilBlit *stencilBlitSlot
 
-	// peers is set by the first buffer for two queues (peer_buffer.go).
+	// peers is set by the first resource for two queues (peer_buffer.go).
 	peers uint32
 }
 
@@ -1766,6 +1766,10 @@ type QuerySet struct {
 
 	// Ref is the GPU-aware reference counter for this query set (Phase 2).
 	Ref *ResourceRef
+
+	// Peers orders the two queues of a device with
+	// nativefeature.AsyncCompute, and is nil without it.
+	Peers *PeerUse
 }
 
 // NewQuerySet creates a core QuerySet wrapping a HAL query set.
@@ -1791,6 +1795,7 @@ func NewQuerySet(
 		label:        label,
 		trackingData: NewTrackingData(device.TrackerIndices()),
 	}
+	device.shareQuerySet(qs)
 	trackResource(uintptr(unsafe.Pointer(qs)), "QuerySet") //nolint:gosec // debug tracking uses pointer as unique ID
 	return qs
 }

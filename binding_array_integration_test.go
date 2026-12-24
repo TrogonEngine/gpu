@@ -42,6 +42,12 @@ func TestVulkanBindingArray(t *testing.T) {
 	if l, err := d.CreateBindGroupLayout(&gw.BindGroupLayoutDescriptor{Entries: entries, Arrays: []gw.BindingArray{{Binding: 0, Count: limit + 1}}}); limit < room || err == nil {
 		t.Errorf("limit %d is not kept: layout %v, error %v", limit, l, err)
 	}
+	// Two layouts that fit alone are too much for one pipeline.
+	half := must(d.CreateBindGroupLayout(&gw.BindGroupLayoutDescriptor{Entries: entries, Arrays: []gw.BindingArray{{Binding: 0, Count: limit/2 + 1}}}))(t)
+	if l, err := d.CreatePipelineLayout(&gw.PipelineLayoutDescriptor{BindGroupLayouts: []*gw.BindGroupLayout{half, half}}); err == nil {
+		l.Release()
+		t.Errorf("a pipeline layout takes %d textures in arrays, and the limit is %d", 2*(limit/2+1), limit)
+	}
 	plain := must(d.CreateBindGroupLayout(&gw.BindGroupLayoutDescriptor{Entries: entries}))(t)
 	layout := must(d.CreatePipelineLayout(&gw.PipelineLayoutDescriptor{BindGroupLayouts: []*gw.BindGroupLayout{bgl}}))(t)
 	plainLayout := must(d.CreatePipelineLayout(&gw.PipelineLayoutDescriptor{BindGroupLayouts: []*gw.BindGroupLayout{plain}}))(t)
