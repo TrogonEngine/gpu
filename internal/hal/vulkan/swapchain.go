@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"runtime"
 	"slices"
 	"unsafe"
 
@@ -80,6 +81,11 @@ type Swapchain struct {
 	broken     bool
 	failureErr error
 	destroyed  bool
+
+	// latency is set for a swapchain whose surface is in a latency mode, and
+	// lastPresentID is the number of the last frame presented (latency.go).
+	latency       bool
+	lastPresentID uint64
 }
 
 // ADR-058: presentSemaphorePool manages a growable pool of binary semaphores
@@ -621,9 +627,15 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 		Clipped:          vk.True,
 		OldSwapchain:     oldSwapchainHandle,
 	}
+	latency := vk.SwapchainLatencyCreateInfoNV{SType: vk.StructureTypeSwapchainLatencyCreateInfoNv, LatencyModeEnable: vk.Bool32(vk.True)}
+	paced := device.lowLatency != nil && s.latency.mode.Active()
+	if paced {
+		createInfo.PNext = (*uintptr)(unsafe.Pointer(&latency))
+	}
 
 	var swapchainHandle vk.SwapchainKHR
 	result := vkCreateSwapchainKHR(device, &createInfo, nil, &swapchainHandle)
+	runtime.KeepAlive(&latency)
 	if result != vk.Success {
 		return swapchainCreateError(result)
 	}
@@ -796,6 +808,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 		presentPools:       presentPools,
 		surfaceTextures:    surfaceTextures,
 		imageLayouts:       imgLayouts,
+		latency:            paced,
 	}
 
 	// Create post-acquire fence for frame pacing (Rust wgpu pattern).
@@ -838,6 +851,9 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 
 	s.swapchain = swapchain
 	s.device = device
+	if err := swapchain.setLatencyMode(s.latency.mode); err != nil {
+		hal.Logger().Warn("vulkan: the swapchain runs without its latency mode", "error", err)
+	}
 	if oldDevice != nil && oldDevice != device {
 		oldDevice.unregisterConfiguredSurface(s)
 	}
@@ -1310,7 +1326,21 @@ func (sc *Swapchain) present(queue *Queue, damageRects []image.Rectangle) error 
 		presentInfo.PNext = (*uintptr)(unsafe.Pointer(&presentRegions))
 	}
 
+	frame := sc.latencyPresentID()
+	var presentID *vk.PresentIdKHR
+	if frame != 0 {
+		id := frame
+		presentID = &vk.PresentIdKHR{SType: vk.StructureTypePresentIdKhr, PNext: presentInfo.PNext, SwapchainCount: 1, PPresentIds: &id}
+		presentInfo.PNext = (*uintptr)(unsafe.Pointer(presentID))
+		sc.markLatency(frame, vk.LatencyMarkerPresentStartNv)
+	}
+
 	result := vkQueuePresentKHR(queue, &presentInfo)
+	runtime.KeepAlive(presentID)
+	if frame != 0 {
+		sc.markLatency(frame, vk.LatencyMarkerPresentEndNv)
+		sc.surface.latency.presented.Store(frame)
+	}
 	sc.imageAcquired = false
 	// ADR-058: Reset the pool after present so semaphores are recycled next frame.
 	// This must happen regardless of present result — even on failure, the

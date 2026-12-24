@@ -52,8 +52,8 @@ func TestFeatureGateRegistryComplete(t *testing.T) {
 		}
 		covered[req.Feature] = struct{}{}
 	}
-	if got := len(covered); got != 29 {
-		t.Errorf("registry covers %d features, want 29", got)
+	if got := len(covered); got != 30 {
+		t.Errorf("registry covers %d features, want 30", got)
 	}
 }
 

@@ -52,19 +52,10 @@ func (l *validationLog) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
-// openVulkan opens the strongest Vulkan device with the features and the
-// validation layer, and fails the test at its end for every message of the
-// layer. It skips where the device or a feature is missing; TROGON_VULKAN=1
-// makes that a failure, so a machine with the card cannot pass by skipping.
-func openVulkan(t testing.TB, features ...gputypes.Feature) *gw.Device {
+// failOnValidation fails the test at its end for every message of the
+// validation layer. Call it before the instance is created.
+func failOnValidation(t testing.TB) {
 	t.Helper()
-	missing := func(format string, args ...any) {
-		t.Helper()
-		if os.Getenv("TROGON_VULKAN") != "" {
-			t.Fatalf(format, args...)
-		}
-		t.Skipf(format, args...)
-	}
 	log := &validationLog{}
 	previous := gw.Logger()
 	gw.SetLogger(slog.New(log))
@@ -80,6 +71,22 @@ func openVulkan(t testing.TB, features ...gputypes.Feature) *gw.Device {
 			t.Errorf("Vulkan validation: %s", strings.TrimSpace(m))
 		}
 	})
+}
+
+// openVulkan opens the strongest Vulkan device with the features and the
+// validation layer, and fails the test at its end for every message of the
+// layer. It skips where the device or a feature is missing; TROGON_VULKAN=1
+// makes that a failure, so a machine with the card cannot pass by skipping.
+func openVulkan(t testing.TB, features ...gputypes.Feature) *gw.Device {
+	t.Helper()
+	missing := func(format string, args ...any) {
+		t.Helper()
+		if os.Getenv("TROGON_VULKAN") != "" {
+			t.Fatalf(format, args...)
+		}
+		t.Skipf(format, args...)
+	}
+	failOnValidation(t)
 	instance, err := gw.CreateInstance(&gw.InstanceDescriptor{Backends: gw.BackendsVulkan, Flags: gputypes.InstanceFlagsDebug})
 	if err != nil {
 		missing("no Vulkan: %v", err)

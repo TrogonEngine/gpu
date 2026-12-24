@@ -109,6 +109,8 @@ type Device struct {
 	shadingRateTile vk.Extent2D
 	// mesh is not nil on a device opened with nativefeature.MeshShader.
 	mesh *hal.MeshLimits
+	// lowLatency is not nil on a device opened with nativefeature.LowLatency.
+	lowLatency *latencyTimeline
 
 	// supportsIncrementalPresent is true when VK_KHR_incremental_present
 	// is enabled on this device. When true, Present can chain
@@ -2020,6 +2022,8 @@ func (d *Device) Destroy() {
 		d.timelineFence.destroy(d.cmds, d.handle)
 		d.timelineFence = nil
 	}
+
+	d.destroyLowLatency()
 
 	// VK-SYNC-001: Destroy relay semaphores used for submission ordering.
 	if d.queue != nil && d.queue.relay != nil {

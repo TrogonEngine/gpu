@@ -20,4 +20,7 @@ const (
 	// FeatureMeshShader lets a render pipeline build its meshes in a compute
 	// like shader instead of reading vertices. See MeshState.
 	FeatureMeshShader = nativefeature.MeshShader
+	// FeatureLowLatency lets the driver say when a surface begins its frames,
+	// so that they do not wait in the queue of the GPU. See LatencyMode.
+	FeatureLowLatency = nativefeature.LowLatency
 )

@@ -23,6 +23,9 @@ const (
 	// MeshShader gives render pipelines a task and a mesh stage in place of
 	// the vertex stage.
 	MeshShader gputypes.Feature = 1 << 60
+	// LowLatency lets a surface begin each frame when the driver says so, and
+	// report how long the parts of a frame took.
+	LowLatency gputypes.Feature = 1 << 59
 )
 
 // The shader stages of a mesh pipeline, which gputypes does not name. They
@@ -43,7 +46,7 @@ func UnknownTextureUsage(usage gputypes.TextureUsage) bool {
 }
 
 // All is every feature of this package.
-const All = gputypes.Features(BindlessTextures | AsyncCompute | VariableRateShading | MeshShader)
+const All = gputypes.Features(BindlessTextures | AsyncCompute | VariableRateShading | MeshShader | LowLatency)
 
 // Name returns the name of f, whichever package defines it.
 func Name(f gputypes.Feature) string {
@@ -56,6 +59,8 @@ func Name(f gputypes.Feature) string {
 		return "VariableRateShading"
 	case MeshShader:
 		return "MeshShader"
+	case LowLatency:
+		return "LowLatency"
 	}
 	return f.String()
 }

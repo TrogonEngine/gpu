@@ -47,6 +47,10 @@ var (
 	// ErrNotReady indicates the resource is not ready yet.
 	ErrNotReady = errors.New("hal: not ready")
 
+	// ErrLatencyUnsupported is returned by the latency methods of a surface
+	// whose device was opened without nativefeature.LowLatency.
+	ErrLatencyUnsupported = errors.New("hal: device has no low latency mode")
+
 	// ErrZeroArea indicates that both surface width and height must be non-zero.
 	// This error is returned by Surface.Configure when the window has zero area.
 	// Wait to recreate the surface until the window has non-zero area.

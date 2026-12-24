@@ -301,6 +301,12 @@ func (c *Commands) LoadDevice(device Device) error {
 	c.cmdDrawMeshTasksEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksEXT")
 	c.cmdDrawMeshTasksIndirectEXT = GetDeviceProcAddr(device, "vkCmdDrawMeshTasksIndirectEXT")
 
+	// VK_NV_low_latency2, nil unless the device enabled it.
+	c.setLatencySleepModeNV = GetDeviceProcAddr(device, "vkSetLatencySleepModeNV")
+	c.latencySleepNV = GetDeviceProcAddr(device, "vkLatencySleepNV")
+	c.setLatencyMarkerNV = GetDeviceProcAddr(device, "vkSetLatencyMarkerNV")
+	c.getLatencyTimingsNV = GetDeviceProcAddr(device, "vkGetLatencyTimingsNV")
+
 	// Swapchain functions (WSI)
 	c.createSwapchainKHR = GetDeviceProcAddr(device, "vkCreateSwapchainKHR")
 	c.destroySwapchainKHR = GetDeviceProcAddr(device, "vkDestroySwapchainKHR")
@@ -314,6 +320,11 @@ func (c *Commands) LoadDevice(device Device) error {
 	}
 
 	return nil
+}
+
+// HasLowLatency2 returns true if the VK_NV_low_latency2 functions were loaded.
+func (c *Commands) HasLowLatency2() bool {
+	return c.setLatencySleepModeNV != nil && c.latencySleepNV != nil && c.setLatencyMarkerNV != nil && c.getLatencyTimingsNV != nil
 }
 
 // HasTimelineSemaphore returns true if timeline semaphore functions were loaded.

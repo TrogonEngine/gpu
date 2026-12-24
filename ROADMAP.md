@@ -358,6 +358,7 @@ Target: stable, documented, conformant WebGPU implementation in Pure Go.
 - [x] A second queue for compute work on Vulkan (`docs/ASYNC-COMPUTE.md`)
 - [x] Variable rate shading on Vulkan, per draw and per tile (`docs/SHADING-RATE.md`)
 - [x] Mesh shaders on Vulkan (`docs/MESH-SHADERS.md`)
+- [x] NVIDIA Reflex on Vulkan (`docs/LOW-LATENCY.md`)
 - [ ] Video decode/encode (VK_KHR_video_queue)
 
 ---

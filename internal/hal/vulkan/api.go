@@ -422,6 +422,7 @@ type Surface struct {
 	instance  *Instance
 	swapchain *Swapchain
 	device    *Device
+	latency   surfaceLatency
 }
 
 // Configure configures the surface for presentation.
@@ -455,7 +456,13 @@ func (s *Surface) Configure(device hal.Device, config *hal.SurfaceConfiguration)
 		"format", config.Format,
 		"presentMode", config.PresentMode,
 	)
-	return s.createSwapchain(vkDevice, config)
+	s.latency.mu.Lock()
+	defer s.latency.mu.Unlock()
+	if err := s.createSwapchain(vkDevice, config); err != nil {
+		return err
+	}
+	s.latency.config = *config
+	return nil
 }
 
 // ActualExtent returns the dimensions selected for the swapchain. A defined
@@ -483,6 +490,8 @@ func (s *Surface) Unconfigure(_ hal.Device) {
 	if s == nil {
 		return
 	}
+	s.latency.mu.Lock()
+	defer s.latency.mu.Unlock()
 	if s.swapchain != nil {
 		swapchain := s.swapchain
 		if err := swapchain.destroyWithError(); err != nil {
@@ -547,6 +556,8 @@ func (s *Surface) Destroy() {
 	if s == nil {
 		return
 	}
+	s.latency.mu.Lock()
+	defer s.latency.mu.Unlock()
 	if s.swapchain != nil {
 		swapchain := s.swapchain
 		if err := swapchain.destroyWithError(); err != nil {
@@ -568,7 +579,12 @@ func (s *Surface) Destroy() {
 // releaseConfiguredDevice detaches the swapchain while VkDevice is still
 // alive. Device.Destroy calls this after one device-wide idle operation.
 func (s *Surface) releaseConfiguredDevice(device *Device, drained bool) {
-	if s == nil || s.device != device {
+	if s == nil {
+		return
+	}
+	s.latency.mu.Lock()
+	defer s.latency.mu.Unlock()
+	if s.device != device {
 		return
 	}
 	if s.swapchain != nil {

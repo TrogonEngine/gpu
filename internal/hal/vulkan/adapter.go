@@ -314,6 +314,13 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 		opened.AsyncQueue = dev.asyncQueue
 	}
 
+	if requested.Contains(nativefeature.LowLatency) {
+		if err := dev.initLowLatency(); err != nil {
+			dev.Destroy()
+			return hal.OpenDevice{}, err
+		}
+	}
+
 	syncMode := "binary fence pool (VK-IMPL-003)"
 	if dev.timelineFence.isTimeline {
 		syncMode = "timeline semaphore (VK-IMPL-001)"

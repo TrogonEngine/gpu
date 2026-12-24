@@ -155,6 +155,10 @@ type extendedFeatureSupport struct {
 	shadingRateTile vk.Extent2D
 	// mesh is not nil where nativefeature.MeshShader is supported.
 	mesh *hal.MeshLimits
+	// lowLatencyVersion is the version of VK_NV_low_latency2 or zero, and
+	// lowLatency reports nativefeature.LowLatency (latency.go).
+	lowLatencyVersion uint32
+	lowLatency        bool
 }
 
 // subgroupFeatures returns the subgroup features as Rust wgpu-hal decides
@@ -381,6 +385,7 @@ func (s *extendedFeatureSupport) shaderCapabilityFeatures() gputypes.Features {
 	set(nativefeature.AsyncCompute, s.asyncCompute)
 	set(nativefeature.VariableRateShading, s.shadingRateTile.Width != 0)
 	set(nativefeature.MeshShader, s.mesh != nil)
+	set(nativefeature.LowLatency, s.lowLatency)
 	return result | s.subgroupFeatures()
 }
 
@@ -430,9 +435,9 @@ func (a *Adapter) extendedWebGPUFeatures(queueFamily *uint32) gputypes.Features 
 func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.PhysicalDeviceProperties, core *vk.PhysicalDeviceFeatures) *extendedFeatureSupport {
 	s := &extendedFeatureSupport{
 		apiVersion: min(props.ApiVersion, instanceAPIVersion),
-		extensions: i.deviceExtensions(device),
 		core:       *core,
 	}
+	s.extensions, s.lowLatencyVersion = i.deviceExtensions(device)
 	if !i.cmds.HasPhysicalDeviceFeatures2() {
 		return s
 	}
@@ -560,6 +565,7 @@ func (i *Instance) queryExtendedFeatures(device vk.PhysicalDevice, props *vk.Phy
 	s.asProperties = i.accelerationStructureProperties(device, s)
 	s.shadingRateTile = i.queryShadingRate(device, s)
 	s.mesh = i.queryMeshShader(device, s)
+	s.lowLatency = i.queryLowLatency(device, s)
 	return s
 }
 
@@ -635,19 +641,23 @@ func intelIGPUOutdatedForRobustness2(props *vk.PhysicalDeviceProperties, driver 
 
 // deviceExtensions returns the names of the extensions the physical device
 // supports.
-func (i *Instance) deviceExtensions(device vk.PhysicalDevice) map[string]bool {
+func (i *Instance) deviceExtensions(device vk.PhysicalDevice) (names map[string]bool, lowLatencyVersion uint32) {
 	var count uint32
 	i.cmds.EnumerateDeviceExtensionProperties(device, 0, &count, nil)
 	if count == 0 {
-		return nil
+		return nil, 0
 	}
 	props := make([]vk.ExtensionProperties, count)
 	i.cmds.EnumerateDeviceExtensionProperties(device, 0, &count, &props[0])
-	names := make(map[string]bool, count)
+	names = make(map[string]bool, count)
 	for j := range props[:min(count, uint32(len(props)))] {
-		names[cStringToGo(props[j].ExtensionName[:])] = true
+		name := cStringToGo(props[j].ExtensionName[:])
+		names[name] = true
+		if name == extLowLatency2 {
+			lowLatencyVersion = props[j].SpecVersion
+		}
 	}
-	return names
+	return names, lowLatencyVersion
 }
 
 // subgroupStages returns the stages the device runs subgroup operations in
@@ -714,6 +724,7 @@ type deviceFeatureChain struct {
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
 	shadingRate           vk.PhysicalDeviceFragmentShadingRateFeaturesKHR
 	mesh                  vk.PhysicalDeviceMeshShaderFeaturesEXT
+	presentID             vk.PhysicalDevicePresentIdFeaturesKHR
 }
 
 // enable fills c with the features to create the device with and returns
@@ -815,6 +826,11 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 		c.mesh.TaskShader = vk.Bool32(vk.True)
 		c.mesh.MeshShader = vk.Bool32(vk.True)
 		link(vk.StructureTypePhysicalDeviceMeshShaderFeaturesExt, &c.mesh.SType, &c.mesh.PNext, unsafe.Pointer(&c.mesh))
+	}
+	if requested.Contains(nativefeature.LowLatency) {
+		extensions = append(extensions, extPresentID+"\x00", extLowLatency2+"\x00")
+		c.presentID.PresentId = vk.Bool32(vk.True)
+		link(vk.StructureTypePhysicalDevicePresentIdFeaturesKhr, &c.presentID.SType, &c.presentID.PNext, unsafe.Pointer(&c.presentID))
 	}
 	// Robustness is enabled wherever supported, whatever was requested, as
 	// Rust does: the SPIR-V bounds-check policies rely on it (spirvOptions).

@@ -61,6 +61,7 @@ var AllFeatureRequirements = []FeatureRequirement{
 	{Feature: nativefeature.AsyncCompute, Resource: "CreateBuffer", RustRef: rustRefDeviceResource},
 	{Feature: nativefeature.VariableRateShading, Resource: "CreateRenderPipeline", RustRef: rustRefDeviceResource},
 	{Feature: nativefeature.MeshShader, Resource: "CreateRenderPipeline", RustRef: rustRefDeviceResource},
+	{Feature: nativefeature.LowLatency, Resource: "SetLatencyMode", RustRef: rustRefDeviceResource},
 	{Feature: gputypes.FeatureRayTracingPipelines, Resource: "CreateRayTracingPipeline", RustRef: rustRefRaytracing},
 }
 
