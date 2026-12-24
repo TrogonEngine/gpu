@@ -1453,6 +1453,12 @@ func (cb *CommandBuffer) SetUsedSetsForTest(buffers map[*resource.Buffer]struct{
 	}
 }
 
+// SetUsedQuerySetsForTest is SetUsedSetsForTest for the query sets.
+func (cb *CommandBuffer) SetUsedQuerySetsForTest(sets map[*resource.QuerySet]struct{}) {
+	cb.usedQuerySets = sets
+	cb.pooledSets = false
+}
+
 // TrackedRefs returns the ResourceRefs the command buffer holds, or nil. It
 // backs the root package's white-box tests.
 func (cb *CommandBuffer) TrackedRefs() []*core.ResourceRef { return cb.trackedRefs }

@@ -9,6 +9,7 @@ import (
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/core"
 	"github.com/trogonengine/gpu/internal/encoder"
+	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/resource"
 )
 
@@ -60,6 +61,56 @@ func TestPeerRefusesRayScene(t *testing.T) {
 		cb.SetUsedSetsForTest(nil, nil, map[*resource.BindGroup]struct{}{group: {}})
 		if err := second.validatePeer(cb, 0); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+// peerQueue counts its submissions and keeps what each one waited for.
+type peerQueue struct {
+	testHALQueue
+	after []uint64
+}
+
+func (q *peerQueue) Submit(list []hal.CommandBuffer) (uint64, error) { return q.SubmitAfter(list, 0) }
+
+func (q *peerQueue) SubmitAfter(_ []hal.CommandBuffer, after uint64) (uint64, error) {
+	q.after = append(q.after, after)
+	return uint64(len(q.after)), nil
+}
+
+// Queries written on one queue and resolved on the other share no buffer, but
+// the copy must not run before the times are there.
+func TestPeerOrdersQuerySets(t *testing.T) {
+	plain, _ := newTestHost(t, false)
+	host := peerHost{plain}
+	host.core = core.NewDevice(host.raw, nil, gputypes.Features(core.AsyncCompute), gputypes.Limits{}, "peers")
+	t.Cleanup(host.core.Destroy)
+	var raw [2]peerQueue
+	link := new(peerLink)
+	var queues [2]*Queue
+	for i := range queues {
+		queues[i] = New(&raw[i], nil)
+		queues[i].SetDevice(host)
+		queues[i].peer = &peerState{link: link, index: i, hal: &raw[i], tracker: core.NewDeviceTracker()}
+	}
+	set := func() *resource.QuerySet {
+		s := core.NewQuerySet(struct{ hal.QuerySet }{}, host.core, hal.QueryTypeTimestamp, 2, "times")
+		s.Ref = core.NewResourceRef("times", func() {})
+		return resource.NewQuerySet(s, host)
+	}
+	shared, other := set(), set()
+	for i, step := range []struct {
+		queue int
+		set   *resource.QuerySet
+		after uint64
+	}{{0, other, 0}, {1, shared, 0}, {0, other, 0}, {0, shared, 1}, {1, shared, 3}, {1, shared, 0}, {0, shared, 3}} {
+		cb := peerCommands(t, host, step.queue == 1)
+		cb.SetUsedQuerySetsForTest(map[*resource.QuerySet]struct{}{step.set: {}})
+		if _, err := queues[step.queue].Submit([]*encoder.CommandBuffer{cb}); err != nil {
+			t.Fatal(err)
+		}
+		if waits := raw[step.queue].after; waits[len(waits)-1] != step.after {
+			t.Errorf("step %d waits for submission %d of the other queue, want %d", i, waits[len(waits)-1], step.after)
 		}
 	}
 }

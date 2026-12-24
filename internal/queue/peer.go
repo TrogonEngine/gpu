@@ -18,11 +18,11 @@ import (
 // its own tracker, encoder pool and destroy queue: a state or a completed
 // index of one queue says nothing about the other.
 //
-// What ties them together are the buffers made for both. Each keeps the last
-// submission of either queue that used it, and a submission waits on the GPU
-// for the last one of the other queue that used a buffer of its own. A
-// buffer that both queues only read makes them wait too, which costs time
-// and is never wrong.
+// What ties them together are the buffers made for both, and the query sets.
+// Each keeps the last submission of either queue that used it, and a
+// submission waits on the GPU for the last one of the other queue that used a
+// buffer or a set of its own. A buffer that both queues only read makes them
+// wait too, which costs time and is never wrong.
 
 // ErrPeerResource is a resource the second queue cannot use.
 var ErrPeerResource = errors.New("wgpu: the second queue uses only buffers created with AsyncCompute")
@@ -125,22 +125,27 @@ func (q *Queue) validatePeer(cb *encoder.CommandBuffer, index int) error {
 // depends on. The link is locked.
 func (q *Queue) submitHAL(list []hal.CommandBuffer, commandBuffers []*encoder.CommandBuffer) (uint64, error) {
 	p := q.peer
-	if p == nil || !q.device.Core().HasPeerBuffers() {
+	if p == nil || !q.device.Core().HasPeers() {
 		return q.hal.Submit(list)
 	}
 	p.uses = append(p.uses[:0], p.writes...)
-	add := func(b *core.Buffer) {
+	addBuffer := func(b *core.Buffer) {
 		if b != nil && b.Peers != nil {
 			p.uses = append(p.uses, b.Peers)
 		}
 	}
 	for _, cb := range commandBuffers {
 		for buf := range cb.UsedBuffers() {
-			add(buf.CoreBuffer())
+			addBuffer(buf.CoreBuffer())
+		}
+		for set := range cb.UsedQuerySets() {
+			if set.Core().Peers != nil {
+				p.uses = append(p.uses, set.Core().Peers)
+			}
 		}
 		for group := range cb.UsedBindGroups() {
 			for _, buf := range group.BoundBuffers() {
-				add(buf.CoreBuffer())
+				addBuffer(buf.CoreBuffer())
 			}
 		}
 	}
