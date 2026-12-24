@@ -16,7 +16,7 @@ _, err = device.AsyncQueue().Submit(commands)
 ## Rules
 
 - The queue takes commands from encoders made with `AsyncCompute`, and only those. They hold compute passes with direct dispatches and buffer copies.
-- Every buffer they use needs `AsyncCompute` in its descriptor. Textures belong to the first queue.
+- Every buffer they use needs `AsyncCompute` in its descriptor. Textures and ray scenes belong to the first queue.
 - A buffer for both queues cannot be mapped. Write it with `WriteBuffer` on the queue that uses it next, and copy it to another buffer to read it.
 - `Device.AsyncQueue` is nil without the feature.
 

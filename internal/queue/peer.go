@@ -105,6 +105,13 @@ func (q *Queue) validatePeer(cb *encoder.CommandBuffer, index int) error {
 		if len(group.BoundTextures()) > 0 {
 			return fmt.Errorf("wgpu: Submit: command buffer at index %d binds a texture: %w", index, ErrPeerResource)
 		}
+		// The buffers of a ray scene are the first queue's, and its builds
+		// leave no submission to wait for.
+		for _, entry := range group.Layout().Entries() {
+			if entry.AccelerationStructure != nil {
+				return fmt.Errorf("wgpu: Submit: command buffer at index %d binds a ray scene: %w", index, ErrPeerResource)
+			}
+		}
 		for _, buf := range group.BoundBuffers() {
 			if buf.CoreBuffer() == nil || buf.CoreBuffer().Peers == nil {
 				return fmt.Errorf("wgpu: Submit: command buffer at index %d binds buffer %q: %w", index, buf.Label(), ErrPeerResource)
