@@ -2058,12 +2058,9 @@ func (d *Device) Destroy() {
 	}
 }
 
-// GetRenderPassCache returns the render pass cache, creating it if needed.
+// GetRenderPassCache returns the render pass cache. It is made with the device,
+// because goroutines that build pipelines in parallel all ask for it.
 func (d *Device) GetRenderPassCache() *RenderPassCache {
-	if d.renderPassCache == nil {
-		d.renderPassCache = NewRenderPassCache(d.handle, d.cmds)
-		d.renderPassCache.rateTile = d.shadingRateTile
-	}
 	return d.renderPassCache
 }
 

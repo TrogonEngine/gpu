@@ -62,6 +62,9 @@ The following release notes describe upstream versions. TrogonEngine keeps its o
 
 ### Fixed
 
+- **Vulkan: building pipelines in parallel shares one render pass cache.** The device made the cache at its first use
+  without a lock, so two goroutines could each make one, and the render passes of the lost one were never destroyed.
+  The cache is now made with the device.
 - **GLES: CopyTextureToBuffer writes the GL buffer, not only its shadow** (#518, by @samyfodil). The readback landed
   in the destination's CPU shadow alone: `MapBuffer` read the shadow, so copying into a mappable buffer worked, but a
   buffer-to-buffer copy, vertex fetch or shader read the GL buffer the copy never wrote and got zeros. The copied
