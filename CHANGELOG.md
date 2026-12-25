@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A lost Vulkan device no longer leaves its driver's memory behind on Linux.** Destroying a device now asks
+  glibc to give freed memory back. On an NVIDIA driver each replaced device kept up to 720 MB.
+
 ### Removed
 
 - Removed the optional Rust backend and its wgpu-native bindings. Drop the `rust` build tag and

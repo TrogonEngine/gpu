@@ -2055,6 +2055,7 @@ func (d *Device) Destroy() {
 	if d.handle != 0 {
 		vkDestroyDevice(d.handle, nil)
 		d.handle = 0
+		returnDriverHeap()
 	}
 }
 
