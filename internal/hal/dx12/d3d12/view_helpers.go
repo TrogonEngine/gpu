@@ -29,6 +29,13 @@ func (d *D3D12_SHADER_RESOURCE_VIEW_DESC) SetBuffer(firstElement uint64, numElem
 	binary.LittleEndian.PutUint32(d.Union[16:20], uint32(flags))
 }
 
+// SetRaytracingAccelerationStructure sets up the SRV of an acceleration
+// structure at a GPU virtual address.
+func (d *D3D12_SHADER_RESOURCE_VIEW_DESC) SetRaytracingAccelerationStructure(location uint64) {
+	d.ViewDimension = D3D12_SRV_DIMENSION_RAYTRACING_ACCELERATION_STRUCTURE
+	binary.LittleEndian.PutUint64(d.Union[0:8], location)
+}
+
 // SetTexture1D sets up a 1D texture SRV.
 func (d *D3D12_SHADER_RESOURCE_VIEW_DESC) SetTexture1D(mostDetailedMip, mipLevels uint32, resourceMinLODClamp float32) {
 	d.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE1D

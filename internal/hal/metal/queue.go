@@ -121,6 +121,17 @@ func (q *Queue) Submit(commandBuffers []hal.CommandBuffer) (uint64, error) {
 	return subIdx, nil
 }
 
+// SubmitOffscreen submits work that no drawable waits for. Metal presents a
+// drawable with a command buffer of its own, so nothing has to be kept apart.
+func (q *Queue) SubmitOffscreen(commandBuffers []hal.CommandBuffer) (uint64, error) {
+	return q.Submit(commandBuffers)
+}
+
+// WriteFreshBuffer writes to a buffer that no submission has used.
+func (q *Queue) WriteFreshBuffer(buffer hal.Buffer, offset uint64, data []byte) error {
+	return q.WriteBuffer(buffer, offset, data)
+}
+
 // PollCompleted returns the highest submission index known to be completed by the GPU.
 // Updated atomically by addCompletedHandler blocks registered in Submit.
 // This matches Rust wgpu-hal's Fence.get_latest() / Device.get_fence_value() pattern.

@@ -65,6 +65,7 @@ type Device struct {
 	isAppleGPU      bool
 	icbTranslatorMu sync.Mutex
 	icbTranslators  map[gputypes.IndexFormat]indexedICBTranslator
+	scenes          sync.Map // uintptr of a top-level structure → *AccelerationStructure
 }
 
 // newDevice creates a new Device from a Metal device.
@@ -559,6 +560,12 @@ func (d *Device) CreateBindGroup(desc *hal.BindGroupDescriptor) (hal.BindGroup, 
 			res.handle = r.TextureView
 		case gputypes.SamplerBinding:
 			res.handle = r.Sampler
+		case gputypes.AccelerationStructureBinding:
+			scene := d.sceneOf(r.AccelerationStructure)
+			if scene == nil {
+				return nil, fmt.Errorf("metal: binding %d: not a built acceleration structure", le.Binding)
+			}
+			res.scene = scene
 		}
 	}
 	return group, nil
@@ -1545,11 +1552,7 @@ func (d *Device) DestroyAccelerationStructure(accelStruct hal.AccelerationStruct
 	if !ok || mtlAS == nil {
 		return
 	}
-	if mtlAS.raw != 0 {
-		Release(mtlAS.raw)
-		mtlAS.raw = 0
-	}
-	mtlAS.device = nil
+	mtlAS.Destroy()
 }
 
 // GetAccelerationStructureBuildSizes returns the sizes needed for building an AS.
@@ -1578,7 +1581,7 @@ func (d *Device) GetAccelerationStructureDeviceAddress(accelStruct hal.Accelerat
 	return uint64(MsgSend(mtlAS.raw, Sel("gpuResourceID")))
 }
 
-// TlasInstanceToBytes converts a TlasInstance to Metal's 64-byte packed format.
+// TlasInstanceToBytes converts a TlasInstance to Metal's packed format.
 //
 // Reference: Rust wgpu-hal metal/device.rs:2123-2159.
 func (d *Device) TlasInstanceToBytes(instance hal.TlasInstance) []byte {

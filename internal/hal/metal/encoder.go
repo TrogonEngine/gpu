@@ -828,11 +828,14 @@ func (e *RenderPassEncoder) SetBindGroup(index uint32, group hal.BindGroup, offs
 // renderStageSelectors holds the per-kind encoder selectors of the vertex and
 // fragment stages.
 var renderStageSelectors = [2]struct {
-	stage                    int
-	buffer, texture, sampler string
+	stage                           int
+	buffer, texture, sampler, scene string
+	mtlStage                        uintptr
 }{
-	{stageVertex, "setVertexBuffer:offset:atIndex:", "setVertexTexture:atIndex:", "setVertexSamplerState:atIndex:"},
-	{stageFragment, "setFragmentBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:"},
+	{stageVertex, "setVertexBuffer:offset:atIndex:", "setVertexTexture:atIndex:", "setVertexSamplerState:atIndex:",
+		"setVertexAccelerationStructure:atBufferIndex:", mtlRenderStageVertex},
+	{stageFragment, "setFragmentBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:",
+		"setFragmentAccelerationStructure:atBufferIndex:", mtlRenderStageFragment},
 }
 
 // applyBindGroup binds each resource of bg for the vertex and fragment
@@ -848,6 +851,11 @@ func (e *RenderPassEncoder) applyBindGroup(index uint32, bg *BindGroup, offsets 
 			res := &bg.resources[i]
 			slot, ok := resourceSlot(res, sel.stage, base)
 			if !ok {
+				continue
+			}
+			if res.scene != nil {
+				_ = MsgSend(e.raw, Sel(sel.scene), uintptr(res.scene.raw), slot)
+				useParts(e.raw, res.scene.parts, "useResources:count:usage:stages:", sel.mtlStage)
 				continue
 			}
 			switch res.kind {
@@ -1183,6 +1191,11 @@ func (e *ComputePassEncoder) SetBindGroup(index uint32, group hal.BindGroup, off
 		res := &bg.resources[i]
 		slot, ok := resourceSlot(res, stageCompute, base)
 		if !ok {
+			continue
+		}
+		if res.scene != nil {
+			_ = MsgSend(e.raw, Sel(setComputeSceneSelector), uintptr(res.scene.raw), slot)
+			useParts(e.raw, res.scene.parts, "useResources:count:usage:")
 			continue
 		}
 		switch res.kind {

@@ -211,6 +211,9 @@ type bindGroupResource struct {
 	binding uint32
 	size    uint64
 	sized   bool
+	// scene is the acceleration structure of the entry, which takes a buffer
+	// slot but a call of its own; nil for every other entry.
+	scene *AccelerationStructure
 	// slots holds, per pipeline stage, the BindGroupLayout.stageSlots slot.
 	slots [stageCount]int
 }

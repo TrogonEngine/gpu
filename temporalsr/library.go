@@ -4,6 +4,7 @@
 package temporalsr
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -46,7 +47,7 @@ func open(path, symbol string, instance uint64) (*Library, error) {
 // Open resolves a trusted bridge. Vulkan providers borrow the instance until Close.
 func Open(path, name string, instance uintptr) (*Library, error) {
 	switch name {
-	case "dlss", "xess":
+	case "dlss", "dlssd", "dlssg", "xess":
 		if instance == 0 {
 			return nil, fmt.Errorf("temporalsr: missing Vulkan instance")
 		}
@@ -68,6 +69,9 @@ func (l *Library) invoke(p unsafe.Pointer, size, instance uint64) error {
 	if err != nil {
 		return err
 	}
+	if result[0] == -1005 {
+		return fmt.Errorf("%s: SDK reports feature unavailable: %w", l.name, errors.ErrUnsupported)
+	}
 	if result[0] != 0 {
 		return fmt.Errorf("%s: SDK status %d", l.name, result[0])
 	}
@@ -82,6 +86,8 @@ func (l *Library) Call(f *fsr3.Frame) error {
 	return l.invoke(unsafe.Pointer(f), uint64(unsafe.Sizeof(*f)), l.instance) // #nosec G103 -- fixed Frame layout and size checked against the native ABI
 }
 
+func (l *Library) vulkanInstance() uint64 { return l.instance }
+
 // Close unloads the bridge after all per-view states have been released.
 func (l *Library) Close() error {
 	if l == nil || l.handle == nil {
@@ -89,5 +95,21 @@ func (l *Library) Close() error {
 	}
 	err := ffi.FreeLibrary(l.handle)
 	l.handle, l.fn = nil, nil
+	return err
+}
+
+// Reconstruct lends three additional linear images and the camera matrices
+// to the DLSS Ray Reconstruction entry point. The C ABI embeds Frame first.
+func (l *Library) Reconstruct(f *fsr3.Frame, guides [3]uint64, view, projection [16]float32) error {
+	if l == nil || f == nil {
+		return fmt.Errorf("temporalsr: missing reconstruction frame")
+	}
+	data := struct {
+		Base             fsr3.Frame
+		Guides           [3]uint64
+		View, Projection [16]float32
+	}{*f, guides, view, projection}
+	err := l.invoke(unsafe.Pointer(&data), uint64(unsafe.Sizeof(data)), l.instance)
+	*f = data.Base
 	return err
 }

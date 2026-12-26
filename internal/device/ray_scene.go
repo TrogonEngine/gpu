@@ -75,7 +75,7 @@ func (s *RayScene) binding(d *Device) (hal.AccelerationStructure, *core.Resource
 
 // BuildRayScene unwraps the public descriptors without importing the
 // public package. The implementation only receives internal handles.
-func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *RayScene, reuse, slots []uint32, unwrap func(G) (RayGeometry, error), place func(I) RayInstance) (*RayScene, error) {
+func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *RayScene, reuse, slots []uint32, queries *resource.QuerySet, unwrap func(G) (RayGeometry, error), place func(I) RayInstance) (*RayScene, error) {
 	parts := make([]RayGeometry, len(geometry))
 	for i, g := range geometry {
 		input, err := unwrap(g)
@@ -88,10 +88,10 @@ func BuildRayScene[G, I any](d *Device, geometry []G, instances []I, previous *R
 	for i, v := range instances {
 		placements[i] = place(v)
 	}
-	return d.buildRayScene(parts, placements, previous, reuse, slots)
+	return d.buildRayScene(parts, placements, previous, reuse, slots, queries)
 }
 
-// CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
+// CreateRayScene builds a ray query scene. Request FeatureRayQuery
 // and the adapter's acceleration structure limits when creating the device.
 // This operation enqueues the build on the device queue. Subsequent
 // submissions on that queue can use the returned scene immediately. Run it
@@ -112,20 +112,20 @@ func (d *Device) CreateRayScene(geometry []RayGeometry, instances []RayInstance)
 // Only triangles that need building are uploaded. The previous scene
 // remains valid and can be released independently after the call.
 func (d *Device) CreateRaySceneCached(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse []uint32) (*RayScene, error) {
-	return d.buildRayScene(geometry, instances, previous, reuse, nil)
+	return d.buildRayScene(geometry, instances, previous, reuse, nil, nil)
 }
 
-func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32) (*RayScene, error) {
+func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32, queries *resource.QuerySet) (*RayScene, error) {
 	if d == nil || d.Core() == nil || d.IsReleased() {
 		return nil, core.ErrReleased
 	}
-	if !d.Features().Contains(gputypes.FeatureRayQuery) || d.Core().Backend() != gputypes.BackendVulkan {
-		return nil, errors.New("wgpu: ray scenes require a Vulkan device with FeatureRayQuery")
+	if !d.Features().Contains(gputypes.FeatureRayQuery) {
+		return nil, errors.New("wgpu: ray scenes require a device with FeatureRayQuery")
 	}
 	limits := d.Limits()
 	queue, ok := d.HALQueue().(rayBuildQueueAPI)
 	if !ok {
-		return nil, errors.New("wgpu: missing Vulkan ray build queue")
+		return nil, errors.New("wgpu: the backend cannot build ray scenes")
 	}
 	build := raySceneBuild{
 		owner: d, dev: d.HALDevice(), queue: queue,
@@ -136,6 +136,15 @@ func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, 
 	}
 	defer d.DispatchPending()
 	defer build.cleanup()
+	if queries != nil {
+		q := queries.LiveCore()
+		if q == nil || q.Ref == nil || queries.Device() != d || !d.Features().Contains(gputypes.FeatureTimestampQuery) {
+			return nil, errors.New("wgpu: unavailable ray build timestamps")
+		}
+		q.Ref.Clone()
+		build.inputRefs = append(build.inputRefs, q.Ref)
+		build.queries = queries.HALQuerySet()
+	}
 	if previous != nil {
 		snapshot, err := previous.snapshot(d)
 		if err != nil {
@@ -154,6 +163,9 @@ func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, 
 	if err != nil {
 		return nil, err
 	}
+	if err := d.flushRayInputs(geometry); err != nil {
+		return nil, fmt.Errorf("wgpu: build ray scene: %w", err)
+	}
 	if err := build.create(geometry, instances, vertexBytes, reuse); err != nil {
 		if errors.Is(err, hal.ErrDeviceLost) {
 			d.MarkDeviceLost(err.Error())
@@ -163,9 +175,29 @@ func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, 
 	return build.finish(d), nil
 }
 
-const rayInstanceStride = 64 // VkAccelerationStructureInstanceKHR
+// flushRayInputs submits what Queue.WriteBuffer holds back for the next
+// submission. The build goes past it, and would read the vertices from before
+// the write.
+func (d *Device) flushRayInputs(geometry []RayGeometry) error {
+	for i := range geometry {
+		if geometry[i].VertexBuffer == nil {
+			continue
+		}
+		if pending := d.queue.Pending(); pending != nil && pending.HasPendingWork() {
+			_, err := d.queue.Submit(nil)
+			return err
+		}
+		return nil
+	}
+	return nil
+}
 
-// Vulkan-only operations. CPU uploads use fresh buffers. Previously
+// maxRayInstanceStride is the size of the largest instance record: 72 bytes on
+// Metal (MTLIndirectAccelerationStructureInstanceDescriptor), 64 on Vulkan and
+// DirectX 12.
+const maxRayInstanceStride = 72
+
+// The queue operations of a scene build. CPU uploads use fresh buffers. Previously
 // submitted GPU inputs are synchronized separately by the build.
 type rayBuildQueueAPI interface {
 	PollCompleted() uint64
@@ -185,7 +217,7 @@ func validateRaySceneCached(limits gputypes.Limits, geometry []RayGeometry, inst
 		return 0, errors.New("wgpu: ray scene requires triangle geometry and enabled BLAS limits")
 	}
 	maxBytes := min(limits.MaxBufferSize, uint64(math.MaxInt))
-	if len(instances) == 0 || uint64(len(instances)) > uint64(limits.MaxTlasInstanceCount) || uint64(len(instances)) > maxBytes/rayInstanceStride {
+	if len(instances) == 0 || uint64(len(instances)) > uint64(limits.MaxTlasInstanceCount) || uint64(len(instances)) > maxBytes/maxRayInstanceStride {
 		return 0, fmt.Errorf("wgpu: invalid ray instance count %d", len(instances))
 	}
 	var count uint64
@@ -267,6 +299,7 @@ func invertibleRayTransform(m [12]float32) bool {
 // A build owns every partially allocated resource until construction and
 // submission succeed. Only the placement buffer survives with the new scene.
 type raySceneBuild struct {
+	queries       hal.QuerySet
 	placements    rayPlacements
 	patch         rayPatch
 	owner         *Device
@@ -449,21 +482,25 @@ func (b *raySceneBuild) create(geometry []RayGeometry, instances []RayInstance, 
 		}
 	}
 	data = data[:0]
-	if cap(data) < len(instances)*rayInstanceStride {
-		data = make([]byte, 0, len(instances)*rayInstanceStride)
+	if cap(data) < len(instances)*maxRayInstanceStride {
+		data = make([]byte, 0, len(instances)*maxRayInstanceStride)
 	}
 	for _, in := range instances {
-		raw := b.dev.TlasInstanceToBytes(hal.TlasInstance{Transform: in.Transform, CustomData: in.CustomData, Mask: 0xff, BlasAddress: b.blas[in.Geometry].address})
-		if len(raw) != rayInstanceStride {
-			return errors.New("invalid Vulkan instance encoding")
-		}
-		data = append(data, raw...)
+		data = append(data, b.dev.TlasInstanceToBytes(hal.TlasInstance{Transform: in.Transform, CustomData: in.CustomData, Mask: 0xff, BlasAddress: b.blas[in.Geometry].address})...)
 	}
+	if len(data) == 0 || len(data) > len(instances)*maxRayInstanceStride || len(data)%len(instances) != 0 {
+		return errors.New("invalid instance encoding")
+	}
+	b.patch.stride = uint64(len(data) / len(instances))
 	records, err := b.placementBuffer(data, geometry, instances)
 	if err != nil {
 		return err
 	}
-	entries := &hal.AccelerationStructureEntries{Instances: &hal.AccelerationStructureInstances{Buffer: records, Count: b.instanceCount}}
+	parts := make([]hal.AccelerationStructure, len(b.blas))
+	for i := range b.blas {
+		parts[i] = b.blas[i].as
+	}
+	entries := &hal.AccelerationStructureEntries{Instances: &hal.AccelerationStructureInstances{Buffer: records, Count: b.instanceCount, Structures: parts}}
 	var source hal.AccelerationStructure
 	if b.previous.instanceCount == b.instanceCount {
 		source = b.previous.tlas
@@ -472,6 +509,18 @@ func (b *raySceneBuild) create(geometry []RayGeometry, instances []RayInstance, 
 		return err
 	}
 	return b.submit()
+}
+
+// Keep the markers inside the offscreen build command buffer so time
+// spent on CPU submission or waiting for readback never enters the pair.
+func (b *raySceneBuild) stamp(enc hal.CommandEncoder, index uint32) {
+	if b.queries == nil {
+		return
+	}
+	pass := enc.BeginComputePass(&hal.ComputePassDescriptor{TimestampWrites: &hal.ComputePassTimestampWrites{
+		QuerySet: b.queries, BeginningOfPassWriteIndex: &index,
+	}})
+	pass.End()
 }
 
 func (b *raySceneBuild) submit() error {
@@ -484,6 +533,7 @@ func (b *raySceneBuild) submit() error {
 		return err
 	}
 	b.encodePatch(enc)
+	b.stamp(enc, 0)
 	last := len(b.builds) - 1
 	if last != 0 {
 		if b.previous.ref != nil {
@@ -507,10 +557,13 @@ func (b *raySceneBuild) submit() error {
 	enc.PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier{Usage: hal.AccelerationStructureUsageTransition{
 		OldUsage: hal.AccelerationStructureUsesBuildOutput, NewUsage: hal.AccelerationStructureUsesBuildInput,
 	}})
+	b.stamp(enc, 1)
+	b.stamp(enc, 2)
 	enc.BuildAccelerationStructures(b.builds[last:])
 	enc.PlaceAccelerationStructureBarrier(hal.AccelerationStructureBarrier{Usage: hal.AccelerationStructureUsageTransition{
 		OldUsage: hal.AccelerationStructureUsesBuildOutput, NewUsage: hal.AccelerationStructureUsesShaderInput,
 	}})
+	b.stamp(enc, 3)
 	cmd, err := enc.EndEncoding()
 	if err != nil {
 		enc.DiscardEncoding()

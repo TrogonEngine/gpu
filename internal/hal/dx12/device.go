@@ -136,6 +136,7 @@ type Device struct {
 
 	// useDXIL enables direct DXIL compilation via naga dxil backend,
 	// bypassing the HLSL->FXC path. Opt-in via GOGPU_DX12_DXIL=1 env var.
+	// A pipeline that binds a ray scene uses it either way (hasScene).
 	// Requires SM 6.0+ and AgilitySDK 1.615+ for BYPASS hash support.
 	useDXIL bool
 
@@ -1145,7 +1146,7 @@ func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
 
 	// Build resource flags
 	var resourceFlags d3d12.D3D12_RESOURCE_FLAGS
-	if desc.Usage&gputypes.BufferUsageStorage != 0 {
+	if desc.Usage&(gputypes.BufferUsageStorage|gputypes.BufferUsageAccelerationStructureScratch) != 0 {
 		resourceFlags |= d3d12.D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
 	}
 
@@ -1864,6 +1865,8 @@ func (d *Device) CreateBindGroupLayout(desc *hal.BindGroupLayoutDescriptor) (hal
 			entries[i].Type = BindingTypeSampledTexture
 		case entry.StorageTexture != nil:
 			entries[i].Type = BindingTypeStorageTexture
+		case entry.AccelerationStructure != nil:
+			entries[i].Type = BindingTypeAccelerationStructure
 		}
 		if kind, ok := computehazard.BindingKind(&desc.Entries[i]); ok {
 			entries[i].computeAccess = kind
@@ -2077,6 +2080,7 @@ func (d *Device) createBufferSRV(resource *d3d12.ID3D12Resource, numElements, st
 //   - storage buffer           → raw buffer UAV      (RWByteAddressBuffer, u#)
 //   - texture                  → copy of the view SRV (Texture*, t#)
 //   - storage texture          → copy of the view UAV (RWTexture*, u#)
+//   - acceleration structure   → SRV of its address  (RaytracingAccelerationStructure, t#)
 //
 // Mirrors Rust wgpu-hal dx12/device.rs create_bind_group (BindingType::Buffer,
 // Texture and StorageTexture arms). CBV/SRV/UAV buffer views are created
@@ -2092,6 +2096,9 @@ func (d *Device) writeViewDescriptorsBatched(cpuStart d3d12.D3D12_CPU_DESCRIPTOR
 		dest := cpuStart.Offset(i, d.viewHeap.incrementSize)
 
 		switch res := vb.entry.Resource.(type) {
+		case gputypes.AccelerationStructureBinding:
+			d.writeSceneDescriptor(vb.scene, dest)
+
 		case gputypes.BufferBinding:
 			if vb.buffer == nil {
 				return fmt.Errorf("dx12: binding %d: buffer handle not resolved", vb.entry.Binding)
@@ -2200,6 +2207,7 @@ func (d *Device) CreatePipelineLayout(desc *hal.PipelineLayoutDescriptor) (hal.P
 		specialConstantsRootIndex: result.specialConstantsRootIndex,
 		nagaOptions:               result.nagaOptions,
 		pushConstants:             result.pushConstants,
+		scene:                     hasScene(bgLayouts),
 		device:                    d,
 	}, nil
 }
@@ -2324,7 +2332,7 @@ func (d *Device) stageBytecode(module *ShaderModule, layout *PipelineLayout, sta
 		// The vertex outputs depend on what the fragment stage reads.
 		cacheSource += frag.key
 	}
-	if d.useDXIL {
+	if d.useDXIL || layout.scene {
 		return d.compileStageDXIL(cacheSource, irModule, layout.nagaOptions, ep, frag, zeroInit)
 	}
 	return d.compileStageHLSL(irModule, layout.nagaOptions, ep, frag, zeroInit)

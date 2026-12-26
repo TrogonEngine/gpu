@@ -60,6 +60,10 @@ type AdapterCapabilities struct {
 	// the device runs 16-bit shader types natively (shader model 6.2+).
 	Native16BitShaderOpsSupported bool
 
+	// RaytracingTier is the D3D12_RAYTRACING_TIER: 0 without DXR, 10 for
+	// tier 1.0, 11 for tier 1.1, which has inline ray queries.
+	RaytracingTier uint32
+
 	// IsUMA indicates Unified Memory Architecture (integrated GPU).
 	IsUMA bool
 
@@ -177,11 +181,13 @@ func (a *Adapter) queryD3D12Options(device *d3d12.ID3D12Device) {
 	) == nil {
 		a.capabilities.Native16BitShaderOpsSupported = options4.Native16BitShaderOpsSupported != 0
 	}
+	a.queryRaytracingTier(device)
 
 	hal.Logger().Info("dx12: adapter capabilities",
 		"resourceBindingTier", a.capabilities.ResourceBindingTier,
 		"tiledResourcesTier", a.capabilities.TiledResourcesTier,
 		"native16BitShaderOps", a.capabilities.Native16BitShaderOpsSupported,
+		"raytracingTier", a.capabilities.RaytracingTier,
 	)
 }
 
@@ -296,6 +302,9 @@ func (a *Adapter) Features() gputypes.Features {
 		a.capabilities.Native16BitShaderOpsSupported {
 		features |= gputypes.Features(gputypes.FeatureShaderF16)
 	}
+	if a.capabilities.supportsRayQuery() {
+		features |= gputypes.Features(gputypes.FeatureRayQuery)
+	}
 
 	return features | shaderCapabilityFeatures(dxilEnabled())
 }
@@ -314,7 +323,7 @@ func dxilEnabled() bool {
 
 // Capabilities returns detailed adapter capabilities.
 func (a *Adapter) Capabilities() hal.Capabilities {
-	return hal.Capabilities{
+	caps := hal.Capabilities{
 		// DX12 records resource barriers in the command list.
 		RecordsTransitions: true,
 		Limits:             a.limits(),
@@ -324,6 +333,8 @@ func (a *Adapter) Capabilities() hal.Capabilities {
 		},
 		DownlevelCapabilities: gputypes.DefaultDownlevelCapabilities(),
 	}
+	a.capabilities.applyRayQueryLimits(&caps)
+	return caps
 }
 
 // limits returns WebGPU-style limits based on D3D12 capabilities.

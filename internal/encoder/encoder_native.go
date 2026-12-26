@@ -1669,14 +1669,26 @@ func validateBufferTextureRegion(side core.CopySide, texture *resource.Texture, 
 }
 
 // StoragePass tracks all borrowed images through submission. Each
-// resource must be an ordinary, single-subresource storage image.
-func StoragePass[T any](e *CommandEncoder, metal bool, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+// resource must be a single-subresource storage image or DX12 copy source.
+func StoragePass[T any](e *CommandEncoder, metal, dx12 bool, textures []T, unwrap func(T) *resource.Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
 	if e == nil || e.released || e.core == nil || e.locked("StoragePass") || record == nil || len(textures) == 0 {
 		return fmt.Errorf("wgpu: invalid native pass")
 	}
 	raw := e.core.RawEncoder()
 	var recording func() (uintptr, uintptr, uintptr)
-	if metal {
+	required := gputypes.TextureUsageStorageBinding
+	usage := track.TextureUsesStorageWrite
+	if dx12 {
+		interop, ok := raw.(interface {
+			DX12Recording() (uintptr, uintptr, uintptr)
+		})
+		if !ok {
+			return fmt.Errorf("wgpu: native DX12 recording unsupported")
+		}
+		recording = interop.DX12Recording
+		required = gputypes.TextureUsageCopySrc
+		usage = track.TextureUsesCopySrc
+	} else if metal {
 		interop, ok := raw.(interface {
 			MetalRecording() (uintptr, uintptr, uintptr)
 		})
@@ -1701,11 +1713,11 @@ func StoragePass[T any](e *CommandEncoder, metal bool, textures []T, unwrap func
 			return fmt.Errorf("wgpu: missing native image %d", i)
 		}
 		tex := t.CoreTexture()
-		if tex.Device() != e.core.Device() || tex.Usage()&gputypes.TextureUsageStorageBinding == 0 || tex.MipLevelCount() != 1 || tex.SampleCount() != 1 || tex.Size().DepthOrArrayLayers != 1 {
+		if tex.Device() != e.core.Device() || tex.Usage()&required == 0 || tex.MipLevelCount() != 1 || tex.SampleCount() != 1 || tex.Size().DepthOrArrayLayers != 1 {
 			return fmt.Errorf("wgpu: invalid storage image %d", i)
 		}
 		handles[i] = t.ResolveHAL().NativeHandle()
-		uses[i] = copyTextureUsage{texture: t, usage: track.TextureUsesStorageWrite}
+		uses[i] = copyTextureUsage{texture: t, usage: usage}
 	}
 	physical, device, _ := recording()
 	if device == 0 {

@@ -107,6 +107,7 @@ func (d *rayLifetimeDevice) DestroyAccelerationStructure(as hal.AccelerationStru
 type rayPlanDevice struct {
 	rayBuildDevice
 	scratch, addresses []uint64
+	stride             int // size of an instance record, 64 if zero
 }
 
 func (d *rayPlanDevice) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
@@ -123,7 +124,7 @@ func (d *rayPlanDevice) GetAccelerationStructureDeviceAddress(hal.AccelerationSt
 
 func (d *rayPlanDevice) TlasInstanceToBytes(in hal.TlasInstance) []byte {
 	d.addresses = append(d.addresses, in.BlasAddress)
-	return make([]byte, rayInstanceStride)
+	return make([]byte, max(64, d.stride))
 }
 
 type rayPlanQueue struct {

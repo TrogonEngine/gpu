@@ -6,12 +6,12 @@
 package metal
 
 import (
-	"encoding/binary"
-	"math"
+	"runtime"
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
 	"github.com/trogonengine/gpu/internal/hal"
+	"github.com/trogonengine/gpu/internal/hal/metal/mslmap"
 )
 
 // AccelerationStructure implements hal.AccelerationStructure for Metal.
@@ -23,16 +23,24 @@ import (
 type AccelerationStructure struct {
 	raw    ID // id<MTLAccelerationStructure>
 	device *Device
+	// parts are the bottom-level structures the instances of a top-level one
+	// refer to. The records name them by resource ID, which Metal does not
+	// follow: every encoder that traces the scene has to declare them.
+	parts []ID
 }
 
 var _ hal.AccelerationStructure = (*AccelerationStructure)(nil)
 
 // Destroy releases the acceleration structure.
 func (as *AccelerationStructure) Destroy() {
-	if as != nil && as.raw != 0 {
-		Release(as.raw)
-		as.raw = 0
+	if as == nil || as.raw == 0 {
+		return
 	}
+	if as.device != nil {
+		as.device.scenes.Delete(uintptr(as.raw))
+	}
+	Release(as.raw)
+	as.raw, as.parts, as.device = 0, nil, nil
 }
 
 // NativeHandle returns the raw MTLAccelerationStructure handle.
@@ -66,29 +74,6 @@ const (
 	MTLAccelerationStructureInstanceDescriptorTypeMotion   MTLAccelerationStructureInstanceDescriptorType = 2
 	MTLAccelerationStructureInstanceDescriptorTypeIndirect MTLAccelerationStructureInstanceDescriptorType = 3
 )
-
-// --------------------------------------------------------------------------
-// MTLAccelerationStructureInstanceDescriptor (64 bytes)
-// --------------------------------------------------------------------------
-//
-// Metal defines this struct for indirect TLAS instances:
-//
-//	struct MTLAccelerationStructureInstanceDescriptor {
-//	    MTLPackedFloat4x3 transformationMatrix;  // 48 bytes
-//	    uint32_t          options;               // 4 bytes (MTLAccelerationStructureInstanceOptions)
-//	    uint32_t          mask;                  // 4 bytes
-//	    uint32_t          intersectionFunctionTableOffset; // 4 bytes
-//	    uint32_t          accelerationStructureIndex;      // 4 bytes
-//	};
-//
-// Total = 64 bytes.
-//
-// Rust wgpu uses MTLIndirectAccelerationStructureInstanceDescriptor with
-// gpuResourceID and userID fields. The indirect variant is 112 bytes. We use
-// the standard 64-byte layout matching the non-indirect descriptor. The core
-// layer selects the appropriate layout via RawTlasInstanceSize.
-
-const mtlASInstanceDescriptorSize = 64
 
 // --------------------------------------------------------------------------
 // Build sizes query
@@ -191,9 +176,9 @@ func mapInstanceDescriptor(instances *hal.AccelerationStructureInstances) ID {
 	}
 	Retain(desc)
 
-	// Use indirect instance layout (matches Rust wgpu).
+	// The records of tlasInstanceToBytes. The type sets their stride too.
 	_ = MsgSend(desc, Sel("setInstanceDescriptorType:"),
-		uintptr(MTLAccelerationStructureInstanceDescriptorTypeDefault))
+		uintptr(MTLAccelerationStructureInstanceDescriptorTypeIndirect))
 	_ = MsgSend(desc, Sel("setInstanceCount:"), uintptr(instances.Count))
 
 	if instances.Buffer != nil {
@@ -240,6 +225,8 @@ func mapTrianglesDescriptor(triangles []hal.AccelerationStructureTriangles) ID {
 			}
 		}
 		_ = MsgSend(geomDesc, Sel("setVertexStride:"), uintptr(tri.VertexStride))
+		// MTLAttributeFormat has the values of MTLVertexFormat.
+		_ = MsgSend(geomDesc, Sel("setVertexFormat:"), uintptr(vertexFormatToMTL(tri.VertexFormat)))
 
 		// Index buffer
 		if tri.Indices != nil {
@@ -344,60 +331,75 @@ func mapAABBsDescriptor(aabbs []hal.AccelerationStructureAABBs) ID {
 }
 
 // --------------------------------------------------------------------------
-// TlasInstance → backend-packed bytes (64 bytes)
+// Scenes in bind groups
 // --------------------------------------------------------------------------
 
-// tlasInstanceToBytes converts a HAL TlasInstance to Metal's 64-byte
-// MTLAccelerationStructureInstanceDescriptor layout.
-//
-// Layout (little-endian, tightly packed):
-//
-//	[0..48)   MTLPackedFloat4x3 transformationMatrix (column-major)
-//	[48..52)  uint32 options  (MTLAccelerationStructureInstanceOptions, always 0 for now)
-//	[52..56)  uint32 mask
-//	[56..60)  uint32 intersectionFunctionTableOffset
-//	[60..64)  uint32 accelerationStructureIndex
-//
-// The transform is a 3x4 matrix stored column-major in 4 packed float3 columns.
-// HAL TlasInstance.Transform is row-major [m00,m01,m02,m03, m10,m11,m12,m13, m20,m21,m22,m23].
-// Metal expects columns [m00,m10,m20], [m01,m11,m21], [m02,m12,m22], [m03,m13,m23].
-//
-// Reference: Rust wgpu-hal metal/device.rs:2123-2159.
-func tlasInstanceToBytes(instance hal.TlasInstance) []byte {
-	buf := make([]byte, mtlASInstanceDescriptorSize)
+const (
+	mtlResourceUsageRead    = 1 << 0 // MTLResourceUsageRead
+	mtlRenderStageVertex    = 1 << 0 // MTLRenderStageVertex
+	mtlRenderStageFragment  = 1 << 1 // MTLRenderStageFragment
+	setComputeSceneSelector = "setAccelerationStructure:atBufferIndex:"
+)
 
-	// Column 0: [m00, m10, m20]
-	binary.LittleEndian.PutUint32(buf[0:4], math.Float32bits(instance.Transform[0]))
-	binary.LittleEndian.PutUint32(buf[4:8], math.Float32bits(instance.Transform[4]))
-	binary.LittleEndian.PutUint32(buf[8:12], math.Float32bits(instance.Transform[8]))
-	// Column 1: [m01, m11, m21]
-	binary.LittleEndian.PutUint32(buf[12:16], math.Float32bits(instance.Transform[1]))
-	binary.LittleEndian.PutUint32(buf[16:20], math.Float32bits(instance.Transform[5]))
-	binary.LittleEndian.PutUint32(buf[20:24], math.Float32bits(instance.Transform[9]))
-	// Column 2: [m02, m12, m22]
-	binary.LittleEndian.PutUint32(buf[24:28], math.Float32bits(instance.Transform[2]))
-	binary.LittleEndian.PutUint32(buf[28:32], math.Float32bits(instance.Transform[6]))
-	binary.LittleEndian.PutUint32(buf[32:36], math.Float32bits(instance.Transform[10]))
-	// Column 3: [m03, m13, m23]
-	binary.LittleEndian.PutUint32(buf[36:40], math.Float32bits(instance.Transform[3]))
-	binary.LittleEndian.PutUint32(buf[40:44], math.Float32bits(instance.Transform[7]))
-	binary.LittleEndian.PutUint32(buf[44:48], math.Float32bits(instance.Transform[11]))
+// setParts records the bottom-level structures of a scene and makes the scene
+// known to the device: a bind group gets it as a bare handle.
+func (as *AccelerationStructure) setParts(structures []hal.AccelerationStructure) {
+	as.parts = make([]ID, 0, len(structures))
+	for _, s := range structures {
+		if part, ok := s.(*AccelerationStructure); ok && part != nil && part.raw != 0 {
+			as.parts = append(as.parts, part.raw)
+		}
+	}
+	if as.device != nil {
+		as.device.scenes.Store(uintptr(as.raw), as)
+	}
+}
 
-	// options = 0 (MTLAccelerationStructureInstanceOptionNone)
-	binary.LittleEndian.PutUint32(buf[48:52], 0)
+// sceneOf returns the scene behind the handle of a bind group entry.
+func (d *Device) sceneOf(handle uintptr) *AccelerationStructure {
+	if v, ok := d.scenes.Load(handle); ok {
+		return v.(*AccelerationStructure) //nolint:forcetypeassert // setParts stores nothing else
+	}
+	return nil
+}
 
-	// mask
-	binary.LittleEndian.PutUint32(buf[52:56], uint32(instance.Mask))
+// useParts declares the bottom-level structures of a scene to an encoder,
+// which makes them resident and orders the work after their builds. Rust
+// wgpu-hal adds them to a residency set of the command buffer, which leaves
+// that order to the caller. selector is a form of useResources, with the
+// render stages last where it takes them.
+func useParts(encoder ID, parts []ID, selector string, stages ...uintptr) {
+	if encoder == 0 || len(parts) == 0 {
+		return
+	}
+	// The array travels as a uintptr, which keeps nothing in place.
+	var pinner runtime.Pinner
+	pinner.Pin(&parts[0])
+	defer pinner.Unpin()
+	args := append([]uintptr{uintptr(unsafe.Pointer(&parts[0])), uintptr(len(parts)), mtlResourceUsageRead}, stages...)
+	_ = MsgSend(encoder, Sel(selector), args...)
+}
 
-	// intersectionFunctionTableOffset = ShaderBindingTableRecordOffset
-	binary.LittleEndian.PutUint32(buf[56:60], instance.ShaderBindingTableRecordOffset)
-
-	// accelerationStructureIndex — derived from BlasAddress. Metal uses an index
-	// into the instance descriptor's acceleration structure list, not a raw GPU
-	// address. The core layer encodes the BLAS index in BlasAddress.
-	binary.LittleEndian.PutUint32(buf[60:64], uint32(instance.BlasAddress))
-
-	return buf
+// deviceSupportsRayQuery reports whether shaders of every stage can trace
+// rays inline: the Apple6 family, and the Macs that say so for both compute
+// and render stages (Rust wgpu-hal metal/adapter.rs supports_raytracing).
+func deviceSupportsRayQuery(device ID) bool {
+	platform := mslmap.PlatformMacOS
+	if runtime.GOOS == "ios" {
+		platform = mslmap.PlatformIOS
+	}
+	if !rayQuerySystem(platform, operatingSystemVersion()) {
+		return false
+	}
+	if DeviceSupportsFamily(device, MTLGPUFamilyApple6) {
+		return true
+	}
+	for _, name := range []string{"supportsRaytracing", "supportsRaytracingFromRender"} {
+		if sel := Sel(name); !respondsTo(device, sel) || !MsgSendBool(device, sel) {
+			return false
+		}
+	}
+	return true
 }
 
 // --------------------------------------------------------------------------
@@ -469,6 +471,13 @@ func (e *CommandEncoder) buildAccelerationStructures(descriptors []hal.BuildAcce
 		mtlDesc := mapAccelerationStructureDescriptor(desc.Entries, desc.Flags)
 		if mtlDesc == 0 {
 			continue
+		}
+
+		if instances := desc.Entries.Instances; instances != nil {
+			dstAS.setParts(instances.Structures)
+			// A build of its own encoder: this makes it wait for the builds
+			// of the parts, besides making them resident.
+			useParts(encoder, dstAS.parts, "useResources:count:usage:")
 		}
 
 		var scratchBufRaw uintptr

@@ -114,7 +114,8 @@ func newBindGroupAccess(layout []BindGroupLayoutEntry, entries []gputypes.BindGr
 			continue
 		}
 		switch le.Type {
-		case BindingTypeSampler, BindingTypeComparisonSampler:
+		case BindingTypeSampler, BindingTypeComparisonSampler, BindingTypeAccelerationStructure:
+			// Shaders only read a scene. Its builds record their own barriers.
 			continue
 		}
 		entry, ok := findBindGroupEntry(entries, le.Binding)

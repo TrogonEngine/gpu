@@ -212,6 +212,7 @@ func (e *CommandEncoder) BuildAccelerationStructures(descriptors []hal.BuildAcce
 		return
 	}
 	defer list4.Release()
+	e.transitionBuildInputs(descriptors)
 
 	for i := range descriptors {
 		desc := &descriptors[i]
