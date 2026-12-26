@@ -22,6 +22,7 @@ type rayPlacements struct {
 
 type rayPatch struct {
 	slots       []uint32
+	stride      uint64 // size of an instance record in bytes
 	staging     hal.Buffer
 	keep, write []hal.BufferCopy
 }
@@ -63,7 +64,7 @@ func (p *rayPatch) ranges(count uint32) {
 	var next uint64
 	for i := 0; i < len(p.slots); {
 		first := i
-		start := uint64(p.slots[i]) * rayInstanceStride
+		start := uint64(p.slots[i]) * p.stride
 		if start > next {
 			p.keep = append(p.keep, hal.BufferCopy{SrcOffset: next, DstOffset: next, Size: start - next})
 		}
@@ -71,11 +72,11 @@ func (p *rayPatch) ranges(count uint32) {
 		for i < len(p.slots) && p.slots[i] == p.slots[i-1]+1 {
 			i++
 		}
-		size := (uint64(i) - uint64(first)) * rayInstanceStride
-		p.write = append(p.write, hal.BufferCopy{SrcOffset: uint64(first) * rayInstanceStride, DstOffset: start, Size: size})
+		size := (uint64(i) - uint64(first)) * p.stride
+		p.write = append(p.write, hal.BufferCopy{SrcOffset: uint64(first) * p.stride, DstOffset: start, Size: size})
 		next = start + size
 	}
-	if end := uint64(count) * rayInstanceStride; end > next {
+	if end := uint64(count) * p.stride; end > next {
 		p.keep = append(p.keep, hal.BufferCopy{SrcOffset: next, DstOffset: next, Size: end - next})
 	}
 }
@@ -106,7 +107,7 @@ func (b *raySceneBuild) placementBuffer(data []byte, parts []RayGeometry, instan
 	if err != nil {
 		return nil, err
 	}
-	dst, err := b.buffer(uint64(b.instanceCount)*rayInstanceStride, usage|gputypes.BufferUsageCopyDst)
+	dst, err := b.buffer(uint64(b.instanceCount)*b.patch.stride, usage|gputypes.BufferUsageCopyDst)
 	if err != nil {
 		return nil, err
 	}

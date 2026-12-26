@@ -6,7 +6,7 @@ import (
 	"unsafe"
 )
 
-// XeSS must contribute extension names and device features before vkCreate*.
+// Some providers must contribute extension names and device features before vkCreate*.
 // Only opt in during application startup. Serialize creation through the
 // native calls so provider-owned extension lists cannot be freed or mutated.
 var startup struct {
@@ -17,13 +17,15 @@ var startup struct {
 
 // PrepareXeSS enables XeSS requirements for subsequent Vulkan instance/device
 // creation. Call the returned function after device creation, including on failure.
-func PrepareXeSS(path string) (func(), error) {
+func PrepareXeSS(path string) (func(), error) { return prepare(path, "trogon_xess_requirements") }
+
+func prepare(path, symbol string) (func(), error) {
 	startup.Lock()
 	defer startup.Unlock()
 	if startup.lib != nil {
-		return nil, fmt.Errorf("temporalsr: XeSS preparation already active")
+		return nil, fmt.Errorf("temporalsr: a provider is already being prepared")
 	}
-	lib, err := open(path, "trogon_xess_requirements", 0)
+	lib, err := open(path, symbol, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -103,7 +103,7 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 			"bc", features.Contains(gputypes.FeatureTextureCompressionBC),
 		)
 
-		adapters = append(adapters, hal.ExposedAdapter{
+		exposed := hal.ExposedAdapter{
 			Adapter: adapter,
 			Info: gputypes.AdapterInfo{
 				Name:       deviceName,
@@ -181,7 +181,11 @@ func (i *Instance) EnumerateAdapters(surfaceHint hal.Surface) []hal.ExposedAdapt
 				//   TEXTURE_COMPRESSION        — macOS always has BC; iOS has EAC+ASTC
 				DownlevelCapabilities: gputypes.DefaultDownlevelCapabilities(),
 			},
-		})
+		}
+		if deviceSupportsRayQuery(device) {
+			applyRayQuery(&exposed.Features, &exposed.Capabilities)
+		}
+		adapters = append(adapters, exposed)
 	}
 
 	return adapters

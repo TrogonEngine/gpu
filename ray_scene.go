@@ -5,7 +5,11 @@
 
 package wgpu
 
-import "github.com/trogonengine/gpu/internal/device"
+import (
+	"errors"
+	"github.com/trogonengine/gpu/internal/device"
+	"github.com/trogonengine/gpu/internal/resource"
+)
 
 // RayGeometry holds opaque triangles in object space. Each consecutive
 // triple of vertices is one primitive, in shader primitive_index order.
@@ -13,7 +17,8 @@ type RayGeometry struct {
 	Vertices [][3]float32
 	// VertexBuffer optionally supplies GPU-produced float3 positions at a
 	// 16-byte stride instead of Vertices. The storage and BLAS input buffer
-	// must have been written on this queue before building. Supply finite
+	// must have been written on this queue before building, by a submission
+	// or by Queue.WriteBuffer. Supply finite
 	// positions, and serialize updates and Release with scene creation.
 	VertexBuffer             *Buffer
 	FirstVertex, VertexCount uint32
@@ -51,7 +56,7 @@ func (g RayGeometry) unwrap() (device.RayGeometry, error) {
 
 func (i RayInstance) unwrap() device.RayInstance { return device.RayInstance(i) }
 
-// CreateRayScene builds a Vulkan ray-query scene. Request FeatureRayQuery
+// CreateRayScene builds a ray query scene. Request FeatureRayQuery
 // and the adapter's acceleration structure limits when creating the device.
 // This operation enqueues the build on the device queue. Subsequent
 // submissions on that queue can use the returned scene immediately. Run it
@@ -95,7 +100,25 @@ func (d *Device) CreateRayScenePatched(geometry []RayGeometry, instances []RayIn
 }
 
 func (d *Device) buildRayScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32) (*RayScene, error) {
-	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, slots, RayGeometry.unwrap, RayInstance.unwrap)
+	return d.buildTimedScene(geometry, instances, previous, reuse, slots, nil)
+}
+
+// CreateRaySceneTimed records bottom-level construction and top-level
+// construction in timestamp pairs 0..1 and 2..3. Supply a fresh timestamp
+// query set on this device. Use either reuse (cached) or slots (patched).
+// Resolve the queries in a subsequent submission on the same queue.
+func (d *Device) CreateRaySceneTimed(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32, queries *QuerySet) (*RayScene, error) {
+	if d == nil || d.impl == nil {
+		return nil, ErrReleased
+	}
+	if reuse != nil && slots != nil || queries.Type() != QueryTypeTimestamp || queries.Count() < 4 || queries.impl.Device() != d.impl {
+		return nil, errors.New("wgpu: expected four device timestamps and one ray build plan")
+	}
+	return d.buildTimedScene(geometry, instances, previous, reuse, slots, queries.impl)
+}
+
+func (d *Device) buildTimedScene(geometry []RayGeometry, instances []RayInstance, previous *RayScene, reuse, slots []uint32, queries *resource.QuerySet) (*RayScene, error) {
+	scene, err := device.BuildRayScene(d.impl, geometry, instances, raySceneImpl(previous), reuse, slots, queries, RayGeometry.unwrap, RayInstance.unwrap)
 	if err != nil {
 		return nil, err
 	}

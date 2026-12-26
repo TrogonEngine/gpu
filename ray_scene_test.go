@@ -10,7 +10,19 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
+	_ "github.com/trogonengine/gpu/internal/hal/allbackends"
 )
+
+// forEachRayDevice runs f on a device of each native backend with ray queries.
+func forEachRayDevice(t *testing.T, f func(*testing.T, *Device)) {
+	t.Helper()
+	for _, backend := range []struct {
+		name string
+		mask gputypes.Backends
+	}{{"Vulkan", BackendsVulkan}, {"DX12", BackendsDX12}, {"Metal", BackendsMetal}} {
+		t.Run(backend.name, func(t *testing.T) { f(t, rayTestDevice(t, backend.mask)) })
+	}
+}
 
 func raySceneFixture() ([]RayGeometry, []RayInstance) {
 	return []RayGeometry{
@@ -23,14 +35,14 @@ func raySceneFixture() ([]RayGeometry, []RayInstance) {
 		}
 }
 
-func rayTestDevice(t *testing.T) *Device {
+func rayTestDevice(t *testing.T, backends gputypes.Backends) *Device {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("requires Vulkan ray queries")
+		t.Skip("requires hardware ray queries")
 	}
-	inst, err := CreateInstance(&InstanceDescriptor{Backends: gputypes.BackendsVulkan, Flags: gputypes.InstanceFlagsDebug})
+	inst, err := CreateInstance(&InstanceDescriptor{Backends: backends, Flags: gputypes.InstanceFlagsDebug})
 	if err != nil {
-		t.Skipf("Vulkan unavailable: %v", err)
+		t.Skipf("backend unavailable: %v", err)
 	}
 	t.Cleanup(inst.Release)
 	for _, ad := range inst.EnumerateAdapters() {
@@ -49,8 +61,9 @@ func rayTestDevice(t *testing.T) *Device {
 	return nil
 }
 
-func TestRaySceneVulkanBuild(t *testing.T) {
-	d := rayTestDevice(t)
+func TestRaySceneBuild(t *testing.T) { forEachRayDevice(t, testRaySceneBuild) }
+
+func testRaySceneBuild(t *testing.T, d *Device) {
 	g, in := raySceneFixture()
 	for range 3 {
 		scene, err := d.CreateRayScene(g, in)
@@ -64,8 +77,9 @@ func TestRaySceneVulkanBuild(t *testing.T) {
 	}
 }
 
-func TestRaySceneCachedVulkan(t *testing.T) {
-	d := rayTestDevice(t)
+func TestRaySceneCached(t *testing.T) { forEachRayDevice(t, testRaySceneCached) }
+
+func testRaySceneCached(t *testing.T, d *Device) {
 	g, in := raySceneFixture()
 	first, err := d.CreateRayScene(g, in)
 	if err != nil {

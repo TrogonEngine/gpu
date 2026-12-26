@@ -23,6 +23,7 @@ package dx12
 
 import (
 	"fmt"
+	"github.com/trogonengine/gpu/xefg"
 	"runtime"
 	"unsafe"
 
@@ -342,9 +343,10 @@ func (i *Instance) AllowsTearing() bool {
 
 // Surface implements hal.Surface for DirectX 12.
 type Surface struct {
-	instance *Instance
-	hwnd     uintptr
-	device   *Device
+	generation *xefg.Session
+	instance   *Instance
+	hwnd       uintptr
+	device     *Device
 
 	// Swapchain state
 	swapchain                  *dxgi.IDXGISwapChain4
@@ -420,6 +422,7 @@ func (s *Surface) Unconfigure(_ hal.Device) {
 		s.swapchain.Release()
 		s.swapchain = nil
 	}
+	s.releaseGeneration()
 
 	// Release DirectComposition state (must be after swapchain release —
 	// the visual holds a reference to the swap chain via SetContent).
@@ -513,3 +516,12 @@ var (
 	_ hal.Instance = (*Instance)(nil)
 	_ hal.Surface  = (*Surface)(nil)
 )
+
+func (s *Surface) releaseGeneration() {
+	if s.generation != nil {
+		if err := s.generation.Close(); err != nil {
+			hal.Logger().Warn("dx12: XeSS-FG shutdown", "error", err)
+		}
+		s.generation = nil
+	}
+}

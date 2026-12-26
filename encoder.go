@@ -247,11 +247,17 @@ func (e *CommandEncoder) setError(err error) { e.impl.SetError(err) }
 // and storage images in GENERAL layout. Record must restore GENERAL on all
 // images, must not submit, and must leave the command buffer recording.
 func (e *CommandEncoder) VulkanStoragePass(textures []*Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
-	return encoder.StoragePass(e.impl, false, textures, encoderTexture, record)
+	return encoder.StoragePass(e.impl, false, false, textures, encoderTexture, record)
 }
 
 // MetalStoragePass borrows a Metal command buffer and tracked textures
 // between encoders. The provider must not commit the command buffer.
 func (e *CommandEncoder) MetalStoragePass(textures []*Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
-	return encoder.StoragePass(e.impl, true, textures, encoderTexture, record)
+	return encoder.StoragePass(e.impl, true, false, textures, encoderTexture, record)
+}
+
+// DX12CopySourcePass lends the command list and read-only resources in COPY_SOURCE.
+// The callback must restore all resource states and must not submit the list.
+func (e *CommandEncoder) DX12CopySourcePass(textures []*Texture, record func(uintptr, uintptr, uintptr, []uintptr) error) error {
+	return encoder.StoragePass(e.impl, false, true, textures, encoderTexture, record)
 }

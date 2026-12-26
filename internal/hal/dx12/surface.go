@@ -7,6 +7,7 @@ package dx12
 
 import (
 	"fmt"
+	"github.com/trogonengine/gpu/xefg"
 	"os"
 	"unsafe"
 
@@ -92,7 +93,19 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 
 	var swapchain1 *dxgi.IDXGISwapChain1
 
-	if useDComp {
+	hwnd := s.hwnd
+	if useDComp || useDamagePresent {
+		hwnd = 0
+	}
+	session, proxy, attachErr := xefg.Attach(unsafe.Pointer(device.raw), unsafe.Pointer(device.directQueue), unsafe.Pointer(&desc), unsafe.Pointer(s.instance.factory), unsafe.Pointer(&dxgi.IID_IDXGISwapChain1), hwnd)
+	if attachErr != nil {
+		return fmt.Errorf("dx12: XeSS-FG swapchain: %w", attachErr)
+	}
+	switch {
+	case session != nil:
+		s.generation = session
+		swapchain1 = (*dxgi.IDXGISwapChain1)(proxy)
+	case useDComp:
 		// DirectComposition path — create swap chain via CreateSwapChainForComposition
 		// and bind it to a DComp visual tree rooted on the HWND.
 		s.dcomp = &dcompState{}
@@ -120,7 +133,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 			s.dcomp = nil
 			return fmt.Errorf("dx12: DComp bindSwapChain failed: %w", err)
 		}
-	} else {
+	default:
 		// Standard HWND path — swap chain is directly associated with the window.
 		sc, err := s.instance.factory.CreateSwapChainForHwnd(
 			unsafe.Pointer(device.directQueue),
@@ -139,6 +152,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 	swapchain4, err := querySwapChain4(swapchain1)
 	if err != nil {
 		swapchain1.Release()
+		s.releaseGeneration()
 		if s.dcomp != nil {
 			s.dcomp.release()
 			s.dcomp = nil
@@ -179,6 +193,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 	// Create RTVs for back buffers
 	if err := s.createBackBufferRTVs(); err != nil {
 		swapchain4.Release()
+		s.releaseGeneration()
 		s.swapchain = nil
 		if s.dcomp != nil {
 			s.dcomp.release()
@@ -189,6 +204,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 
 	// Verify device is still healthy after swapchain creation.
 	if err := device.checkHealth("createSwapchain"); err != nil {
+		s.Unconfigure(device)
 		return err
 	}
 

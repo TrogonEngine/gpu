@@ -820,7 +820,19 @@ func (q *Queue) Present(surface hal.Surface, _ hal.SurfaceTexture, damageRects [
 			return presentError(q.device.debugStep.Load(), "Present1", err)
 		}
 	} else {
-		if err := dx12Surface.swapchain.Present(syncInterval, presentFlags); err != nil {
+		session := dx12Surface.generation
+		if session != nil {
+			if err := session.BeforePresent(); err != nil {
+				return err
+			}
+		}
+		err := dx12Surface.swapchain.Present(syncInterval, presentFlags)
+		if session != nil {
+			if after := session.AfterPresent(err == nil); err == nil && after != nil {
+				return after
+			}
+		}
+		if err != nil {
 			return presentError(q.device.debugStep.Load(), "Present", err)
 		}
 	}

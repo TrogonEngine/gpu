@@ -671,6 +671,16 @@ type D3D12_FEATURE_DATA_D3D12_OPTIONS4 struct {
 	Native16BitShaderOpsSupported   int32  // BOOL
 }
 
+// D3D12_RAYTRACING_TIER_1_1 is the tier with inline ray queries.
+const D3D12_RAYTRACING_TIER_1_1 = 11
+
+// D3D12_FEATURE_DATA_D3D12_OPTIONS5 describes D3D12 options 5 feature data.
+type D3D12_FEATURE_DATA_D3D12_OPTIONS5 struct {
+	SRVOnlyTiledResourceTier3 int32  // BOOL
+	RenderPassesTier          uint32 // D3D12_RENDER_PASS_TIER
+	RaytracingTier            uint32 // D3D12_RAYTRACING_TIER
+}
+
 // D3D12_FEATURE_DATA_FEATURE_LEVELS describes feature levels.
 type D3D12_FEATURE_DATA_FEATURE_LEVELS struct {
 	NumFeatureLevels         uint32
