@@ -101,10 +101,11 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 	if attachErr != nil {
 		return fmt.Errorf("dx12: XeSS-FG swapchain: %w", attachErr)
 	}
-	if session != nil {
+	switch {
+	case session != nil:
 		s.generation = session
 		swapchain1 = (*dxgi.IDXGISwapChain1)(proxy)
-	} else if useDComp {
+	case useDComp:
 		// DirectComposition path — create swap chain via CreateSwapChainForComposition
 		// and bind it to a DComp visual tree rooted on the HWND.
 		s.dcomp = &dcompState{}
@@ -132,7 +133,7 @@ func (s *Surface) createSwapchain(device *Device, config *hal.SurfaceConfigurati
 			s.dcomp = nil
 			return fmt.Errorf("dx12: DComp bindSwapChain failed: %w", err)
 		}
-	} else {
+	default:
 		// Standard HWND path — swap chain is directly associated with the window.
 		sc, err := s.instance.factory.CreateSwapChainForHwnd(
 			unsafe.Pointer(device.directQueue),

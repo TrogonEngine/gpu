@@ -49,7 +49,7 @@ func (n *native) load(dir, file string, names ...string) (*windows.DLL, error) {
 //go:uintptrescapes
 func (n *native) call(name string, args ...uintptr) error {
 	result, _, _ := n.fn[name].Call(args...)
-	if v := int32(result); v < 0 || v == 4 || v == 6 {
+	if v := int32(result); v < 0 || v == 4 || v == 6 { // #nosec G115 -- both SDKs return signed 32-bit status in the low half of the Windows return register
 		return fmt.Errorf("xefg: %s returned %d", name, v)
 	}
 	return nil
@@ -75,33 +75,33 @@ func open(dir string, device, queue, desc, factory, iid unsafe.Pointer, hwnd uin
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = n.call("xellD3D12CreateContext", uintptr(device), uintptr(unsafe.Pointer(&n.ll))); err != nil {
+	if err := n.call("xellD3D12CreateContext", uintptr(device), uintptr(unsafe.Pointer(&n.ll))); err != nil { // #nosec G103 -- XeLL writes a single opaque handle before returning
 		return nil, nil, err
 	}
 	mode := [2]uint32{0, 1}
-	if err = n.call("xellSetSleepMode", n.ll, uintptr(unsafe.Pointer(&mode))); err != nil {
+	if err := n.call("xellSetSleepMode", n.ll, uintptr(unsafe.Pointer(&mode))); err != nil { // #nosec G103 -- XeLL reads two inline uint32 mode fields during the call
 		return nil, nil, err
 	}
-	if err = n.call("xefgSwapChainD3D12CreateContext", uintptr(device), uintptr(unsafe.Pointer(&n.fg))); err != nil {
+	if err := n.call("xefgSwapChainD3D12CreateContext", uintptr(device), uintptr(unsafe.Pointer(&n.fg))); err != nil { // #nosec G103 -- XeSS writes a single opaque handle before returning
 		return nil, nil, err
 	}
-	if err = n.call("xefgSwapChainSetLatencyReduction", n.fg, n.ll); err != nil {
+	if err := n.call("xefgSwapChainSetLatencyReduction", n.fg, n.ll); err != nil {
 		return nil, nil, err
 	}
 	// The renderer supplies a matching pre-UI color image. The proxy sees
 	// the composed backbuffer on Present and handles pacing and UI separation.
 	p := initParams{MaxFrames: 1, CreateMask: 1, VisibleMask: 1, UI: 4}
-	if err = n.call("xefgSwapChainD3D12InitFromSwapChainDesc", n.fg, hwnd, uintptr(desc), 0, uintptr(queue), uintptr(factory), uintptr(unsafe.Pointer(&p))); err != nil {
+	if err := n.call("xefgSwapChainD3D12InitFromSwapChainDesc", n.fg, hwnd, uintptr(desc), 0, uintptr(queue), uintptr(factory), uintptr(unsafe.Pointer(&p))); err != nil { // #nosec G103 -- the SDK reads the size-checked initParams during swapchain creation
 		return nil, nil, err
 	}
-	if err = n.call("xefgSwapChainSetUiCompositionState", n.fg, 1); err != nil {
+	if err := n.call("xefgSwapChainSetUiCompositionState", n.fg, 1); err != nil {
 		return nil, nil, err
 	}
-	if err = n.enable(false); err != nil {
+	if err := n.enable(false); err != nil {
 		return nil, nil, err
 	}
 	var proxy unsafe.Pointer
-	if err = n.call("xefgSwapChainD3D12GetSwapChainPtr", n.fg, uintptr(iid), uintptr(unsafe.Pointer(&proxy))); err != nil {
+	if err := n.call("xefgSwapChainD3D12GetSwapChainPtr", n.fg, uintptr(iid), uintptr(unsafe.Pointer(&proxy))); err != nil { // #nosec G103 -- the out parameter receives one COM interface pointer
 		return nil, nil, err
 	}
 	if proxy == nil {
@@ -127,7 +127,7 @@ func (n *native) presentID(id uint32) error {
 }
 func (n *native) status() (Status, error) {
 	var st Status
-	err := n.call("xefgSwapChainGetLastPresentStatus", n.fg, uintptr(unsafe.Pointer(&st)))
+	err := n.call("xefgSwapChainGetLastPresentStatus", n.fg, uintptr(unsafe.Pointer(&st))) // #nosec G103 -- the SDK writes one size-checked status record
 	return st, err
 }
 func (n *native) tag(id uint32, cmd uintptr, in Inputs) error {
@@ -137,11 +137,11 @@ func (n *native) tag(id uint32, cmd uintptr, in Inputs) error {
 		if i == 0 {
 			d.Width, d.Height = in.Width, in.Height
 		}
-		if err := n.call("xefgSwapChainD3D12TagFrameResource", n.fg, cmd, uintptr(id), uintptr(unsafe.Pointer(&d))); err != nil {
+		if err := n.call("xefgSwapChainD3D12TagFrameResource", n.fg, cmd, uintptr(id), uintptr(unsafe.Pointer(&d))); err != nil { // #nosec G103 -- the SDK copies the size-checked resource record while recording
 			return err
 		}
 	}
-	return n.call("xefgSwapChainTagFrameConstants", n.fg, uintptr(id), uintptr(unsafe.Pointer(&in.Constants)))
+	return n.call("xefgSwapChainTagFrameConstants", n.fg, uintptr(id), uintptr(unsafe.Pointer(&in.Constants))) // #nosec G103 -- the SDK copies the inline frame constants during this call
 }
 func (n *native) close() error {
 	var err error

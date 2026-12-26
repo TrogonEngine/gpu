@@ -109,7 +109,11 @@ func (l *Library) Reconstruct(f *fsr3.Frame, guides [3]uint64, view, projection 
 		Guides           [3]uint64
 		View, Projection [16]float32
 	}{*f, guides, view, projection}
-	err := l.invoke(unsafe.Pointer(&data), uint64(unsafe.Sizeof(data)), l.instance)
+	// Match the layout of Reconstruction in the DLSS bridge before passing it to C.
+	if unsafe.Sizeof(data) != 336 || unsafe.Offsetof(data.Guides) != 184 || unsafe.Offsetof(data.View) != 208 || unsafe.Offsetof(data.Projection) != 272 {
+		return fmt.Errorf("temporalsr: unexpected reconstruction frame layout")
+	}
+	err := l.invoke(unsafe.Pointer(&data), uint64(unsafe.Sizeof(data)), l.instance) // #nosec G103 -- synchronous call borrows the layout-checked frame and inline arrays
 	*f = data.Base
 	return err
 }

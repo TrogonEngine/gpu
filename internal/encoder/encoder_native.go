@@ -1678,7 +1678,8 @@ func StoragePass[T any](e *CommandEncoder, metal, dx12 bool, textures []T, unwra
 	var recording func() (uintptr, uintptr, uintptr)
 	required := gputypes.TextureUsageStorageBinding
 	usage := track.TextureUsesStorageWrite
-	if dx12 {
+	switch {
+	case dx12:
 		interop, ok := raw.(interface {
 			DX12Recording() (uintptr, uintptr, uintptr)
 		})
@@ -1688,7 +1689,7 @@ func StoragePass[T any](e *CommandEncoder, metal, dx12 bool, textures []T, unwra
 		recording = interop.DX12Recording
 		required = gputypes.TextureUsageCopySrc
 		usage = track.TextureUsesCopySrc
-	} else if metal {
+	case metal:
 		interop, ok := raw.(interface {
 			MetalRecording() (uintptr, uintptr, uintptr)
 		})
@@ -1696,7 +1697,7 @@ func StoragePass[T any](e *CommandEncoder, metal, dx12 bool, textures []T, unwra
 			return fmt.Errorf("wgpu: native Metal recording unsupported")
 		}
 		recording = interop.MetalRecording
-	} else {
+	default:
 		interop, ok := raw.(interface {
 			VulkanRecording() (uintptr, uintptr, uintptr)
 		})
