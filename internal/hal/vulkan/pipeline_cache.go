@@ -73,7 +73,8 @@ func (d *Device) initPipelineCache(props *vk.PhysicalDeviceProperties) {
 	}
 
 	d.pipelineCache = cache
-	if len(initialData) > 0 {
+	if createInfo.InitialDataSize > 0 {
+		d.pipelineCacheSaved = pipelinecache.DigestOf(initialData)
 		hal.Logger().Info("vulkan: restored pipeline cache from disk",
 			"path", cachePath,
 			"bytes", len(initialData),
@@ -81,7 +82,8 @@ func (d *Device) initPipelineCache(props *vk.PhysicalDeviceProperties) {
 	}
 }
 
-// savePipelineCache persists the VkPipelineCache blob to disk.
+// savePipelineCache persists the VkPipelineCache blob to disk. The blob can reach
+// hundreds of megabytes, so a device that compiled nothing new writes nothing.
 func (d *Device) savePipelineCache() {
 	if d.pipelineCache == 0 || d.pipelineCachePath == "" {
 		return
@@ -104,6 +106,10 @@ func (d *Device) savePipelineCache() {
 		return
 	}
 	data = data[:size]
+	digest := pipelinecache.DigestOf(data)
+	if digest == d.pipelineCacheSaved {
+		return
+	}
 
 	if err := pipelinecache.SaveBlob(d.pipelineCachePath, data); err != nil {
 		hal.Logger().Warn("vulkan: failed to save pipeline cache",
@@ -112,6 +118,7 @@ func (d *Device) savePipelineCache() {
 		)
 		return
 	}
+	d.pipelineCacheSaved = digest
 	hal.Logger().Info("vulkan: saved pipeline cache to disk",
 		"path", d.pipelineCachePath,
 		"bytes", len(data),
@@ -127,4 +134,5 @@ func (d *Device) destroyPipelineCache() {
 	d.cmds.DestroyPipelineCache(d.handle, d.pipelineCache, nil)
 	d.pipelineCache = 0
 	d.pipelineCachePath = ""
+	d.pipelineCacheSaved = pipelinecache.Digest{}
 }

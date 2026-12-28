@@ -20,6 +20,7 @@ import (
 	"github.com/trogonengine/gpu/internal/hal/computehazard"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/memory"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"github.com/trogonengine/gpu/internal/pipelinecache"
 	"github.com/trogonengine/gpu/internal/shaderir"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/ir"
@@ -84,6 +85,7 @@ type Device struct {
 	renderPassCache             *RenderPassCache     // Cache for VkRenderPass and VkFramebuffer objects
 	pipelineCache               vk.PipelineCache     // Driver-compiled ISA cache (#331)
 	pipelineCachePath           string               // Disk path for pipeline cache persistence
+	pipelineCacheSaved          pipelinecache.Digest // Cache contents already on disk
 	shaderWords                 shaderWordCache
 	spirvOptions                spirv.Options       // naga SPIR-V options for this device (naga_options.go)
 	subgroupStages              vk.ShaderStageFlags // VkPhysicalDeviceSubgroupProperties::supportedStages

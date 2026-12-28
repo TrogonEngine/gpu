@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   device-scoped `PopErrorScope` and the device-lost/uncaptured-error callbacks stay with go-webgpu/webgpu v0.6.0;
   the rust-leg error-source gap stays tracked as P1-API-044.
 
+### Fixed
+
+- **Vulkan: the pipeline cache is written only when it changed.** Every device used to rewrite the whole file when it
+  was destroyed, even with nothing new in it. The file can reach hundreds of megabytes, so test runs that open many
+  devices wrote terabytes to the disk.
+
 The following release notes describe upstream versions. TrogonEngine keeps its own module path, dependency pins and Go requirement.
 
 ## [0.35.12] - 2026-12-16
