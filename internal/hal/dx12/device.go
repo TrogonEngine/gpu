@@ -102,6 +102,7 @@ type Device struct {
 	// has no resource bindings. This is lazily created on first use and shared
 	// across all pipelines that don't provide an explicit PipelineLayout.
 	emptyRootSignature *d3d12.ID3D12RootSignature
+	closestHits        closestHitPipeline
 
 	// Debug info queue for validation messages (nil when debug layer is off).
 	infoQueue *d3d12.ID3D12InfoQueue
@@ -960,6 +961,7 @@ func isIgnoredDebugMessage(severity d3d12.D3D12MessageSeverity, id int32) bool {
 
 // cleanup releases all device resources without clearing the finalizer.
 func (d *Device) cleanup() {
+	d.closestHits.destroy()
 	// Drain any remaining debug messages before releasing resources.
 	d.DrainDebugMessages()
 

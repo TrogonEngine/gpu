@@ -293,6 +293,9 @@ func (c *Commands) LoadDevice(device Device) error {
 	c.cmdBuildAccelerationStructuresKHR = GetDeviceProcAddr(device, "vkCmdBuildAccelerationStructuresKHR")
 	c.cmdCopyAccelerationStructureKHR = GetDeviceProcAddr(device, "vkCmdCopyAccelerationStructureKHR")
 	c.cmdWriteAccelerationStructuresPropertiesKHR = GetDeviceProcAddr(device, "vkCmdWriteAccelerationStructuresPropertiesKHR")
+	c.createRayTracingPipelinesKHR = GetDeviceProcAddr(device, "vkCreateRayTracingPipelinesKHR")
+	c.getRayTracingShaderGroupHandlesKHR = GetDeviceProcAddr(device, "vkGetRayTracingShaderGroupHandlesKHR")
+	c.cmdTraceRaysKHR = GetDeviceProcAddr(device, "vkCmdTraceRaysKHR")
 
 	// VK_KHR_fragment_shading_rate, nil unless the device enabled it.
 	c.cmdSetFragmentShadingRateKHR = GetDeviceProcAddr(device, "vkCmdSetFragmentShadingRateKHR")
