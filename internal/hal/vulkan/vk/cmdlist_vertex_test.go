@@ -16,10 +16,21 @@ func TestCmdListVertexPair(t *testing.T) {
 	l.BindVertexBuffer(4, 4, 9, 64)
 	c := l.chunks[0]
 	b := l.prepareBatch()
+	ptr := func(i int) uintptr { return uintptr(unsafe.Pointer(&c.data[i])) }
+	if !pairVertexBindings {
+		if len(b) != 3 || c.used != 6 || [6]uint64(c.data[:6]) != [6]uint64{5, 1 << 35, 7, 1 << 34, 9, 64} {
+			t.Fatal("default mode must preserve each vertex binding", b)
+		}
+		for i := range b {
+			if b[i].Args != [8]uintptr{4, uintptr(2 + i), 1, ptr(2 * i), ptr(2*i + 1)} {
+				t.Fatal("wrong single binding", b[i])
+			}
+		}
+		return
+	}
 	if len(b) != 2 || c.used != 6 || [6]uint64(c.data[:6]) != [6]uint64{5, 7, 1 << 35, 1 << 34, 9, 64} {
 		t.Fatalf("unexpected vertex batch with %d records, %d words, %v", len(b), c.used, c.data[:6])
 	}
-	ptr := func(i int) uintptr { return uintptr(unsafe.Pointer(&c.data[i])) }
 	if b[0].Args != [8]uintptr{4, 2, 2, ptr(0), ptr(2)} || b[1].Args != [8]uintptr{4, 4, 1, ptr(4), ptr(5)} {
 		t.Fatal("wrong slot count or offset argument", b)
 	}
@@ -54,7 +65,7 @@ func TestCmdListVertexPairBoundaries(t *testing.T) {
 			}
 			l.BindVertexBuffer(tc.cb, tc.slot, 12, 128)
 			c := l.chunks[0]
-			if c.n != want || c.recs[0].args[1] != 1 || c.recs[want-1].args[1] != 1 || c.data[1] != 64 {
+			if c.n != want || c.data[1] != 64 || (pairVertexBindings && (c.recs[0].args[1] != 1 || c.recs[want-1].args[1] != 1)) {
 				t.Fatalf("combined across boundary, records %d", c.n)
 			}
 		})

@@ -304,7 +304,8 @@ func (l *CmdList) BindDescriptorSet(cb CommandBuffer, bindPoint PipelineBindPoin
 	r.args = [7]uint64{uint64(uint32(bindPoint)), uint64(layout), uint64(index), uint64(len(dynamicOffsets))}
 }
 
-// BindVertexBuffer records adjacent mesh and instance bindings together
+// BindVertexBuffer calls or records vkCmdBindVertexBuffers. With the
+// trogon_vertex_pairs tag, adjacent bindings share a recorded call
 // when the second slot immediately follows the first. Never look past a
 // command, a chunk boundary or the end of the available data arena.
 func (l *CmdList) BindVertexBuffer(cb CommandBuffer, binding uint32, buffer Buffer, offset DeviceSize) {
@@ -314,22 +315,27 @@ func (l *CmdList) BindVertexBuffer(cb CommandBuffer, binding uint32, buffer Buff
 		l.cmds.CmdBindVertexBuffers(cb, binding, 1, &d.buffer, &d.offset)
 		return
 	}
-	c := l.chunks[l.cur]
-	if c.n > 0 && c.used+2 <= len(c.data) {
-		prev := &c.recs[c.n-1]
-		if prev.op == opBindVertexBuffer && prev.cb == cb && prev.args[1] == 1 && prev.args[0]+1 == uint64(binding) {
-			// Vulkan expects separate contiguous arrays of handles and
-			// byte offsets. Slide the first offset behind the new handle.
-			i := c.used
-			c.data[i-1], c.data[i], c.data[i+1] = uint64(buffer), c.data[i-1], uint64(offset)
-			c.used += 2
-			prev.args[1] = 2
-			return
+	if pairVertexBindings {
+		c := l.chunks[l.cur]
+		if c.n > 0 && c.used+2 <= len(c.data) {
+			prev := &c.recs[c.n-1]
+			if prev.op == opBindVertexBuffer && prev.cb == cb && prev.args[1] == 1 && prev.args[0]+1 == uint64(binding) {
+				// Vulkan expects separate contiguous arrays of handles and
+				// byte offsets. Slide the first offset behind the new handle.
+				i := c.used
+				c.data[i-1], c.data[i], c.data[i+1] = uint64(buffer), c.data[i-1], uint64(offset)
+				c.used += 2
+				prev.args[1] = 2
+				return
+			}
 		}
 	}
 	r, data := l.record(opBindVertexBuffer, cb, 2)
 	data[0], data[1] = uint64(buffer), uint64(offset)
-	r.args = [7]uint64{uint64(binding), 1}
+	r.args = [7]uint64{uint64(binding)}
+	if pairVertexBindings {
+		r.args[1] = 1
+	}
 }
 
 // BindIndexBuffer calls or records vkCmdBindIndexBuffer.
