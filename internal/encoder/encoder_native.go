@@ -407,9 +407,8 @@ func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPas
 	return pass, nil
 }
 
-// BeginRenderPassInto is BeginRenderPass recording the pass into pass, which
-// the caller allocated (with its own pass wrapper, for one allocation) and
-// must not have used.
+// BeginRenderPassInto is BeginRenderPass recording the pass into pass, either
+// fresh storage or a previous, ended pass of this encoder.
 func (e *CommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *RenderPassEncoder) error {
 	if e.released {
 		return core.ErrReleased
@@ -427,13 +426,13 @@ func (e *CommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *R
 		coreDesc = e.passConversionFor().convertDesc(desc)
 	}
 
-	corePass, err := e.core.BeginRenderPass(coreDesc)
+	corePass, err := e.core.BeginRenderPassInto(coreDesc, pass.core)
 	if err != nil {
 		return err
 	}
 
 	e.renderPassID++
-	pass.core, pass.encoder, pass.test, pass.passID = corePass, e, e.test, e.renderPassID
+	*pass = RenderPassEncoder{core: corePass, encoder: e, test: e.test, passID: e.renderPassID}
 	if e.test != nil {
 		label := ""
 		var loadOps []gputypes.LoadOp
@@ -463,6 +462,11 @@ func (e *CommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *R
 
 // BeginComputePass starts recording a compute pass on this encoder.
 func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*ComputePassEncoder, error) {
+	return e.BeginComputePassInto(desc, nil)
+}
+
+// BeginComputePassInto optionally reuses an ended pass of this encoder.
+func (e *CommandEncoder) BeginComputePassInto(desc *ComputePassDescriptor, pass *ComputePassEncoder) (*ComputePassEncoder, error) {
 	if e.released {
 		return nil, core.ErrReleased
 	}
@@ -483,7 +487,10 @@ func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*Compute
 		}
 	}
 
-	corePass, err := e.core.BeginComputePass(coreDesc)
+	if pass == nil {
+		pass = new(ComputePassEncoder)
+	}
+	corePass, err := e.core.BeginComputePassInto(coreDesc, pass.core)
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +498,7 @@ func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*Compute
 	if desc != nil && desc.TimestampWrites != nil && desc.TimestampWrites.QuerySet != nil {
 		e.trackQuerySet(desc.TimestampWrites.QuerySet)
 	}
-	pass := &ComputePassEncoder{core: corePass, encoder: e, test: e.test}
+	*pass = ComputePassEncoder{core: corePass, encoder: e, test: e.test}
 	if e.test != nil {
 		label := ""
 		if desc != nil {
