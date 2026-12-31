@@ -105,7 +105,7 @@ func (d *Device) EncodeRayBatch(enc hal.CommandEncoder, b hal.RayBatch) (func(),
 		return nil, err
 	}
 	release := func() { d.DestroyBuffer(table) }
-	if err = b.WriteFreshBuffer(table, 0, p.table); err != nil {
+	if err := b.WriteFreshBuffer(table, 0, p.table); err != nil {
 		return release, err
 	}
 	scene := d.GetAccelerationStructureDeviceAddress(b.Scene)
@@ -122,6 +122,6 @@ func (d *Device) EncodeRayBatch(enc hal.CommandEncoder, b hal.RayBatch) (func(),
 	})
 	e.cmdList.SetComputeRootSignature(p.root)
 	list.DispatchRays(p.state, base, scene, rays, hits, b.Count)
-	e.CopyBufferToBuffer(b.Hits, b.Readback, []hal.BufferCopy{{Size: uint64(b.Count) * 16}})
+	e.CopyBufferToBuffer(b.Hits, b.Readback, []hal.BufferCopy{{Size: uint64(b.Count) * hal.RayHitBytes}})
 	return release, nil
 }

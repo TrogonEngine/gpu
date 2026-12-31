@@ -67,8 +67,9 @@ func (d *ID3D12Device5) CreateTrianglePipeline(root *ID3D12RootSignature, dxil [
 	return state, nil
 }
 
+// Release returns a diagnostic reference count in COM. It has no HRESULT.
 func (s *ID3D12StateObject) Release() {
-	syscall.SyscallN(s.vtbl.release, uintptr(unsafe.Pointer(s)))
+	_, _, _ = syscall.SyscallN(s.vtbl.release, uintptr(unsafe.Pointer(s)))
 }
 
 // ShaderTable copies the identifiers while ID3D12StateObjectProperties
@@ -79,7 +80,9 @@ func (s *ID3D12StateObject) ShaderTable() ([]byte, error) {
 	if int32(hr) < 0 || props == nil {
 		return nil, fmt.Errorf("d3d12: ID3D12StateObjectProperties: HRESULT %#x", uint32(hr))
 	}
-	defer syscall.SyscallN(props.vtbl.release, uintptr(unsafe.Pointer(props)))
+	defer func() {
+		_, _, _ = syscall.SyscallN(props.vtbl.release, uintptr(unsafe.Pointer(props)))
+	}()
 	table := make([]byte, 192)
 	for i, name := range [...]string{"Generate", "Miss", "Triangles"} {
 		export, _ := syscall.UTF16PtrFromString(name)
@@ -102,13 +105,15 @@ type rayDispatchDesc struct {
 // DispatchRays binds the global t0, t1 and u0 root descriptors and launches
 // one ray per input. The caller sets the global compute root signature.
 func (c *ID3D12GraphicsCommandList4) DispatchRays(state *ID3D12StateObject, table, scene, rays, hits uint64, count uint32) {
+	// These ID3D12GraphicsCommandList4 methods return void and do not
+	// define a Win32 last error.
 	self := uintptr(unsafe.Pointer(c))
-	syscall.SyscallN(c.vtbl.SetComputeRootShaderResourceView, self, 0, uintptr(scene))
-	syscall.SyscallN(c.vtbl.SetComputeRootShaderResourceView, self, 1, uintptr(rays))
-	syscall.SyscallN(c.vtbl.SetComputeRootUnorderedAccessView, self, 2, uintptr(hits))
-	syscall.SyscallN(c.vtbl.SetPipelineState1, self, uintptr(unsafe.Pointer(state)))
+	_, _, _ = syscall.SyscallN(c.vtbl.SetComputeRootShaderResourceView, self, 0, uintptr(scene))
+	_, _, _ = syscall.SyscallN(c.vtbl.SetComputeRootShaderResourceView, self, 1, uintptr(rays))
+	_, _, _ = syscall.SyscallN(c.vtbl.SetComputeRootUnorderedAccessView, self, 2, uintptr(hits))
+	_, _, _ = syscall.SyscallN(c.vtbl.SetPipelineState1, self, uintptr(unsafe.Pointer(state)))
 	desc := rayDispatchDesc{generation: [2]uint64{table, 32}, miss: [3]uint64{table + 64, 32, 32}, hit: [3]uint64{table + 128, 32, 32}, width: count, height: 1, depth: 1}
-	syscall.SyscallN(c.vtbl.DispatchRays, self, uintptr(unsafe.Pointer(&desc)))
+	_, _, _ = syscall.SyscallN(c.vtbl.DispatchRays, self, uintptr(unsafe.Pointer(&desc)))
 }
 
 // Check the native ABI at cross-compile time.

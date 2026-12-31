@@ -766,15 +766,15 @@ func InitSignatures() error {
 	}
 
 	// === Ray tracing signatures ===
-	if err = ffi.PrepareCallInterface(&sigCreateRayPipeline, types.DefaultCall, resultRet,
+	if err := ffi.PrepareCallInterface(&sigCreateRayPipeline, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, ptr, ptr, ptr}); err != nil {
 		return err
 	}
-	if err = ffi.PrepareCallInterface(&sigRayHandles, types.DefaultCall, resultRet,
+	if err := ffi.PrepareCallInterface(&sigRayHandles, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u32, u64, ptr}); err != nil {
 		return err
 	}
-	if err = ffi.PrepareCallInterface(&sigTraceRays, types.DefaultCall, voidRet,
+	if err := ffi.PrepareCallInterface(&sigTraceRays, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr, ptr, ptr, u32, u32, u32}); err != nil {
 		return err
 	}

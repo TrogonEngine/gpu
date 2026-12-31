@@ -71,7 +71,7 @@ func (d *Device) EncodeRayBatch(enc hal.CommandEncoder, b hal.RayBatch) (func(),
 		return release, errors.New("vulkan: invalid ray buffer address")
 	}
 	tables := fillRayTables(data, p.handles, base, stride, uint64(d.rayPipeline.ShaderGroupBaseAlignment), addresses)
-	if err = b.WriteFreshBuffer(sbt, 0, data); err != nil {
+	if err := b.WriteFreshBuffer(sbt, 0, data); err != nil {
 		return release, err
 	}
 	e.flushHeld()
@@ -81,11 +81,11 @@ func (d *Device) EncodeRayBatch(enc hal.CommandEncoder, b hal.RayBatch) (func(),
 	}
 	barrier(vk.PipelineStageAccelerationStructureBuildBitKhr, vk.PipelineStageRayTracingShaderBitKhr, vk.AccessAccelerationStructureWriteBitKhr, vk.AccessAccelerationStructureReadBitKhr)
 	d.cmds.CmdBindPipeline(e.active, vk.PipelineBindPointRayTracingKhr, p.pipeline)
-	if err = d.cmds.CmdTraceRaysKHR(e.active, &tables, b.Count, 1, 1); err != nil {
+	if err := d.cmds.CmdTraceRaysKHR(e.active, &tables, b.Count, 1, 1); err != nil {
 		return release, err
 	}
 	barrier(vk.PipelineStageRayTracingShaderBitKhr, vk.PipelineStageTransferBit, vk.AccessShaderWriteBit, vk.AccessTransferReadBit)
-	e.CopyBufferToBuffer(b.Hits, b.Readback, []hal.BufferCopy{{Size: uint64(b.Count) * 16}})
+	e.CopyBufferToBuffer(b.Hits, b.Readback, []hal.BufferCopy{{Size: uint64(b.Count) * hal.RayHitBytes}})
 	barrier(vk.PipelineStageTransferBit, vk.PipelineStageHostBit, vk.AccessTransferWriteBit, vk.AccessHostReadBit)
 	return release, nil
 }

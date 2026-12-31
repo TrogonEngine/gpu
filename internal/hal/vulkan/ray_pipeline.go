@@ -4,9 +4,10 @@ package vulkan
 
 import (
 	_ "embed"
-	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"sync"
 	"unsafe"
+
+	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 )
 
 //go:generate glslc --target-env=vulkan1.2 -O rays/closest.rgen -o rays/closest.rgen.spv
@@ -51,6 +52,15 @@ func (p *closestHitPipeline) init(d *Device) error {
 		return mapVulkanResult("ray pipeline layout", r)
 	}
 	var stages [3]vk.PipelineShaderStageCreateInfo
+	// Keep modules alive through pipeline creation. If a later module
+	// fails, only the successfully initialized stages need cleanup.
+	defer func() {
+		for _, stage := range stages {
+			if stage.Module != 0 {
+				d.cmds.DestroyShaderModule(d.handle, stage.Module, nil)
+			}
+		}
+	}()
 	var groups [3]vk.RayTracingShaderGroupCreateInfoKHR
 	kinds := [3]vk.ShaderStageFlagBits{vk.ShaderStageRaygenBitKhr, vk.ShaderStageMissBitKhr, vk.ShaderStageClosestHitBitKhr}
 	const unused = ^uint32(0)
@@ -60,7 +70,6 @@ func (p *closestHitPipeline) init(d *Device) error {
 		if r := d.cmds.CreateShaderModule(d.handle, &module, nil, &shader); r != vk.Success {
 			return mapVulkanResult("ray shader module", r)
 		}
-		defer d.cmds.DestroyShaderModule(d.handle, shader, nil)
 		stages[i] = vk.PipelineShaderStageCreateInfo{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: kinds[i], Module: shader, PName: uintptr(unsafe.Pointer(&closestEntry[0]))}
 		groups[i] = vk.RayTracingShaderGroupCreateInfoKHR{SType: vk.StructureTypeRayTracingShaderGroupCreateInfoKhr, Type: vk.RayTracingShaderGroupTypeGeneralKhr, GeneralShader: uint32(i), ClosestHitShader: unused, AnyHitShader: unused, IntersectionShader: unused}
 	}
