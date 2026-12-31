@@ -87,7 +87,7 @@ func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool
 		dst.Args[6], dst.Args[7] = uintptr(a[3]), offsets
 	case opBindVertexBuffer:
 		dst.Fn = c.cmdBindVertexBuffers
-		setBatchArgs(dst, cb, uintptr(a[0]), 1, ptr(r.data), ptr(r.data+1), 0, 0)
+		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), ptr(r.data), ptr(r.data+uint32(a[1])), 0, 0)
 	case opBindIndexBuffer:
 		dst.Fn = c.cmdBindIndexBuffer
 		setBatchArgs(dst, cb, uintptr(a[0]), uintptr(a[1]), uintptr(a[2]), 0, 0, 0)
