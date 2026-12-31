@@ -142,6 +142,7 @@ type Device struct {
 	// creation (VK_KHR_acceleration_structure + VK_KHR_ray_query).
 	rayQuery    bool
 	rayPipeline *vk.PhysicalDeviceRayTracingPipelinePropertiesKHR
+	closestHits closestHitPipeline
 
 	// scratchBufferAlignment is minAccelerationStructureScratchOffsetAlignment.
 	// Vulkan has no usage bit for scratch buffers, so CreateBuffer raises the
@@ -2015,6 +2016,7 @@ func (d *Device) Destroy() {
 	defer d.life.Unlock()
 
 	d.spareList.Store(nil)
+	d.closestHits.destroy(d)
 
 	// Destroy unified fence (timeline semaphore or fencePool).
 	if d.timelineFence != nil {
