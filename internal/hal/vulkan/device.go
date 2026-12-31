@@ -408,12 +408,16 @@ func (d *Device) MaxStagingBufferSize() uint64 {
 
 // CreateBuffer creates a GPU buffer.
 func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
+	return d.createNativeBuffer(desc, 0)
+}
+
+func (d *Device) createNativeBuffer(desc *hal.BufferDescriptor, extra vk.BufferUsageFlags) (hal.Buffer, error) {
 	if desc == nil {
 		return nil, fmt.Errorf("BUG: buffer descriptor is nil in Vulkan.CreateBuffer — core validation gap")
 	}
 
 	// Convert usage flags
-	vkUsage := bufferUsageToVk(desc.Usage)
+	vkUsage := bufferUsageToVk(desc.Usage) | extra
 
 	// Create VkBuffer (without memory)
 	createInfo := vk.BufferCreateInfo{
