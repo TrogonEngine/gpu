@@ -23,6 +23,7 @@ const (
 	extDeferredHostOperations = "VK_KHR_deferred_host_operations"
 	extAccelerationStructure  = "VK_KHR_acceleration_structure"
 	extRayQuery               = "VK_KHR_ray_query"
+	extRayPipeline            = "VK_KHR_ray_tracing_pipeline"
 )
 
 // rayQueryDeviceExtensions are the extensions Open enables when
@@ -80,6 +81,13 @@ func (s *extendedFeatureSupport) chainRayQueryFeatures(next **uintptr) **uintptr
 	*next = (*uintptr)(unsafe.Pointer(s.accelerationStructure))
 	next = &s.accelerationStructure.PNext
 	*next = (*uintptr)(unsafe.Pointer(s.rayQueryFeatures))
+	if s.extensions[extRayPipeline] {
+		s.rayPipelineFeatures = &vk.PhysicalDeviceRayTracingPipelineFeaturesKHR{
+			SType: vk.StructureTypePhysicalDeviceRayTracingPipelineFeaturesKhr,
+		}
+		s.rayQueryFeatures.PNext = (*uintptr)(unsafe.Pointer(s.rayPipelineFeatures))
+		return &s.rayPipelineFeatures.PNext
+	}
 	return &s.rayQueryFeatures.PNext
 }
 
@@ -105,6 +113,12 @@ func (i *Instance) accelerationStructureProperties(device vk.PhysicalDevice, s *
 	}
 	asProps := &vk.PhysicalDeviceAccelerationStructurePropertiesKHR{
 		SType: vk.StructureTypePhysicalDeviceAccelerationStructurePropertiesKhr,
+	}
+	if s.rayPipelineFeatures != nil && s.rayPipelineFeatures.RayTracingPipeline != 0 {
+		s.rayPipelineProperties = &vk.PhysicalDeviceRayTracingPipelinePropertiesKHR{
+			SType: vk.StructureTypePhysicalDeviceRayTracingPipelinePropertiesKhr,
+		}
+		asProps.PNext = (*uintptr)(unsafe.Pointer(s.rayPipelineProperties))
 	}
 	props2 := vk.PhysicalDeviceProperties2{
 		SType: vk.StructureTypePhysicalDeviceProperties2,

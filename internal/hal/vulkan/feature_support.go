@@ -149,6 +149,8 @@ type extendedFeatureSupport struct {
 	bufferDeviceAddress   *vk.PhysicalDeviceBufferDeviceAddressFeatures
 	accelerationStructure *vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQueryFeatures      *vk.PhysicalDeviceRayQueryFeaturesKHR
+	rayPipelineFeatures   *vk.PhysicalDeviceRayTracingPipelineFeaturesKHR
+	rayPipelineProperties *vk.PhysicalDeviceRayTracingPipelinePropertiesKHR
 	asProperties          *vk.PhysicalDeviceAccelerationStructurePropertiesKHR
 	// shadingRateTile is not zero where nativefeature.VariableRateShading is
 	// supported (shading_rate.go).
@@ -712,6 +714,7 @@ type deviceFeatureChain struct {
 	// Ray query (deviceFeatureChain.enableRayQuery).
 	accelerationStructure vk.PhysicalDeviceAccelerationStructureFeaturesKHR
 	rayQuery              vk.PhysicalDeviceRayQueryFeaturesKHR
+	rayPipeline           vk.PhysicalDeviceRayTracingPipelineFeaturesKHR
 	shadingRate           vk.PhysicalDeviceFragmentShadingRateFeaturesKHR
 	mesh                  vk.PhysicalDeviceMeshShaderFeaturesEXT
 }
@@ -803,6 +806,12 @@ func (s *extendedFeatureSupport) enable(c *deviceFeatureChain, requested gputype
 	}
 	if rayQuery {
 		extensions = append(extensions, c.enableRayQuery(link)...)
+		if s.rayPipelineFeatures != nil && s.rayPipelineFeatures.RayTracingPipeline != 0 {
+			p := &c.rayPipeline
+			p.RayTracingPipeline = vk.Bool32(vk.True)
+			link(vk.StructureTypePhysicalDeviceRayTracingPipelineFeaturesKhr, &p.SType, &p.PNext, unsafe.Pointer(p))
+			extensions = append(extensions, extRayPipeline+"\x00")
+		}
 	}
 	if requested.Contains(nativefeature.VariableRateShading) {
 		extensions = append(extensions, s.shadingRateExtensions()...)

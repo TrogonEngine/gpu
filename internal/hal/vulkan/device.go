@@ -140,7 +140,8 @@ type Device struct {
 
 	// rayQuery is true when gputypes.FeatureRayQuery was enabled at device
 	// creation (VK_KHR_acceleration_structure + VK_KHR_ray_query).
-	rayQuery bool
+	rayQuery    bool
+	rayPipeline *vk.PhysicalDeviceRayTracingPipelinePropertiesKHR
 
 	// scratchBufferAlignment is minAccelerationStructureScratchOffsetAlignment.
 	// Vulkan has no usage bit for scratch buffers, so CreateBuffer raises the

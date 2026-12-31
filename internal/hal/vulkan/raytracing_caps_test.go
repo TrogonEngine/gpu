@@ -13,12 +13,15 @@ import (
 
 // rayQuerySupport returns a Vulkan 1.2 device with the ray query extensions
 // and every feature bit ray query needs.
-func rayQuerySupport() extendedFeatureSupport {
+func rayQuerySupport(extra ...string) extendedFeatureSupport {
 	s := extendedFeatureSupport{
 		apiVersion: vkMakeVersion(1, 2, 0),
 		extensions: map[string]bool{},
 	}
 	for _, name := range rayQueryDeviceExtensions {
+		s.extensions[name] = true
+	}
+	for _, name := range extra {
 		s.extensions[name] = true
 	}
 	var next *uintptr
@@ -27,6 +30,30 @@ func rayQuerySupport() extendedFeatureSupport {
 	s.accelerationStructure.AccelerationStructure = vk.Bool32(vk.True)
 	s.rayQueryFeatures.RayQuery = vk.Bool32(vk.True)
 	return s
+}
+
+func TestOptionalRayPipeline(t *testing.T) {
+	s := rayQuerySupport(extRayPipeline)
+	if s.rayQueryFeatures.PNext != (*uintptr)(unsafe.Pointer(s.rayPipelineFeatures)) || s.rayPipelineFeatures == nil {
+		t.Fatal("pipeline feature missing from query")
+	}
+	for _, requested := range []bool{false, true} {
+		for _, supported := range []bool{false, true} {
+			s.rayPipelineFeatures.RayTracingPipeline = boolToVk(supported)
+			var c deviceFeatureChain
+			var req gputypes.Features
+			if requested {
+				req = features(gputypes.FeatureRayQuery)
+			}
+			_, extensions := s.enable(&c, req, false)
+			want := requested && supported
+			if (c.rayPipeline.RayTracingPipeline != 0) != want ||
+				(c.rayQuery.PNext == (*uintptr)(unsafe.Pointer(&c.rayPipeline))) != want ||
+				slices.Contains(extensions, extRayPipeline+"\x00") != want {
+				t.Fatalf("requested %v supported %v: %q", requested, supported, extensions)
+			}
+		}
+	}
 }
 
 // TestRayQueryFeatureDetection checks that FeatureRayQuery is offered only

@@ -256,6 +256,9 @@ func (a *Adapter) open(requestedQueueFamily *uint32, requested gputypes.Features
 			return hal.OpenDevice{}, fmt.Errorf("vulkan: failed to load VK_KHR_acceleration_structure functions")
 		}
 		dev.rayQuery = true
+		if deviceCmds.HasRayPipeline() {
+			dev.rayPipeline = a.ext.rayPipelineProperties
+		}
 		dev.scratchBufferAlignment = a.ext.scratchBufferAlignment()
 	}
 
