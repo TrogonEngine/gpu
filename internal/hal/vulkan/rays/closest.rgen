@@ -1,0 +1,21 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+
+layout(buffer_reference, std430, buffer_reference_align=16) readonly buffer Inputs { vec4 rays[]; };
+layout(buffer_reference, std430, buffer_reference_align=16) writeonly buffer Outputs { uvec4 hits[]; };
+layout(shaderRecordEXT, std430) buffer Record {
+    uvec2 scene;
+    uvec2 source;
+    uvec2 destination;
+} record;
+layout(location=0) rayPayloadEXT uvec4 payload;
+
+void main() {
+    uint i = gl_LaunchIDEXT.x;
+    vec4 origin = Inputs(record.source).rays[i*2];
+    vec4 direction = Inputs(record.source).rays[i*2+1];
+    traceRayEXT(accelerationStructureEXT(record.scene), gl_RayFlagsOpaqueEXT, 255, 0, 0, 0,
+                origin.xyz, origin.w, direction.xyz, direction.w, 0);
+    Outputs(record.destination).hits[i] = payload;
+}

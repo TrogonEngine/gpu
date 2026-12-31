@@ -140,7 +140,9 @@ type Device struct {
 
 	// rayQuery is true when gputypes.FeatureRayQuery was enabled at device
 	// creation (VK_KHR_acceleration_structure + VK_KHR_ray_query).
-	rayQuery bool
+	rayQuery    bool
+	rayPipeline *vk.PhysicalDeviceRayTracingPipelinePropertiesKHR
+	closestHits closestHitPipeline
 
 	// scratchBufferAlignment is minAccelerationStructureScratchOffsetAlignment.
 	// Vulkan has no usage bit for scratch buffers, so CreateBuffer raises the
@@ -406,12 +408,16 @@ func (d *Device) MaxStagingBufferSize() uint64 {
 
 // CreateBuffer creates a GPU buffer.
 func (d *Device) CreateBuffer(desc *hal.BufferDescriptor) (hal.Buffer, error) {
+	return d.createNativeBuffer(desc, 0)
+}
+
+func (d *Device) createNativeBuffer(desc *hal.BufferDescriptor, extra vk.BufferUsageFlags) (hal.Buffer, error) {
 	if desc == nil {
 		return nil, fmt.Errorf("BUG: buffer descriptor is nil in Vulkan.CreateBuffer — core validation gap")
 	}
 
 	// Convert usage flags
-	vkUsage := bufferUsageToVk(desc.Usage)
+	vkUsage := bufferUsageToVk(desc.Usage) | extra
 
 	// Create VkBuffer (without memory)
 	createInfo := vk.BufferCreateInfo{
@@ -2014,6 +2020,7 @@ func (d *Device) Destroy() {
 	defer d.life.Unlock()
 
 	d.spareList.Store(nil)
+	d.closestHits.destroy(d)
 
 	// Destroy unified fence (timeline semaphore or fencePool).
 	if d.timelineFence != nil {
