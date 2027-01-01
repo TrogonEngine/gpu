@@ -85,7 +85,7 @@ type GpuAllocator struct {
 	mu sync.Mutex
 
 	device   vk.Device
-	cmds     *vk.Commands // goffi-based Vulkan commands
+	cmds     *vk.Commands // Trogon Native-based Vulkan commands
 	config   AllocatorConfig
 	selector *MemoryTypeSelector
 

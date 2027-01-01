@@ -50,6 +50,8 @@ jobs:
         # The audit tool lives in the tools module; its go.mod sets the toolchain minimum.
         go-version-file: tools/go.mod
         cache-dependency-path: tools/go.sum
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Build the audit tool
       run: go -C tools build -o "$RUNNER_TEMP/waiveraudit" ./waiveraudit

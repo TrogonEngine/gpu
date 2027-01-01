@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Objective-C runtime library handle and function symbols.
@@ -119,24 +119,24 @@ var (
 func initObjCRuntime() error {
 	var err error
 
-	objcLib, err = ffi.LoadLibrary("/usr/lib/libobjc.A.dylib")
+	objcLib, err = native.LoadLibrary("/usr/lib/libobjc.A.dylib")
 	if err != nil {
 		return fmt.Errorf("metal: failed to load libobjc: %w", err)
 	}
 
-	if symObjcMsgSend, err = ffi.GetSymbol(objcLib, "objc_msgSend"); err != nil {
+	if symObjcMsgSend, err = native.GetSymbol(objcLib, "objc_msgSend"); err != nil {
 		return fmt.Errorf("metal: objc_msgSend not found: %w", err)
 	}
-	if symObjcMsgSendFpret, err = ffi.GetSymbol(objcLib, "objc_msgSend_fpret"); err != nil {
+	if symObjcMsgSendFpret, err = native.GetSymbol(objcLib, "objc_msgSend_fpret"); err != nil {
 		symObjcMsgSendFpret = nil
 	}
-	if symObjcMsgSendStret, err = ffi.GetSymbol(objcLib, "objc_msgSend_stret"); err != nil {
+	if symObjcMsgSendStret, err = native.GetSymbol(objcLib, "objc_msgSend_stret"); err != nil {
 		symObjcMsgSendStret = nil
 	}
-	if symObjcGetClass, err = ffi.GetSymbol(objcLib, "objc_getClass"); err != nil {
+	if symObjcGetClass, err = native.GetSymbol(objcLib, "objc_getClass"); err != nil {
 		return fmt.Errorf("metal: objc_getClass not found: %w", err)
 	}
-	if symSelRegisterName, err = ffi.GetSymbol(objcLib, "sel_registerName"); err != nil {
+	if symSelRegisterName, err = native.GetSymbol(objcLib, "sel_registerName"); err != nil {
 		return fmt.Errorf("metal: sel_registerName not found: %w", err)
 	}
 
@@ -146,21 +146,21 @@ func initObjCRuntime() error {
 func prepareObjCCallInterfaces() error {
 	var err error
 
-	err = ffi.PrepareCallInterface(&cifGetClass, types.DefaultCall,
+	err = native.Prepare(&cifGetClass, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
 		return fmt.Errorf("metal: failed to prepare objc_getClass: %w", err)
 	}
 
-	err = ffi.PrepareCallInterface(&cifSelRegister, types.DefaultCall,
+	err = native.Prepare(&cifSelRegister, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
 		return fmt.Errorf("metal: failed to prepare sel_registerName: %w", err)
 	}
 
-	err = ffi.PrepareCallInterface(&cifSetBytes, types.DefaultCall,
+	err = native.Prepare(&cifSetBytes, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor,
@@ -178,19 +178,19 @@ func prepareObjCCallInterfaces() error {
 
 // GetClass returns the Class for a given name.
 func GetClass(name string) Class {
-	// The accessor may run before Init; resolve the runtime first, or goffi
+	// The accessor may run before Init; resolve the runtime first, or Trogon Native
 	// calls a nil symbol and returns zeros silently.
 	if err := ensureObjCRuntime(); err != nil {
 		return 0
 	}
 	cname := append([]byte(name), 0)
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values).
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values).
 	// ptr is an unsafe.Pointer, not a uintptr, so the GC keeps cname alive and the stack copier
 	// updates ptr if cname is on a stack that moves (P1-VK-012).
 	ptr := unsafe.Pointer(&cname[0])
 	var result Class
 	args := [1]unsafe.Pointer{unsafe.Pointer(&ptr)}
-	_, _ = ffi.CallFunction(&cifGetClass, symObjcGetClass, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifGetClass, symObjcGetClass, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -210,12 +210,12 @@ func RegisterSelector(name string) SEL {
 	}
 
 	cname := append([]byte(name), 0)
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values).
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values).
 	// ptr is an unsafe.Pointer, not a uintptr (see GetClass, P1-VK-012).
 	ptr := unsafe.Pointer(&cname[0])
 	var result SEL
 	args := [1]unsafe.Pointer{unsafe.Pointer(&ptr)}
-	_, _ = ffi.CallFunction(&cifSelRegister, symSelRegisterName, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifSelRegister, symSelRegisterName, unsafe.Pointer(&result), args[:])
 
 	// Cache only a resolved selector: a zero stored here would keep returning
 	// zero long after the runtime became available.
@@ -284,7 +284,7 @@ func msgSend(obj ID, sel SEL, retType *types.TypeDescriptor, retPtr unsafe.Point
 	}
 
 	cif := &types.CallInterface{}
-	if err := ffi.PrepareCallInterface(cif, types.DefaultCall, retType, argTypes); err != nil {
+	if err := native.Prepare(cif, types.DefaultCall, retType, argTypes); err != nil {
 		return err
 	}
 
@@ -298,7 +298,7 @@ func msgSend(obj ID, sel SEL, retType *types.TypeDescriptor, retPtr unsafe.Point
 	}
 
 	fn := objcMsgSendSymbol(retType)
-	_, err := ffi.CallFunction(cif, fn, retPtr, argPtrs)
+	_, err := native.Call(cif, fn, retPtr, argPtrs)
 	runtime.KeepAlive(args)
 	return err
 }
@@ -324,10 +324,10 @@ func msgSendSetBytes(obj ID, sel SEL, bytes unsafe.Pointer, length, index NSUInt
 		unsafe.Pointer(&indexValue),
 	}
 
-	// Use a per-call copy because goffi requires separate CallInterface
+	// Use a per-call copy because Trogon Native requires separate CallInterface
 	// instances for concurrent calls. The prepared type data is immutable.
 	cif := cifSetBytes
-	_, err := ffi.CallFunction(&cif, symObjcMsgSend, nil, args[:])
+	_, err := native.Call(&cif, symObjcMsgSend, nil, args[:])
 	runtime.KeepAlive(bytes)
 	return err
 }
@@ -672,12 +672,12 @@ const blockIsGlobal = 1 << 28
 // See: gogpu/wgpu#89
 var symNSConcreteGlobalBlock uintptr
 
-// sharedEventBlockInvoke is the ffi.NewCallback trampoline for
+// sharedEventBlockInvoke is the native.NewCallback trampoline for
 // the MTLSharedEvent notification block.
 // Signature: void(^)(id<MTLSharedEvent> event, uint64_t value)
 // Block invoke: void(block_ptr, event, value)
 //
-// Initialized lazily via sync.Once to avoid calling ffi.NewCallback at init time.
+// Initialized lazily via sync.Once to avoid calling native.NewCallback at init time.
 var (
 	sharedEventBlockInvokeOnce sync.Once
 	sharedEventBlockInvokePtr  uintptr
@@ -691,9 +691,9 @@ func initBlockSupport() {
 	// Global blocks make Block_copy() a no-op — no memmove, no PAC re-signing.
 	// This is critical for Apple Silicon where Block_copy() on stack blocks
 	// re-signs the invoke pointer via PAC, causing SIGBUS with unsigned
-	// function pointers from ffi.NewCallback. See: gogpu/wgpu#89
+	// function pointers from native.NewCallback. See: gogpu/wgpu#89
 	if objcLib != nil {
-		sym, err := ffi.GetSymbol(objcLib, "_NSConcreteGlobalBlock")
+		sym, err := native.GetSymbol(objcLib, "_NSConcreteGlobalBlock")
 		if err == nil && sym != nil {
 			symNSConcreteGlobalBlock = *(*uintptr)(sym)
 		}
@@ -707,13 +707,13 @@ func initBlockSupport() {
 }
 
 // getSharedEventBlockInvoke returns the C function pointer for notification block invocations.
-// The function is created once via ffi.NewCallback and reused for all blocks.
+// The function is created once via native.NewCallback and reused for all blocks.
 func getSharedEventBlockInvoke() uintptr {
 	sharedEventBlockInvokeOnce.Do(func() {
 		// Block invoke signature: void (block_ptr uintptr, event uintptr, value uint64)
 		// On arm64 macOS, the block pointer is the first argument (x0),
 		// event is x1, value is x2.
-		sharedEventBlockInvokePtr = ffi.NewCallback(func(blockPtr, event uintptr, value uint64) {
+		sharedEventBlockInvokePtr = native.NewCallback(func(blockPtr, event uintptr, value uint64) {
 			if blockPtr == 0 {
 				return
 			}
@@ -811,7 +811,7 @@ func nextBlockID() uint64 {
 // should be released when the completion handler fires.
 var completedHandlerRegistry sync.Map // map[uint64]ID
 
-// completedHandlerBlockInvoke is the ffi.NewCallback trampoline for
+// completedHandlerBlockInvoke is the native.NewCallback trampoline for
 // MTLCommandBuffer completion handler blocks.
 // Initialized lazily via sync.Once.
 var (
@@ -820,13 +820,13 @@ var (
 )
 
 // getCompletedHandlerBlockInvoke returns the C function pointer for completion
-// handler block invocations. Created once via ffi.NewCallback and reused.
+// handler block invocations. Created once via native.NewCallback and reused.
 func getCompletedHandlerBlockInvoke() uintptr {
 	completedHandlerBlockInvokeOnce.Do(func() {
 		// Block invoke signature: void (block_ptr uintptr, cmdBuffer uintptr)
 		// On arm64: block_ptr in x0, cmdBuffer in x1.
-		// ffi.NewCallback requires uintptr return.
-		completedHandlerBlockInvokePtr = ffi.NewCallback(func(blockPtr, _ uintptr) uintptr {
+		// native.NewCallback requires uintptr return.
+		completedHandlerBlockInvokePtr = native.NewCallback(func(blockPtr, _ uintptr) uintptr {
 			if blockPtr == 0 {
 				return 0
 			}
@@ -918,7 +918,7 @@ func newCompletedHandlerBlock(stagingBuffer ID) uintptr {
 // invokes the completion handler.
 var frameCompletionRegistry sync.Map // map[uint64]chan<- struct{}
 
-// frameCompletionBlockInvoke is the ffi.NewCallback trampoline for
+// frameCompletionBlockInvoke is the native.NewCallback trampoline for
 // frame completion handler blocks.
 // Initialized lazily via sync.Once.
 var (
@@ -931,7 +931,7 @@ var (
 func getFrameCompletionBlockInvoke() uintptr {
 	frameCompletionBlockInvokeOnce.Do(func() {
 		// Block invoke signature: void (block_ptr uintptr, cmdBuffer uintptr)
-		frameCompletionBlockInvokePtr = ffi.NewCallback(func(blockPtr, _ uintptr) uintptr {
+		frameCompletionBlockInvokePtr = native.NewCallback(func(blockPtr, _ uintptr) uintptr {
 			if blockPtr == 0 {
 				return 0
 			}
@@ -1035,7 +1035,7 @@ type gpuCompletionEntry struct {
 // invokes the completion handler.
 var gpuCompletionRegistry sync.Map // map[uint64]*gpuCompletionEntry
 
-// gpuCompletionBlockInvoke is the ffi.NewCallback trampoline for
+// gpuCompletionBlockInvoke is the native.NewCallback trampoline for
 // GPU completion tracking handler blocks.
 // Initialized lazily via sync.Once.
 var (
@@ -1048,7 +1048,7 @@ var (
 func getGPUCompletionBlockInvoke() uintptr {
 	gpuCompletionBlockInvokeOnce.Do(func() {
 		// Block invoke signature: void (block_ptr uintptr, cmdBuffer uintptr)
-		gpuCompletionBlockInvokePtr = ffi.NewCallback(func(blockPtr, _ uintptr) uintptr {
+		gpuCompletionBlockInvokePtr = native.NewCallback(func(blockPtr, _ uintptr) uintptr {
 			if blockPtr == 0 {
 				return 0
 			}

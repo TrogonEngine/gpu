@@ -17,9 +17,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 var (
@@ -46,33 +46,33 @@ func InitWaylandEGL() bool {
 	waylandEGLOnce.Do(func() {
 		var err error
 
-		waylandEGLLib, err = ffi.LoadLibrary("libwayland-egl.so.1")
+		waylandEGLLib, err = native.LoadLibrary("libwayland-egl.so.1")
 		if err != nil {
-			waylandEGLLib, err = ffi.LoadLibrary("libwayland-egl.so")
+			waylandEGLLib, err = native.LoadLibrary("libwayland-egl.so")
 			if err != nil {
 				hal.Logger().Debug("egl: libwayland-egl unavailable", "error", err)
 				return
 			}
 		}
 
-		symWlEGLWindowCreate, err = ffi.GetSymbol(waylandEGLLib, "wl_egl_window_create")
+		symWlEGLWindowCreate, err = native.GetSymbol(waylandEGLLib, "wl_egl_window_create")
 		if err != nil {
 			hal.Logger().Debug("egl: wl_egl_window_create not found", "error", err)
 			return
 		}
-		symWlEGLWindowDestroy, err = ffi.GetSymbol(waylandEGLLib, "wl_egl_window_destroy")
+		symWlEGLWindowDestroy, err = native.GetSymbol(waylandEGLLib, "wl_egl_window_destroy")
 		if err != nil {
 			hal.Logger().Debug("egl: wl_egl_window_destroy not found", "error", err)
 			return
 		}
-		symWlEGLWindowResize, err = ffi.GetSymbol(waylandEGLLib, "wl_egl_window_resize")
+		symWlEGLWindowResize, err = native.GetSymbol(waylandEGLLib, "wl_egl_window_resize")
 		if err != nil {
 			hal.Logger().Debug("egl: wl_egl_window_resize not found", "error", err)
 			return
 		}
 
 		// wl_egl_window* wl_egl_window_create(wl_surface*, int width, int height)
-		if err = ffi.PrepareCallInterface(&cifWlEGLWindowCreate, types.DefaultCall,
+		if err = native.Prepare(&cifWlEGLWindowCreate, types.DefaultCall,
 			types.PointerTypeDescriptor,
 			[]*types.TypeDescriptor{
 				types.PointerTypeDescriptor, // wl_surface*
@@ -84,7 +84,7 @@ func InitWaylandEGL() bool {
 		}
 
 		// void wl_egl_window_destroy(wl_egl_window*)
-		if err = ffi.PrepareCallInterface(&cifWlEGLWindowDestroy, types.DefaultCall,
+		if err = native.Prepare(&cifWlEGLWindowDestroy, types.DefaultCall,
 			types.VoidTypeDescriptor,
 			[]*types.TypeDescriptor{
 				types.PointerTypeDescriptor,
@@ -94,7 +94,7 @@ func InitWaylandEGL() bool {
 		}
 
 		// void wl_egl_window_resize(wl_egl_window*, int width, int height, int dx, int dy)
-		if err = ffi.PrepareCallInterface(&cifWlEGLWindowResize, types.DefaultCall,
+		if err = native.Prepare(&cifWlEGLWindowResize, types.DefaultCall,
 			types.VoidTypeDescriptor,
 			[]*types.TypeDescriptor{
 				types.PointerTypeDescriptor, // wl_egl_window*
@@ -130,7 +130,7 @@ func WlEGLWindowCreate(wlSurface uintptr, width, height int32) uintptr {
 		unsafe.Pointer(&width),
 		unsafe.Pointer(&height),
 	}
-	_, _ = ffi.CallFunction(&cifWlEGLWindowCreate, symWlEGLWindowCreate, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifWlEGLWindowCreate, symWlEGLWindowCreate, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -142,7 +142,7 @@ func WlEGLWindowDestroy(eglWindow uintptr) {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&eglWindow),
 	}
-	_, _ = ffi.CallFunction(&cifWlEGLWindowDestroy, symWlEGLWindowDestroy, nil, args[:])
+	_, _ = native.Call(&cifWlEGLWindowDestroy, symWlEGLWindowDestroy, nil, args[:])
 }
 
 // WlEGLWindowResize resizes a wl_egl_window.
@@ -157,5 +157,5 @@ func WlEGLWindowResize(eglWindow uintptr, width, height, dx, dy int32) {
 		unsafe.Pointer(&dx),
 		unsafe.Pointer(&dy),
 	}
-	_, _ = ffi.CallFunction(&cifWlEGLWindowResize, symWlEGLWindowResize, nil, args[:])
+	_, _ = native.Call(&cifWlEGLWindowResize, symWlEGLWindowResize, nil, args[:])
 }

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 var (
@@ -47,7 +47,7 @@ func Init() error {
 // ensureObjCRuntime loads libobjc and resolves its symbols, idempotently.
 //
 // GetClass and RegisterSelector may run before an explicit Init: a library
-// path or a test can touch an encoder first. With the symbols still nil, goffi
+// path or a test can touch an encoder first. With the symbols still nil, Trogon Native
 // returns zeros silently (the FFI contract), and RegisterSelector would then
 // cache a zero selector for the whole process — every later message using that
 // selector goes out with a nil SEL, which is how the #429 CI SIGABRT happened
@@ -71,21 +71,21 @@ func doInit() error {
 	var err error
 
 	// Load Metal.framework
-	metalLib, err = ffi.LoadLibrary("/System/Library/Frameworks/Metal.framework/Metal")
+	metalLib, err = native.LoadLibrary("/System/Library/Frameworks/Metal.framework/Metal")
 	if err != nil {
 		return fmt.Errorf("metal: failed to load Metal.framework: %w", err)
 	}
 
 	// Load QuartzCore.framework for CAMetalLayer
-	if _, err := ffi.LoadLibrary("/System/Library/Frameworks/QuartzCore.framework/QuartzCore"); err != nil {
+	if _, err := native.LoadLibrary("/System/Library/Frameworks/QuartzCore.framework/QuartzCore"); err != nil {
 		return fmt.Errorf("metal: failed to load QuartzCore.framework: %w", err)
 	}
 
 	// Load Metal functions
-	if symMTLCreateSystemDefaultDevice, err = ffi.GetSymbol(metalLib, "MTLCreateSystemDefaultDevice"); err != nil {
+	if symMTLCreateSystemDefaultDevice, err = native.GetSymbol(metalLib, "MTLCreateSystemDefaultDevice"); err != nil {
 		return fmt.Errorf("metal: MTLCreateSystemDefaultDevice not found: %w", err)
 	}
-	symMTLCopyAllDevices, _ = ffi.GetSymbol(metalLib, "MTLCopyAllDevices") // Optional
+	symMTLCopyAllDevices, _ = native.GetSymbol(metalLib, "MTLCopyAllDevices") // Optional
 
 	// Prepare CallInterfaces
 	if err := prepareMetalCallInterfaces(); err != nil {
@@ -106,7 +106,7 @@ func prepareMetalCallInterfaces() error {
 	var err error
 
 	// id<MTLDevice> MTLCreateSystemDefaultDevice(void)
-	err = ffi.PrepareCallInterface(&cifCreateDefaultDevice, types.DefaultCall,
+	err = native.Prepare(&cifCreateDefaultDevice, types.DefaultCall,
 		types.PointerTypeDescriptor, []*types.TypeDescriptor{})
 	if err != nil {
 		return fmt.Errorf("metal: failed to prepare MTLCreateSystemDefaultDevice: %w", err)
@@ -114,7 +114,7 @@ func prepareMetalCallInterfaces() error {
 
 	// NSArray<id<MTLDevice>>* MTLCopyAllDevices(void)
 	if symMTLCopyAllDevices != nil {
-		err = ffi.PrepareCallInterface(&cifCopyAllDevices, types.DefaultCall,
+		err = native.Prepare(&cifCopyAllDevices, types.DefaultCall,
 			types.PointerTypeDescriptor, []*types.TypeDescriptor{})
 		if err != nil {
 			return fmt.Errorf("metal: failed to prepare MTLCopyAllDevices: %w", err)
@@ -208,7 +208,7 @@ func preRegisterSelectors() {
 // CreateSystemDefaultDevice returns the default Metal device.
 func CreateSystemDefaultDevice() ID {
 	var result ID
-	_, _ = ffi.CallFunction(&cifCreateDefaultDevice, symMTLCreateSystemDefaultDevice, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifCreateDefaultDevice, symMTLCreateSystemDefaultDevice, unsafe.Pointer(&result), nil)
 	return result
 }
 
@@ -225,7 +225,7 @@ func CopyAllDevices() []ID {
 	}
 
 	var nsArray ID
-	_, _ = ffi.CallFunction(&cifCopyAllDevices, symMTLCopyAllDevices, unsafe.Pointer(&nsArray), nil)
+	_, _ = native.Call(&cifCopyAllDevices, symMTLCopyAllDevices, unsafe.Pointer(&nsArray), nil)
 	if nsArray == 0 {
 		return nil
 	}

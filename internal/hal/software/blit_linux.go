@@ -19,9 +19,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // X11 constants (from X.h / Xlib.h).
@@ -99,9 +99,9 @@ func initX11() {
 	var err error
 
 	// Load library: try .so.6 first (standard versioned SONAME), then unversioned.
-	x11Lib, err = ffi.LoadLibrary("libX11.so.6")
+	x11Lib, err = native.LoadLibrary("libX11.so.6")
 	if err != nil {
-		x11Lib, err = ffi.LoadLibrary("libX11.so")
+		x11Lib, err = native.LoadLibrary("libX11.so")
 		if err != nil {
 			hal.Logger().Debug("software: X11 blit unavailable — could not load libX11", "error", err)
 			return
@@ -109,23 +109,23 @@ func initX11() {
 	}
 
 	// Load symbols.
-	symXCreateGC, err = ffi.GetSymbol(x11Lib, "XCreateGC")
+	symXCreateGC, err = native.GetSymbol(x11Lib, "XCreateGC")
 	if err != nil {
 		return
 	}
-	symXFreeGC, err = ffi.GetSymbol(x11Lib, "XFreeGC")
+	symXFreeGC, err = native.GetSymbol(x11Lib, "XFreeGC")
 	if err != nil {
 		return
 	}
-	symXPutImage, err = ffi.GetSymbol(x11Lib, "XPutImage")
+	symXPutImage, err = native.GetSymbol(x11Lib, "XPutImage")
 	if err != nil {
 		return
 	}
-	symXFlush, err = ffi.GetSymbol(x11Lib, "XFlush")
+	symXFlush, err = native.GetSymbol(x11Lib, "XFlush")
 	if err != nil {
 		return
 	}
-	symXInitImage, err = ffi.GetSymbol(x11Lib, "XInitImage")
+	symXInitImage, err = native.GetSymbol(x11Lib, "XInitImage")
 	if err != nil {
 		return
 	}
@@ -135,7 +135,7 @@ func initX11() {
 	// GC XCreateGC(Display *display, Drawable d, unsigned long valuemask, XGCValues *values)
 	// On LP64: Drawable = unsigned long (8 bytes), valuemask = unsigned long (8 bytes)
 	// GC = pointer. Using Pointer for Drawable since it's XID (unsigned long = pointer-sized on LP64).
-	err = ffi.PrepareCallInterface(&cifXCreateGC, types.DefaultCall,
+	err = native.Prepare(&cifXCreateGC, types.DefaultCall,
 		types.PointerTypeDescriptor, // return: GC (pointer)
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // Display*
@@ -148,7 +148,7 @@ func initX11() {
 	}
 
 	// int XFreeGC(Display *display, GC gc)
-	err = ffi.PrepareCallInterface(&cifXFreeGC, types.DefaultCall,
+	err = native.Prepare(&cifXFreeGC, types.DefaultCall,
 		types.SInt32TypeDescriptor, // return: int
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // Display*
@@ -159,7 +159,7 @@ func initX11() {
 	}
 
 	// int XPutImage(Display*, Drawable, GC, XImage*, int, int, int, int, unsigned int, unsigned int)
-	err = ffi.PrepareCallInterface(&cifXPutImage, types.DefaultCall,
+	err = native.Prepare(&cifXPutImage, types.DefaultCall,
 		types.SInt32TypeDescriptor, // return: int
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // Display*
@@ -178,7 +178,7 @@ func initX11() {
 	}
 
 	// int XFlush(Display *display)
-	err = ffi.PrepareCallInterface(&cifXFlush, types.DefaultCall,
+	err = native.Prepare(&cifXFlush, types.DefaultCall,
 		types.SInt32TypeDescriptor, // return: int
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // Display*
@@ -188,7 +188,7 @@ func initX11() {
 	}
 
 	// Status XInitImage(XImage *image)
-	err = ffi.PrepareCallInterface(&cifXInitImage, types.DefaultCall,
+	err = native.Prepare(&cifXInitImage, types.DefaultCall,
 		types.SInt32TypeDescriptor, // return: Status (int)
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // XImage*
@@ -269,7 +269,7 @@ func (s *Surface) destroyPlatformFramebuffer() {
 		unsafe.Pointer(&display),
 		unsafe.Pointer(&gc),
 	}
-	_, _ = ffi.CallFunction(&cifXFreeGC, symXFreeGC, nil, args[:])
+	_, _ = native.Call(&cifXFreeGC, symXFreeGC, nil, args[:])
 	s.gc = 0
 }
 
@@ -314,7 +314,7 @@ func (s *Surface) blitFramebufferToWindow(data []byte, width, height int32) {
 			unsafe.Pointer(&valuemask),
 			unsafe.Pointer(&values),
 		}
-		_, _ = ffi.CallFunction(&cifXCreateGC, symXCreateGC, unsafe.Pointer(&gc), args[:])
+		_, _ = native.Call(&cifXCreateGC, symXCreateGC, unsafe.Pointer(&gc), args[:])
 		if gc == 0 {
 			hal.Logger().Warn("software: XCreateGC failed — blit skipped")
 			return
@@ -349,7 +349,7 @@ func (s *Surface) blitFramebufferToWindow(data []byte, width, height int32) {
 	imagePtr := uintptr(unsafe.Pointer(&ximg))
 	var status int32
 	initArgs := [1]unsafe.Pointer{unsafe.Pointer(&imagePtr)}
-	_, _ = ffi.CallFunction(&cifXInitImage, symXInitImage, unsafe.Pointer(&status), initArgs[:])
+	_, _ = native.Call(&cifXInitImage, symXInitImage, unsafe.Pointer(&status), initArgs[:])
 	if status == 0 {
 		hal.Logger().Warn("software: XInitImage failed — blit skipped")
 		return
@@ -372,12 +372,12 @@ func (s *Surface) blitFramebufferToWindow(data []byte, width, height int32) {
 		unsafe.Pointer(&w),
 		unsafe.Pointer(&h),
 	}
-	_, _ = ffi.CallFunction(&cifXPutImage, symXPutImage, nil, putArgs[:])
+	_, _ = native.Call(&cifXPutImage, symXPutImage, nil, putArgs[:])
 
 	// XFlush ensures the X server processes the put request immediately.
 	// Without this, pixels may not appear until the next X event.
 	flushArgs := [1]unsafe.Pointer{unsafe.Pointer(&display)}
-	_, _ = ffi.CallFunction(&cifXFlush, symXFlush, nil, flushArgs[:])
+	_, _ = native.Call(&cifXFlush, symXFlush, nil, flushArgs[:])
 }
 
 // blitDamageRectsToWindow copies only the specified damage regions from the
@@ -419,7 +419,7 @@ func (s *Surface) blitDamageRectsToWindow(data []byte, width, height int32, rect
 			unsafe.Pointer(&valuemask),
 			unsafe.Pointer(&values),
 		}
-		_, _ = ffi.CallFunction(&cifXCreateGC, symXCreateGC, unsafe.Pointer(&gc), args[:])
+		_, _ = native.Call(&cifXCreateGC, symXCreateGC, unsafe.Pointer(&gc), args[:])
 		if gc == 0 {
 			hal.Logger().Warn("software: XCreateGC failed — damage blit skipped")
 			return
@@ -450,7 +450,7 @@ func (s *Surface) blitDamageRectsToWindow(data []byte, width, height int32, rect
 	imagePtr := uintptr(unsafe.Pointer(&img))
 	var status int32
 	initArgs := [1]unsafe.Pointer{unsafe.Pointer(&imagePtr)}
-	_, _ = ffi.CallFunction(&cifXInitImage, symXInitImage, unsafe.Pointer(&status), initArgs[:])
+	_, _ = native.Call(&cifXInitImage, symXInitImage, unsafe.Pointer(&status), initArgs[:])
 	if status == 0 {
 		hal.Logger().Warn("software: XInitImage failed — damage blit skipped")
 		return
@@ -485,10 +485,10 @@ func (s *Surface) blitDamageRectsToWindow(data []byte, width, height int32, rect
 			unsafe.Pointer(&w),
 			unsafe.Pointer(&h),
 		}
-		_, _ = ffi.CallFunction(&cifXPutImage, symXPutImage, nil, putArgs[:])
+		_, _ = native.Call(&cifXPutImage, symXPutImage, nil, putArgs[:])
 	}
 
 	// XFlush ensures the X server processes all put requests immediately.
 	flushArgs := [1]unsafe.Pointer{unsafe.Pointer(&display)}
-	_, _ = ffi.CallFunction(&cifXFlush, symXFlush, nil, flushArgs[:])
+	_, _ = native.Call(&cifXFlush, symXFlush, nil, flushArgs[:])
 }

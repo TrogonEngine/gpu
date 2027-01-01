@@ -1,7 +1,7 @@
 // Copyright 2026 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-// Not under -race: there sync.Pool drops items at random, so goffi's own pool
+// Not under -race: there sync.Pool drops items at random, so Trogon Native's own pool
 // of call frames allocates.
 
 //go:build linux && !race && !(js && wasm)
@@ -11,17 +11,21 @@ package gl
 import (
 	"testing"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
 // The calls recorded per draw make no heap object. abs stands in for the GL
 // functions: it ignores every argument but the first.
 func TestCallNumbersDoesNotAllocate(t *testing.T) {
-	lib, err := ffi.LoadLibrary("libc.so.6")
+	// This fixture constructs Context without going through the GL loader.
+	if err := initCommonCallInterfaces(); err != nil {
+		t.Fatal(err)
+	}
+	lib, err := native.LoadLibrary("libc.so.6")
 	if err != nil {
 		t.Skip(err)
 	}
-	abs, err := ffi.GetSymbol(lib, "abs")
+	abs, err := native.GetSymbol(lib, "abs")
 	if err != nil {
 		t.Skip(err)
 	}

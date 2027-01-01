@@ -11,7 +11,7 @@ import "testing"
 // cache invariant behind it. A selector reached through the accessors resolves
 // the Objective-C runtime first and is cached once; a zero result is never
 // stored. The #429 CI SIGABRT came from a poisoned cache: a Sel call before the
-// first Init cached "alloc" as zero (goffi returns zeros for a nil symbol), and
+// first Init cached "alloc" as zero (the old binding returned zeros for a nil symbol), and
 // a later NSString allocation used the nil selector, leaving the Metal API
 // call with a nil source.
 func TestSelectorsAreNeverCachedAsZero(t *testing.T) {

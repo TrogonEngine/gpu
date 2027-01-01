@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 var (
@@ -89,9 +89,9 @@ func Init() error {
 	var err error
 
 	// Try loading libEGL.so.1 first, then libEGL.so
-	eglLib, err = ffi.LoadLibrary("libEGL.so.1")
+	eglLib, err = native.LoadLibrary("libEGL.so.1")
 	if err != nil {
-		eglLib, err = ffi.LoadLibrary("libEGL.so")
+		eglLib, err = native.LoadLibrary("libEGL.so")
 		if err != nil {
 			return fmt.Errorf("failed to load libEGL.so: %w", err)
 		}
@@ -117,67 +117,67 @@ func loadEGLSymbols() error {
 	var err error
 
 	// Core functions
-	if symEglGetError, err = ffi.GetSymbol(eglLib, "eglGetError"); err != nil {
+	if symEglGetError, err = native.GetSymbol(eglLib, "eglGetError"); err != nil {
 		return fmt.Errorf("eglGetError not found: %w", err)
 	}
-	if symEglGetDisplay, err = ffi.GetSymbol(eglLib, "eglGetDisplay"); err != nil {
+	if symEglGetDisplay, err = native.GetSymbol(eglLib, "eglGetDisplay"); err != nil {
 		return fmt.Errorf("eglGetDisplay not found: %w", err)
 	}
-	if symEglInitialize, err = ffi.GetSymbol(eglLib, "eglInitialize"); err != nil {
+	if symEglInitialize, err = native.GetSymbol(eglLib, "eglInitialize"); err != nil {
 		return fmt.Errorf("eglInitialize not found: %w", err)
 	}
-	if symEglTerminate, err = ffi.GetSymbol(eglLib, "eglTerminate"); err != nil {
+	if symEglTerminate, err = native.GetSymbol(eglLib, "eglTerminate"); err != nil {
 		return fmt.Errorf("eglTerminate not found: %w", err)
 	}
-	if symEglQueryString, err = ffi.GetSymbol(eglLib, "eglQueryString"); err != nil {
+	if symEglQueryString, err = native.GetSymbol(eglLib, "eglQueryString"); err != nil {
 		return fmt.Errorf("eglQueryString not found: %w", err)
 	}
-	if symEglChooseConfig, err = ffi.GetSymbol(eglLib, "eglChooseConfig"); err != nil {
+	if symEglChooseConfig, err = native.GetSymbol(eglLib, "eglChooseConfig"); err != nil {
 		return fmt.Errorf("eglChooseConfig not found: %w", err)
 	}
-	if symEglGetConfigAttrib, err = ffi.GetSymbol(eglLib, "eglGetConfigAttrib"); err != nil {
+	if symEglGetConfigAttrib, err = native.GetSymbol(eglLib, "eglGetConfigAttrib"); err != nil {
 		return fmt.Errorf("eglGetConfigAttrib not found: %w", err)
 	}
-	if symEglCreateWindowSurface, err = ffi.GetSymbol(eglLib, "eglCreateWindowSurface"); err != nil {
+	if symEglCreateWindowSurface, err = native.GetSymbol(eglLib, "eglCreateWindowSurface"); err != nil {
 		return fmt.Errorf("eglCreateWindowSurface not found: %w", err)
 	}
-	if symEglCreatePbufferSurface, err = ffi.GetSymbol(eglLib, "eglCreatePbufferSurface"); err != nil {
+	if symEglCreatePbufferSurface, err = native.GetSymbol(eglLib, "eglCreatePbufferSurface"); err != nil {
 		return fmt.Errorf("eglCreatePbufferSurface not found: %w", err)
 	}
-	if symEglDestroySurface, err = ffi.GetSymbol(eglLib, "eglDestroySurface"); err != nil {
+	if symEglDestroySurface, err = native.GetSymbol(eglLib, "eglDestroySurface"); err != nil {
 		return fmt.Errorf("eglDestroySurface not found: %w", err)
 	}
-	if symEglBindAPI, err = ffi.GetSymbol(eglLib, "eglBindAPI"); err != nil {
+	if symEglBindAPI, err = native.GetSymbol(eglLib, "eglBindAPI"); err != nil {
 		return fmt.Errorf("eglBindAPI not found: %w", err)
 	}
-	if symEglSwapInterval, err = ffi.GetSymbol(eglLib, "eglSwapInterval"); err != nil {
+	if symEglSwapInterval, err = native.GetSymbol(eglLib, "eglSwapInterval"); err != nil {
 		return fmt.Errorf("eglSwapInterval not found: %w", err)
 	}
-	if symEglCreateContext, err = ffi.GetSymbol(eglLib, "eglCreateContext"); err != nil {
+	if symEglCreateContext, err = native.GetSymbol(eglLib, "eglCreateContext"); err != nil {
 		return fmt.Errorf("eglCreateContext not found: %w", err)
 	}
-	if symEglDestroyContext, err = ffi.GetSymbol(eglLib, "eglDestroyContext"); err != nil {
+	if symEglDestroyContext, err = native.GetSymbol(eglLib, "eglDestroyContext"); err != nil {
 		return fmt.Errorf("eglDestroyContext not found: %w", err)
 	}
-	if symEglMakeCurrent, err = ffi.GetSymbol(eglLib, "eglMakeCurrent"); err != nil {
+	if symEglMakeCurrent, err = native.GetSymbol(eglLib, "eglMakeCurrent"); err != nil {
 		return fmt.Errorf("eglMakeCurrent not found: %w", err)
 	}
-	if symEglGetCurrentContext, err = ffi.GetSymbol(eglLib, "eglGetCurrentContext"); err != nil {
+	if symEglGetCurrentContext, err = native.GetSymbol(eglLib, "eglGetCurrentContext"); err != nil {
 		return fmt.Errorf("eglGetCurrentContext not found: %w", err)
 	}
-	if symEglGetCurrentDisplay, err = ffi.GetSymbol(eglLib, "eglGetCurrentDisplay"); err != nil {
+	if symEglGetCurrentDisplay, err = native.GetSymbol(eglLib, "eglGetCurrentDisplay"); err != nil {
 		return fmt.Errorf("eglGetCurrentDisplay not found: %w", err)
 	}
-	if symEglSwapBuffers, err = ffi.GetSymbol(eglLib, "eglSwapBuffers"); err != nil {
+	if symEglSwapBuffers, err = native.GetSymbol(eglLib, "eglSwapBuffers"); err != nil {
 		return fmt.Errorf("eglSwapBuffers not found: %w", err)
 	}
-	if symEglGetProcAddress, err = ffi.GetSymbol(eglLib, "eglGetProcAddress"); err != nil {
+	if symEglGetProcAddress, err = native.GetSymbol(eglLib, "eglGetProcAddress"); err != nil {
 		return fmt.Errorf("eglGetProcAddress not found: %w", err)
 	}
 
 	// EGL 1.5 optional
-	symEglGetPlatformDisplay, _ = ffi.GetSymbol(eglLib, "eglGetPlatformDisplay")                   // ignore error, optional
-	symEglCreatePlatformWindowSurface, _ = ffi.GetSymbol(eglLib, "eglCreatePlatformWindowSurface") // ignore error, optional
+	symEglGetPlatformDisplay, _ = native.GetSymbol(eglLib, "eglGetPlatformDisplay")                   // ignore error, optional
+	symEglCreatePlatformWindowSurface, _ = native.GetSymbol(eglLib, "eglCreatePlatformWindowSurface") // ignore error, optional
 
 	return nil
 }
@@ -187,7 +187,7 @@ func prepareEGLCallInterfaces() error {
 	var err error
 
 	// EGLint eglGetError(void)
-	err = ffi.PrepareCallInterface(&cifEglGetError, types.DefaultCall,
+	err = native.Prepare(&cifEglGetError, types.DefaultCall,
 		types.UInt32TypeDescriptor, // EGLint
 		[]*types.TypeDescriptor{})
 	if err != nil {
@@ -195,7 +195,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLDisplay eglGetDisplay(EGLNativeDisplayType)
-	err = ffi.PrepareCallInterface(&cifEglGetDisplay, types.DefaultCall,
+	err = native.Prepare(&cifEglGetDisplay, types.DefaultCall,
 		types.PointerTypeDescriptor,                          // EGLDisplay (pointer)
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}) // EGLNativeDisplayType
 	if err != nil {
@@ -203,7 +203,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglInitialize(EGLDisplay, EGLint*, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglInitialize, types.DefaultCall,
+	err = native.Prepare(&cifEglInitialize, types.DefaultCall,
 		types.UInt32TypeDescriptor, // EGLBoolean
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -215,7 +215,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglTerminate(EGLDisplay)
-	err = ffi.PrepareCallInterface(&cifEglTerminate, types.DefaultCall,
+	err = native.Prepare(&cifEglTerminate, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -223,7 +223,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// const char* eglQueryString(EGLDisplay, EGLint)
-	err = ffi.PrepareCallInterface(&cifEglQueryString, types.DefaultCall,
+	err = native.Prepare(&cifEglQueryString, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -234,7 +234,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglChooseConfig(EGLDisplay, EGLint*, EGLConfig*, EGLint, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglChooseConfig, types.DefaultCall,
+	err = native.Prepare(&cifEglChooseConfig, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -248,7 +248,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglGetConfigAttrib(EGLDisplay, EGLConfig, EGLint, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglGetConfigAttrib, types.DefaultCall,
+	err = native.Prepare(&cifEglGetConfigAttrib, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -261,7 +261,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLSurface eglCreateWindowSurface(EGLDisplay, EGLConfig, EGLNativeWindowType, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglCreateWindowSurface, types.DefaultCall,
+	err = native.Prepare(&cifEglCreateWindowSurface, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -274,7 +274,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLSurface eglCreatePbufferSurface(EGLDisplay, EGLConfig, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglCreatePbufferSurface, types.DefaultCall,
+	err = native.Prepare(&cifEglCreatePbufferSurface, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -286,7 +286,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglDestroySurface(EGLDisplay, EGLSurface)
-	err = ffi.PrepareCallInterface(&cifEglDestroySurface, types.DefaultCall,
+	err = native.Prepare(&cifEglDestroySurface, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -297,7 +297,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglBindAPI(EGLenum)
-	err = ffi.PrepareCallInterface(&cifEglBindAPI, types.DefaultCall,
+	err = native.Prepare(&cifEglBindAPI, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.UInt32TypeDescriptor})
 	if err != nil {
@@ -305,7 +305,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglSwapInterval(EGLDisplay, EGLint)
-	err = ffi.PrepareCallInterface(&cifEglSwapInterval, types.DefaultCall,
+	err = native.Prepare(&cifEglSwapInterval, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -316,7 +316,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLContext eglCreateContext(EGLDisplay, EGLConfig, EGLContext, EGLint*)
-	err = ffi.PrepareCallInterface(&cifEglCreateContext, types.DefaultCall,
+	err = native.Prepare(&cifEglCreateContext, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -329,7 +329,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglDestroyContext(EGLDisplay, EGLContext)
-	err = ffi.PrepareCallInterface(&cifEglDestroyContext, types.DefaultCall,
+	err = native.Prepare(&cifEglDestroyContext, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -340,7 +340,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglMakeCurrent(EGLDisplay, EGLSurface, EGLSurface, EGLContext)
-	err = ffi.PrepareCallInterface(&cifEglMakeCurrent, types.DefaultCall,
+	err = native.Prepare(&cifEglMakeCurrent, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -353,7 +353,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLContext eglGetCurrentContext(void)
-	err = ffi.PrepareCallInterface(&cifEglGetCurrentContext, types.DefaultCall,
+	err = native.Prepare(&cifEglGetCurrentContext, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{})
 	if err != nil {
@@ -361,7 +361,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLDisplay eglGetCurrentDisplay(void)
-	err = ffi.PrepareCallInterface(&cifEglGetCurrentDisplay, types.DefaultCall,
+	err = native.Prepare(&cifEglGetCurrentDisplay, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{})
 	if err != nil {
@@ -369,7 +369,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// EGLBoolean eglSwapBuffers(EGLDisplay, EGLSurface)
-	err = ffi.PrepareCallInterface(&cifEglSwapBuffers, types.DefaultCall,
+	err = native.Prepare(&cifEglSwapBuffers, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // EGLDisplay
@@ -380,7 +380,7 @@ func prepareEGLCallInterfaces() error {
 	}
 
 	// void* eglGetProcAddress(const char*)
-	err = ffi.PrepareCallInterface(&cifEglGetProcAddress, types.DefaultCall,
+	err = native.Prepare(&cifEglGetProcAddress, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -389,7 +389,7 @@ func prepareEGLCallInterfaces() error {
 
 	// EGL 1.5: EGLDisplay eglGetPlatformDisplay(EGLenum, void*, EGLAttrib*)
 	if symEglGetPlatformDisplay != nil {
-		err = ffi.PrepareCallInterface(&cifEglGetPlatformDisplay, types.DefaultCall,
+		err = native.Prepare(&cifEglGetPlatformDisplay, types.DefaultCall,
 			types.PointerTypeDescriptor,
 			[]*types.TypeDescriptor{
 				types.UInt32TypeDescriptor,  // platform
@@ -407,7 +407,7 @@ func prepareEGLCallInterfaces() error {
 // GetError returns the last EGL error.
 func GetError() EGLInt {
 	var result EGLInt
-	_, _ = ffi.CallFunction(&cifEglGetError, symEglGetError, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifEglGetError, symEglGetError, unsafe.Pointer(&result), nil)
 	return result
 }
 
@@ -417,7 +417,7 @@ func GetDisplay(displayID EGLNativeDisplayType) EGLDisplay {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&displayID),
 	}
-	_, _ = ffi.CallFunction(&cifEglGetDisplay, symEglGetDisplay, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglGetDisplay, symEglGetDisplay, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -431,7 +431,7 @@ func GetPlatformDisplay(platform EGLEnum, nativeDisplay uintptr, attribList *EGL
 			unsafe.Pointer(&nativeDisplay),
 			unsafe.Pointer(&attribList),
 		}
-		_, _ = ffi.CallFunction(&cifEglGetPlatformDisplay, symEglGetPlatformDisplay, unsafe.Pointer(&result), args[:])
+		_, _ = native.Call(&cifEglGetPlatformDisplay, symEglGetPlatformDisplay, unsafe.Pointer(&result), args[:])
 		return result
 	}
 	// Fallback to eglGetDisplay
@@ -446,7 +446,7 @@ func Initialize(dpy EGLDisplay, major *EGLInt, minor *EGLInt) EGLBoolean {
 	}
 
 	var result EGLBoolean
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	// For pointer arguments, store the pointer in an unsafe.Pointer variable and pass the address of
 	// that. Never a uintptr: the GC and the stack copier do not see it, so a pointer to a stack
 	// variable would go stale if the stack moved before the call (P1-VK-012).
@@ -457,7 +457,7 @@ func Initialize(dpy EGLDisplay, major *EGLInt, minor *EGLInt) EGLBoolean {
 		unsafe.Pointer(&majorPtr),
 		unsafe.Pointer(&minorPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglInitialize, symEglInitialize, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglInitialize, symEglInitialize, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -467,7 +467,7 @@ func Terminate(dpy EGLDisplay) EGLBoolean {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&dpy),
 	}
-	_, _ = ffi.CallFunction(&cifEglTerminate, symEglTerminate, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglTerminate, symEglTerminate, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -478,7 +478,7 @@ func QueryString(dpy EGLDisplay, name EGLInt) string {
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&name),
 	}
-	_, _ = ffi.CallFunction(&cifEglQueryString, symEglQueryString, unsafe.Pointer(&ptr), args[:])
+	_, _ = native.Call(&cifEglQueryString, symEglQueryString, unsafe.Pointer(&ptr), args[:])
 	if ptr == 0 {
 		return ""
 	}
@@ -488,7 +488,7 @@ func QueryString(dpy EGLDisplay, name EGLInt) string {
 // ChooseConfig returns EGL frame buffer configurations that match specified attributes.
 func ChooseConfig(dpy EGLDisplay, attribList *EGLInt, configs *EGLConfig, configSize EGLInt, numConfig *EGLInt) EGLBoolean {
 	var result EGLBoolean
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	attribListPtr := unsafe.Pointer(attribList)
 	configsPtr := unsafe.Pointer(configs)
 	numConfigPtr := unsafe.Pointer(numConfig)
@@ -499,14 +499,14 @@ func ChooseConfig(dpy EGLDisplay, attribList *EGLInt, configs *EGLConfig, config
 		unsafe.Pointer(&configSize),
 		unsafe.Pointer(&numConfigPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglChooseConfig, symEglChooseConfig, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglChooseConfig, symEglChooseConfig, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 // GetConfigAttrib returns information about an EGL frame buffer configuration.
 func GetConfigAttrib(dpy EGLDisplay, config EGLConfig, attribute EGLInt, value *EGLInt) EGLBoolean {
 	var result EGLBoolean
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	valuePtr := unsafe.Pointer(value)
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&dpy),
@@ -514,14 +514,14 @@ func GetConfigAttrib(dpy EGLDisplay, config EGLConfig, attribute EGLInt, value *
 		unsafe.Pointer(&attribute),
 		unsafe.Pointer(&valuePtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglGetConfigAttrib, symEglGetConfigAttrib, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglGetConfigAttrib, symEglGetConfigAttrib, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 // CreateWindowSurface creates a new EGL window surface.
 func CreateWindowSurface(dpy EGLDisplay, config EGLConfig, win EGLNativeWindowType, attribList *EGLInt) EGLSurface {
 	var result EGLSurface
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	attribListPtr := unsafe.Pointer(attribList)
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&dpy),
@@ -529,7 +529,7 @@ func CreateWindowSurface(dpy EGLDisplay, config EGLConfig, win EGLNativeWindowTy
 		unsafe.Pointer(&win),
 		unsafe.Pointer(&attribListPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglCreateWindowSurface, symEglCreateWindowSurface, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglCreateWindowSurface, symEglCreateWindowSurface, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -559,21 +559,21 @@ func CreatePlatformWindowSurface(dpy EGLDisplay, config EGLConfig, nativeWindow 
 		unsafe.Pointer(&nativeWindow),
 		unsafe.Pointer(&attribListPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglCreatePlatformWindowSurface, symEglCreatePlatformWindowSurface, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglCreatePlatformWindowSurface, symEglCreatePlatformWindowSurface, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 // CreatePbufferSurface creates a new EGL pixel buffer surface.
 func CreatePbufferSurface(dpy EGLDisplay, config EGLConfig, attribList *EGLInt) EGLSurface {
 	var result EGLSurface
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	attribListPtr := unsafe.Pointer(attribList)
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&config),
 		unsafe.Pointer(&attribListPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglCreatePbufferSurface, symEglCreatePbufferSurface, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglCreatePbufferSurface, symEglCreatePbufferSurface, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -584,7 +584,7 @@ func DestroySurface(dpy EGLDisplay, surface EGLSurface) EGLBoolean {
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&surface),
 	}
-	_, _ = ffi.CallFunction(&cifEglDestroySurface, symEglDestroySurface, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglDestroySurface, symEglDestroySurface, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -594,7 +594,7 @@ func BindAPI(api EGLEnum) EGLBoolean {
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&api),
 	}
-	_, _ = ffi.CallFunction(&cifEglBindAPI, symEglBindAPI, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglBindAPI, symEglBindAPI, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -605,14 +605,14 @@ func SwapInterval(dpy EGLDisplay, interval EGLInt) EGLBoolean {
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&interval),
 	}
-	_, _ = ffi.CallFunction(&cifEglSwapInterval, symEglSwapInterval, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglSwapInterval, symEglSwapInterval, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 // CreateContext creates a new EGL rendering context.
 func CreateContext(dpy EGLDisplay, config EGLConfig, shareContext EGLContext, attribList *EGLInt) EGLContext {
 	var result EGLContext
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	attribListPtr := unsafe.Pointer(attribList)
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&dpy),
@@ -620,7 +620,7 @@ func CreateContext(dpy EGLDisplay, config EGLConfig, shareContext EGLContext, at
 		unsafe.Pointer(&shareContext),
 		unsafe.Pointer(&attribListPtr),
 	}
-	_, _ = ffi.CallFunction(&cifEglCreateContext, symEglCreateContext, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglCreateContext, symEglCreateContext, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -631,7 +631,7 @@ func DestroyContext(dpy EGLDisplay, ctx EGLContext) EGLBoolean {
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&ctx),
 	}
-	_, _ = ffi.CallFunction(&cifEglDestroyContext, symEglDestroyContext, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglDestroyContext, symEglDestroyContext, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -644,21 +644,21 @@ func MakeCurrent(dpy EGLDisplay, draw EGLSurface, read EGLSurface, ctx EGLContex
 		unsafe.Pointer(&read),
 		unsafe.Pointer(&ctx),
 	}
-	_, _ = ffi.CallFunction(&cifEglMakeCurrent, symEglMakeCurrent, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglMakeCurrent, symEglMakeCurrent, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 // GetCurrentContext returns the current EGL rendering context.
 func GetCurrentContext() EGLContext {
 	var result EGLContext
-	_, _ = ffi.CallFunction(&cifEglGetCurrentContext, symEglGetCurrentContext, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifEglGetCurrentContext, symEglGetCurrentContext, unsafe.Pointer(&result), nil)
 	return result
 }
 
 // GetCurrentDisplay returns the current EGL display connection.
 func GetCurrentDisplay() EGLDisplay {
 	var result EGLDisplay
-	_, _ = ffi.CallFunction(&cifEglGetCurrentDisplay, symEglGetCurrentDisplay, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifEglGetCurrentDisplay, symEglGetCurrentDisplay, unsafe.Pointer(&result), nil)
 	return result
 }
 
@@ -669,7 +669,7 @@ func SwapBuffers(dpy EGLDisplay, surface EGLSurface) EGLBoolean {
 		unsafe.Pointer(&dpy),
 		unsafe.Pointer(&surface),
 	}
-	_, _ = ffi.CallFunction(&cifEglSwapBuffers, symEglSwapBuffers, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglSwapBuffers, symEglSwapBuffers, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -677,12 +677,12 @@ func SwapBuffers(dpy EGLDisplay, surface EGLSurface) EGLBoolean {
 func GetProcAddress(procname string) uintptr {
 	cname := append([]byte(procname), 0)
 	var result uintptr
-	// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+	// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 	ptr := unsafe.Pointer(&cname[0])
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&ptr),
 	}
-	_, _ = ffi.CallFunction(&cifEglGetProcAddress, symEglGetProcAddress, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglGetProcAddress, symEglGetProcAddress, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -696,7 +696,7 @@ func loadOptionalExtensions() {
 	if addr != 0 {
 		symEglSwapBuffersWithDamageKHR = cAddr(addr)
 		// EGLBoolean eglSwapBuffersWithDamageKHR(EGLDisplay, EGLSurface, EGLint*, EGLint)
-		err := ffi.PrepareCallInterface(&cifEglSwapBuffersWithDamageKHR, types.DefaultCall,
+		err := native.Prepare(&cifEglSwapBuffersWithDamageKHR, types.DefaultCall,
 			types.UInt32TypeDescriptor, // EGLBoolean
 			[]*types.TypeDescriptor{
 				types.PointerTypeDescriptor, // EGLDisplay
@@ -715,7 +715,7 @@ func loadOptionalExtensions() {
 	// on mandatory EGL 1.0-1.4 functions.
 	// Rust wgpu-hal egl.rs:1485 uses this when available.
 	if symEglCreatePlatformWindowSurface != nil {
-		err := ffi.PrepareCallInterface(&cifEglCreatePlatformWindowSurface, types.DefaultCall,
+		err := native.Prepare(&cifEglCreatePlatformWindowSurface, types.DefaultCall,
 			types.PointerTypeDescriptor, // EGLSurface
 			[]*types.TypeDescriptor{
 				types.PointerTypeDescriptor, // EGLDisplay
@@ -754,7 +754,7 @@ func SwapBuffersWithDamage(dpy EGLDisplay, surface EGLSurface, rects *int32, nRe
 		unsafe.Pointer(&rects),
 		unsafe.Pointer(&nRects),
 	}
-	_, _ = ffi.CallFunction(&cifEglSwapBuffersWithDamageKHR, symEglSwapBuffersWithDamageKHR, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifEglSwapBuffersWithDamageKHR, symEglSwapBuffersWithDamageKHR, unsafe.Pointer(&result), args[:])
 	return result
 }
 

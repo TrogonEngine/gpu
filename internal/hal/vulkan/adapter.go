@@ -11,11 +11,11 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/goffi/ffi"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
 	"github.com/trogonengine/gpu/internal/nativefeature"
 	"github.com/trogonengine/gpu/temporalsr"
+	"runtime/native"
 )
 
 // Adapter implements hal.Adapter for Vulkan.
@@ -698,10 +698,10 @@ func vkDestroyDevice(device vk.Device, allocator *vk.AllocationCallbacks) { //no
 	if proc == nil {
 		return
 	}
-	// Call vkDestroyDevice(VkDevice, VkAllocationCallbacks*) via goffi
+	// Call vkDestroyDevice(VkDevice, VkAllocationCallbacks*) via Trogon Native
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&device),
 		unsafe.Pointer(&allocator),
 	}
-	_, _ = ffi.CallFunction(&vk.SigVoidHandlePtr, proc, nil, args[:])
+	_, _ = native.Call(&vk.SigVoidHandlePtr, proc, nil, args[:])
 }

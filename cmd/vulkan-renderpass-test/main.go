@@ -368,7 +368,7 @@ func run() error {
 	fmt.Printf("    createInfo.Layout: 0x%X\n", pipelineCreateInfo.Layout)
 	fmt.Printf("    createInfo.StageCount: %d\n", pipelineCreateInfo.StageCount)
 
-	// Try syscall directly (bypassing goffi entirely)
+	// Try syscall directly (bypassing Trogon Native entirely)
 	fmt.Println("    Trying syscall directly...")
 	syscallPipeline, syscallResult, syscallErr := SyscallCreatePipeline(cmds, device, &pipelineCreateInfo)
 	if syscallErr != nil {

@@ -17,13 +17,13 @@ import (
 
 func raySceneFixture() ([]RayGeometry, []RayInstance) {
 	return []RayGeometry{
-			{Vertices: [][3]float32{{-1, -1, 0}, {1, -1, 0}, {0, 1, 0}}},
-			{Vertices: [][3]float32{{-1, -1, 2}, {1, -1, 2}, {0, 1, 2}}},
-		}, []RayInstance{
-			{Transform: [12]float32{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: 17},
-			{Geometry: 1, Transform: [12]float32{1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: (1 << 24) - 1},
-			{Transform: [12]float32{-1, 0, 0, -2, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: 0},
-		}
+		{Vertices: [][3]float32{{-1, -1, 0}, {1, -1, 0}, {0, 1, 0}}},
+		{Vertices: [][3]float32{{-1, -1, 2}, {1, -1, 2}, {0, 1, 2}}},
+	}, []RayInstance{
+		{Transform: [12]float32{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: 17},
+		{Geometry: 1, Transform: [12]float32{1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: (1 << 24) - 1},
+		{Transform: [12]float32{-1, 0, 0, -2, 0, 1, 0, 0, 0, 0, 1, 0}, CustomData: 0},
+	}
 }
 
 func TestRaySceneValidation(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Memory that C code has freed goes back to the system, also when a block that
@@ -22,12 +22,12 @@ func TestReturnDriverHeap(t *testing.T) {
 	}
 	runtime.LockOSThread() // one thread, one heap
 	defer runtime.UnlockOSThread()
-	lib, err := ffi.LoadLibrary("libc.so.6")
+	lib, err := native.LoadLibrary("libc.so.6")
 	if err != nil {
 		t.Fatal(err)
 	}
 	symbol := func(name string) unsafe.Pointer {
-		fn, err := ffi.GetSymbol(lib, name)
+		fn, err := native.GetSymbol(lib, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,12 +45,12 @@ func TestReturnDriverHeap(t *testing.T) {
 		{&fills, pointer, []*types.TypeDescriptor{pointer, number, size}},
 		{&takesPointer, types.VoidTypeDescriptor, []*types.TypeDescriptor{pointer}},
 	} {
-		if err := ffi.PrepareCallInterface(c.cif, types.DefaultCall, c.ret, c.args); err != nil {
+		if err := native.Prepare(c.cif, types.DefaultCall, c.ret, c.args); err != nil {
 			t.Fatal(err)
 		}
 	}
 	call := func(cif *types.CallInterface, fn, ret unsafe.Pointer, args ...unsafe.Pointer) {
-		if _, err := ffi.CallFunction(cif, fn, ret, args); err != nil {
+		if _, err := native.Call(cif, fn, ret, args); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -10,19 +10,11 @@ module_state_before=$(git -C "$root" hash-object go.mod go.sum)
 # the default build is compiled separately to prove it still works.
 vulkan_only_tags="wgpu_nogles,wgpu_nosoftware"
 
-goffi_module=github.com/trogonengine/goffi
-# Ignore parent workspaces so the preview uses the checked-in goffi pin.
-goffi_format='{{.Version}}{{with .Replace}} => {{.Path}}@{{.Version}}{{end}}'
-goffi_version=$(cd "$root" && GOWORK=off go list -m -f "$goffi_format" "$goffi_module")
-# The fork has its own module path, so a pin is a plain version: no replacement.
-if [[ "$goffi_version" != v?* || "$goffi_version" == *" => "* ]]; then
-	echo "expected a versioned TrogonEngine goffi pin without a replacement, got $goffi_version" >&2
-	exit 1
-fi
-(
-	cd "$root"
-	GOWORK=off go mod download "$goffi_module"
-)
+go=${TROGON_GO:-"$root/../trogon-go/trogon/go"}
+go=$(command -v "$go") || { echo "Set TROGON_GO to the shared Trogon Go launcher." >&2; exit 1; }
+if [[ $go != /* ]]; then go="$PWD/$go"; fi
+export GOWORK=off GOOS=android GOARCH=arm64 CGO_ENABLED=0 CC=/no/cc
+export GOFLAGS=-mod=readonly
 
 : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to Android NDK r29}"
 if ! grep -q '^Pkg.Revision = 29\.' "$ANDROID_NDK_HOME/source.properties"; then
@@ -42,22 +34,12 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 audit_source_selection() {
-	local cgo=$1
 	local vulkan_files
 	local backend_files
-	local dependencies="$tmpdir/android-arm64-cgo$cgo.deps"
-	local -a env_args=(
-		"GOWORK=off"
-		"GOOS=android"
-		"GOARCH=arm64"
-		"CGO_ENABLED=$cgo"
-	)
-	if [[ "$cgo" == 1 ]]; then
-		env_args+=("CC=$clang_path")
-	fi
+	local dependencies="$tmpdir/android-arm64-native.deps"
 
-	vulkan_files=$(cd "$root" && env "${env_args[@]}" go list -f '{{.GoFiles}}' ./internal/hal/vulkan)
-	backend_files=$(cd "$root" && env "${env_args[@]}" go list -f '{{.GoFiles}}' ./internal/hal/allbackends)
+	vulkan_files=$(cd "$root" && "$go" list -f '{{.GoFiles}}' ./internal/hal/vulkan)
+	backend_files=$(cd "$root" && "$go" list -f '{{.GoFiles}}' ./internal/hal/allbackends)
 	for file in api_android.go init_android.go platform_android.go; do
 		grep -q "$file" <<<"$vulkan_files"
 	done
@@ -71,13 +53,18 @@ audit_source_selection() {
 		exit 1
 	fi
 
-	(cd "$root" && env "${env_args[@]}" go list -tags "$vulkan_only_tags" -deps ./examples/triangle-headless) >"$dependencies"
+	(cd "$root" && "$go" list -tags "$vulkan_only_tags" -deps ./examples/triangle-headless) >"$dependencies"
+	grep -Fxq runtime/native "$dependencies"
+	if grep -Eq '^runtime/cgo$|^github.com/(trogonengine|go-webgpu)/goffi(/|$)' "$dependencies"; then
+		echo "unexpected cgo or external FFI dependency" >&2
+		exit 1
+	fi
 	if grep -Eq 'github.com/trogonengine/gpu/internal/hal/(gles|software)$' "$dependencies"; then
 		echo "the Vulkan-only Android dependency graph contains a GLES or software fallback" >&2
 		exit 1
 	fi
 	# The default graph now includes both by design (ADR-083); prove it builds.
-	(cd "$root" && env "${env_args[@]}" go list -deps ./examples/triangle-headless) >/dev/null
+	(cd "$root" && "$go" list -deps ./examples/triangle-headless) >/dev/null
 }
 
 audit_elf() {
@@ -106,31 +93,20 @@ audit_elf() {
 }
 
 run_mode() {
-	local cgo=$1
-	local label="android-arm64-cgo$cgo"
+	local label="android-arm64-native"
 	local native_binary="$tmpdir/$label-native"
-	local -a env_args=(
-		"GOWORK=off"
-		"GOOS=android"
-		"GOARCH=arm64"
-		"CGO_ENABLED=$cgo"
-	)
-	if [[ "$cgo" == 1 ]]; then
-		env_args+=("CC=$clang_path")
-	fi
 
-	audit_source_selection "$cgo"
+	audit_source_selection
 	(
 		cd "$root"
-		env "${env_args[@]}" go test -exec=true ./...
-		env "${env_args[@]}" go build -tags "$vulkan_only_tags" -o "$native_binary" ./examples/triangle-headless
-		env "${env_args[@]}" go build -o "$tmpdir/$label-default" ./examples/triangle-headless
+		"$go" test -exec=true ./...
+		"$go" build -tags "$vulkan_only_tags" -o "$native_binary" ./examples/triangle-headless
+		"$go" build -o "$tmpdir/$label-default" ./examples/triangle-headless
 	)
 	audit_elf "$native_binary" "$label-native" 'libvulkan.so'
 }
 
-run_mode 0
-run_mode 1
+run_mode
 
 if [[ -e "$root/go.work" || -e "$root/go.work.sum" ]]; then
 	echo "preview proof must not leave a committed/local workspace in the WGPU tree" >&2
@@ -141,4 +117,4 @@ if [[ "$module_state_after" != "$module_state_before" ]]; then
 	echo "preview proof modified go.mod or go.sum" >&2
 	exit 1
 fi
-echo "Android arm64 native checks passed with goffi $goffi_version"
+echo "Android arm64 checks passed with runtime/native"

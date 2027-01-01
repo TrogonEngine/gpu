@@ -119,7 +119,7 @@ func TestGetImageSubresourceLayoutAndCmdClearColorImage(t *testing.T) {
 	}
 }
 
-func allocateHostVisible(t *testing.T, c *Commands, pd PhysicalDevice, device Device, req MemoryRequirements, pNext unsafe.Pointer) DeviceMemory {
+func allocateHostVisible(t testing.TB, c *Commands, pd PhysicalDevice, device Device, req MemoryRequirements, pNext unsafe.Pointer) DeviceMemory {
 	t.Helper()
 	var props PhysicalDeviceMemoryProperties
 	c.GetPhysicalDeviceMemoryProperties(pd, &props)

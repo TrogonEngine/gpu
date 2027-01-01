@@ -204,7 +204,7 @@ type VulkanHandles struct {
 	// GetInstanceProcAddr is wgpu's PFN_vkGetInstanceProcAddr, the loader
 	// function it loaded: `PFN_vkVoidFunction (*)(VkInstance, const char*)`.
 	// Pass 0 as the instance for global commands. A pure-Go caller needs an FFI
-	// trampoline (goffi: CIF with uint64 + pointer, pointer return) to call it.
+	// trampoline (Trogon Native: CIF with uint64 + pointer, pointer return) to call it.
 	GetInstanceProcAddr uintptr
 
 	// GetDeviceProcAddr is wgpu's PFN_vkGetDeviceProcAddr,

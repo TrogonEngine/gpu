@@ -6,13 +6,13 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
-func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (ffi.BatchCall, bool) {
+func (l *CmdList) batchCall(r *cmdRecord, data []uint64) (native.BatchCall, bool) {
 	// Simulate a slot left behind by a longer command. Every call must
 	// overwrite its arguments and clear the rest before reaching the driver.
-	var call ffi.BatchCall
+	var call native.BatchCall
 	for i := range call.Args {
 		call.Args[i] = ^uintptr(0)
 	}

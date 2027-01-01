@@ -11,9 +11,9 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"runtime/native"
 )
 
 // debugCallbackPtr holds the callback function pointer to prevent GC collection.
@@ -29,7 +29,7 @@ var debugCallbackPtr uintptr
 //	    const VkDebugUtilsMessengerCallbackDataEXT* callbackData,
 //	    void* userData)
 //
-// All parameters are uintptr-sized for compatibility with ffi.NewCallback.
+// All parameters are uintptr-sized for compatibility with native.NewCallback.
 func vulkanDebugCallback(severity, types, callbackData, userData uintptr) uintptr {
 	if callbackData == 0 {
 		return vk.False
@@ -115,7 +115,7 @@ func cStringFromPtr(ptr uintptr) string {
 func createDebugMessenger(instance *Instance) vk.DebugUtilsMessengerEXT {
 	// Create callback pointer once (safe for concurrent use after initialization).
 	if debugCallbackPtr == 0 {
-		debugCallbackPtr = ffi.NewCallback(vulkanDebugCallback)
+		debugCallbackPtr = native.NewCallback(vulkanDebugCallback)
 	}
 
 	severityFlags := vk.DebugUtilsMessageSeverityFlagsEXT(

@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 type platformInstanceState struct {
@@ -37,23 +37,23 @@ func newPlatformInstanceState(desc *hal.InstanceDescriptor) (platformInstanceSta
 }
 
 func loadAndroidSDKVersion() (uint32, error) {
-	handle, err := ffi.LoadLibrary("libc.so")
+	handle, err := native.LoadLibrary("libc.so")
 	if err != nil {
 		return 0, err
 	}
-	defer func() { _ = ffi.FreeLibrary(handle) }()
+	defer func() { _ = native.FreeLibrary(handle) }()
 
-	fn, err := ffi.GetSymbol(handle, "android_get_device_api_level")
+	fn, err := native.GetSymbol(handle, "android_get_device_api_level")
 	if err != nil {
 		return 0, err
 	}
 	var call types.CallInterface
-	if err := ffi.PrepareCallInterface(&call, types.DefaultCall, types.SInt32TypeDescriptor, nil); err != nil {
+	if err := native.Prepare(&call, types.DefaultCall, types.SInt32TypeDescriptor, nil); err != nil {
 		return 0, err
 	}
 
 	var sdk int32
-	if _, err := ffi.CallFunction(&call, fn, unsafe.Pointer(&sdk), nil); err != nil {
+	if _, err := native.Call(&call, fn, unsafe.Pointer(&sdk), nil); err != nil {
 		return 0, err
 	}
 	if sdk < 0 {

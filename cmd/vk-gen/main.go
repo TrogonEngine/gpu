@@ -1185,7 +1185,7 @@ func generateCommandMethod(f *os.File, cmd Command) error {
 	}
 
 	// Build args array.
-	// goffi convention (ADR-044): args[i] = unsafe.Pointer to VALUE.
+	// Trogon Native convention (ADR-044): args[i] = unsafe.Pointer to VALUE.
 	// For pointer args: args[i] = unsafe.Pointer(&ptr) — pointer to pointer.
 	// C array params (e.g., const float[4]) decay to pointers in C ABI,
 	// so they need the same double-pointer treatment.
@@ -1210,13 +1210,9 @@ func generateCommandMethod(f *os.File, cmd Command) error {
 	}
 	fmt.Fprintln(f, "\t}")
 
-	// Call ffi.CallFunction (through ffiCall) with goffi error checking (VK-002).
-	// goffi v0.6.0 returns (syscall.Errno, error); errno unused for Vulkan (VkResult is the API error),
-	// so ffiCall returns the error only.
-	// A nil function pointer was once a silent zero (gogpu#119: false VK_SUCCESS with null output
-	// handles); goffi v0.6.8 rejects it (ffi.go:325, InvalidCallInterfaceError), so the Tier-1 error
-	// check below already fails closed. The explicit guard emitted first is belt-and-braces: it keeps
-	// the failure at the binding regardless of the FFI layer's internals.
+	// Vulkan reports errors in VkResult. ffiCall discards errno and returns
+	// binding errors. Check missing symbols before dispatch so the caller
+	// cannot observe a false VK_SUCCESS with null output handles.
 	//
 	// The call goes through ffiCall (ffi_call.go), which keeps args, the scalar
 	// parameters and the result on the stack instead of allocating each of them
@@ -1312,7 +1308,7 @@ func vkToGoParamType(param Param) string {
 func generateLoader(_ *Registry, outDir string) error {
 	// NOTE: We do NOT generate loader_gen.go anymore!
 	// The manual loader.go file in hal/vulkan/vk/loader.go already handles:
-	// - Cross-platform library loading via goffi
+	// - Cross-platform library loading via Trogon Native
 	// - GetInstanceProcAddr and GetDeviceProcAddr wrappers
 	// - InitSignatures() call
 	//

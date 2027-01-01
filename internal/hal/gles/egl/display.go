@@ -11,8 +11,8 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 var (
@@ -50,27 +50,27 @@ func OpenX11Display() *DisplayOwner {
 	var err error
 
 	// Try loading libX11.so.6 first, then libX11.so
-	x11Lib, err = ffi.LoadLibrary("libX11.so.6")
+	x11Lib, err = native.LoadLibrary("libX11.so.6")
 	if err != nil {
-		x11Lib, err = ffi.LoadLibrary("libX11.so")
+		x11Lib, err = native.LoadLibrary("libX11.so")
 		if err != nil {
 			return nil
 		}
 	}
 
 	// Load symbols
-	symXOpenDisplay, err = ffi.GetSymbol(x11Lib, "XOpenDisplay")
+	symXOpenDisplay, err = native.GetSymbol(x11Lib, "XOpenDisplay")
 	if err != nil {
 		return nil
 	}
-	symXCloseDisplay, err = ffi.GetSymbol(x11Lib, "XCloseDisplay")
+	symXCloseDisplay, err = native.GetSymbol(x11Lib, "XCloseDisplay")
 	if err != nil {
 		return nil
 	}
 
 	// Prepare CallInterfaces
 	// Display* XOpenDisplay(char* display_name)
-	err = ffi.PrepareCallInterface(&cifXOpenDisplay, types.DefaultCall,
+	err = native.Prepare(&cifXOpenDisplay, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -78,7 +78,7 @@ func OpenX11Display() *DisplayOwner {
 	}
 
 	// int XCloseDisplay(Display* display)
-	err = ffi.PrepareCallInterface(&cifXCloseDisplay, types.DefaultCall,
+	err = native.Prepare(&cifXCloseDisplay, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -89,7 +89,7 @@ func OpenX11Display() *DisplayOwner {
 	var display uintptr
 	var displayName uintptr // NULL pointer for default display
 	args := [1]unsafe.Pointer{unsafe.Pointer(&displayName)}
-	_, _ = ffi.CallFunction(&cifXOpenDisplay, symXOpenDisplay, unsafe.Pointer(&display), args[:])
+	_, _ = native.Call(&cifXOpenDisplay, symXOpenDisplay, unsafe.Pointer(&display), args[:])
 	if display == 0 {
 		return nil
 	}
@@ -108,27 +108,27 @@ func TestWaylandDisplay() *DisplayOwner {
 	var err error
 
 	// Try loading libwayland-client.so.0 first, then libwayland-client.so
-	waylandClientLib, err = ffi.LoadLibrary("libwayland-client.so.0")
+	waylandClientLib, err = native.LoadLibrary("libwayland-client.so.0")
 	if err != nil {
-		waylandClientLib, err = ffi.LoadLibrary("libwayland-client.so")
+		waylandClientLib, err = native.LoadLibrary("libwayland-client.so")
 		if err != nil {
 			return nil
 		}
 	}
 
 	// Load symbols
-	symWlDisplayConnect, err = ffi.GetSymbol(waylandClientLib, "wl_display_connect")
+	symWlDisplayConnect, err = native.GetSymbol(waylandClientLib, "wl_display_connect")
 	if err != nil {
 		return nil
 	}
-	symWlDisplayDisconnect, err = ffi.GetSymbol(waylandClientLib, "wl_display_disconnect")
+	symWlDisplayDisconnect, err = native.GetSymbol(waylandClientLib, "wl_display_disconnect")
 	if err != nil {
 		return nil
 	}
 
 	// Prepare CallInterfaces
 	// wl_display* wl_display_connect(const char* name)
-	err = ffi.PrepareCallInterface(&cifWlDisplayConnect, types.DefaultCall,
+	err = native.Prepare(&cifWlDisplayConnect, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -136,7 +136,7 @@ func TestWaylandDisplay() *DisplayOwner {
 	}
 
 	// void wl_display_disconnect(wl_display* display)
-	err = ffi.PrepareCallInterface(&cifWlDisplayDisconnect, types.DefaultCall,
+	err = native.Prepare(&cifWlDisplayDisconnect, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor})
 	if err != nil {
@@ -147,14 +147,14 @@ func TestWaylandDisplay() *DisplayOwner {
 	var display uintptr
 	var displayName uintptr // NULL pointer for default display
 	args := [1]unsafe.Pointer{unsafe.Pointer(&displayName)}
-	_, _ = ffi.CallFunction(&cifWlDisplayConnect, symWlDisplayConnect, unsafe.Pointer(&display), args[:])
+	_, _ = native.Call(&cifWlDisplayConnect, symWlDisplayConnect, unsafe.Pointer(&display), args[:])
 	if display == 0 {
 		return nil
 	}
 
 	// Immediately disconnect - we just wanted to test availability
 	argsDisconnect := [1]unsafe.Pointer{unsafe.Pointer(&display)}
-	_, _ = ffi.CallFunction(&cifWlDisplayDisconnect, symWlDisplayDisconnect, nil, argsDisconnect[:])
+	_, _ = native.Call(&cifWlDisplayDisconnect, symWlDisplayDisconnect, nil, argsDisconnect[:])
 
 	return &DisplayOwner{
 		kind:    WindowKindWayland,
@@ -327,10 +327,10 @@ func (d *DisplayOwner) Close() {
 	case WindowKindX11:
 		if symXCloseDisplay != nil {
 			var result int32
-			// goffi API requires pointer TO pointer value (avalue is slice of pointers to argument values)
+			// Trogon Native API requires pointer TO pointer value (avalue is slice of pointers to argument values)
 			displayPtr := d.display
 			args := [1]unsafe.Pointer{unsafe.Pointer(&displayPtr)}
-			_, _ = ffi.CallFunction(&cifXCloseDisplay, symXCloseDisplay, unsafe.Pointer(&result), args[:])
+			_, _ = native.Call(&cifXCloseDisplay, symXCloseDisplay, unsafe.Pointer(&result), args[:])
 		}
 	case WindowKindWayland:
 		// Wayland display is managed by the window system

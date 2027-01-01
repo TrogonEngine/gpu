@@ -80,7 +80,7 @@ Key interfaces (defined in `internal/hal/api.go`):
 
 ### `internal/hal/vulkan/` — Vulkan Backend
 
-Pure Go Vulkan implementation using goffi for dynamic function loading.
+Pure Go Vulkan implementation using Trogon Native for dynamic function loading.
 
 - `vk/` — Low-level Vulkan bindings (generated types, function signatures, loader)
 - `memory/` — GPU memory allocator (buddy allocation, `maxMemoryAllocationSize` enforcement). Future: replace BuddyAllocator with [gogpu/galloc](https://github.com/gogpu/galloc) O(1) offset allocator.
@@ -139,7 +139,7 @@ Pure Go OpenGL 3.3+ / OpenGL ES 3.0+ implementation; adapters below that minimum
 - Follows Rust wgpu-hal `AdapterContext::lock()` / `lock_with_dc()` (WGL) and EGL present MakeCurrent pattern
 
 **Packages:**
-- `gl/` — OpenGL function bindings (Windows syscall + Linux goffi)
+- `gl/` — OpenGL function bindings (Windows syscall + Linux Trogon Native)
 - `egl/` — EGL context and display management (Linux)
 - `wgl/` — WGL context + hidden window lifecycle (Windows)
 - `shader.go` — WGSL → GLSL via naga, for the GLSL version the adapter reports, with BindingMap for flat binding indices
@@ -182,7 +182,7 @@ CPU-based rasterizer with SPIR-V interpreter. Always compiled (no build tags req
 - Compute workgroups share one workgroup-memory buffer; workgroup barriers suspend each invocation until the whole workgroup reaches them
 - `compute_test.go` — Naga WGSL→SPIR-V integration tests for compute shaders
 - `blit_windows.go` — Windows presentation: CreateDIBSection + BitBlt (SDL3/Qt6 pattern)
-- `blit_linux.go` — Linux X11 presentation: XPutImage via goffi (Skia pattern)
+- `blit_linux.go` — Linux X11 presentation: XPutImage via Trogon Native (Skia pattern)
 - `blit_darwin.go` — macOS presentation: CGImage + CALayer, or Metal nextDrawable + replaceRegion for CAMetalLayer. Contributor: @k-chimi
 
 **Extensions (non-standard):**
@@ -438,7 +438,7 @@ Resources should be explicitly Released for deterministic cleanup. Buffer, textu
 
 All backends are implemented without CGO:
 
-- **Function loading** — `cgo_import_dynamic` + `github.com/trogonengine/goffi` for symbol resolution
+- **Function loading** — `cgo_import_dynamic` + `runtime/native` for symbol resolution
 - **Windows APIs** — `syscall.LazyDLL` for DX12/DXGI COM
 - **Objective-C** — `objc_msgSend` via FFI for Metal
 - **Build** — `CGO_ENABLED=0 go build` works everywhere
@@ -457,7 +457,7 @@ External dependencies (versions: see `go.mod`):
 - `github.com/trogonengine/shader` — shader compiler (WGSL → SPIR-V / MSL / GLSL / HLSL / DXIL), Pure Go
 - `github.com/gogpu/gputypes` — shared WebGPU type definitions
 - `github.com/gogpu/gpucontext` — shared interfaces (DeviceProvider, PlatformProvider)
-- `github.com/trogonengine/goffi` — Pure Go FFI for Vulkan/Metal/GLES/DX12 symbol loading (Android Bionic support)
+- `runtime/native` — Pure Go FFI for Vulkan/Metal/GLES/DX12 symbol loading (Android Bionic support)
 - `golang.org/x/sys` — platform syscall definitions
 
 `github.com/gogpu/galloc` (O(1) offset allocator) is planned for memory sub-allocation and is not a dependency yet.

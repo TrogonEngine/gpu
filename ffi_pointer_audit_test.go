@@ -38,7 +38,7 @@ var ffiPointerAllowed = map[string]string{
 // the standard library's (*syscall.Proc).Call / (*syscall.LazyProc).Call keeps
 // the object alive and in place (unsafe.Pointer rule 4, //go:uintptrescapes).
 // That holds only for a direct call on the concrete type: the same Call reached
-// through an interface or a func value loses the directive. goffi wrappers,
+// through an interface or a func value loses the directive. Trogon Native wrappers,
 // objc MsgSend and struct fields read by C are ordinary Go code.
 // golang.org/x/sys/windows (*Proc).Call and (*LazyProc).Call carry the
 // directive too (x/sys v0.47.0 windows/dll_windows.go:156, :305); this check

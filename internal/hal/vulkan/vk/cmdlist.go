@@ -5,7 +5,7 @@ package vk
 import (
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
 // A CmdList holds the vkCmd* calls of a render pass back so that commands
@@ -15,7 +15,7 @@ import (
 // While holding (SetHold), every method records its call: its arguments are
 // copied into Go memory, including what a pointer argument points to, so
 // nothing the caller passed needs to outlive the method. Flush then makes
-// the recorded calls in order, all of them in one ffi.CallBatch, and the
+// the recorded calls in order, all of them in one native.CallBatch, and the
 // command buffer receives the same commands in the same order as if they
 // had been made at once. A vkCmd* function returns nothing and only appends
 // to its command buffer, so the delay is invisible to Vulkan.
@@ -35,7 +35,7 @@ type CmdList struct {
 	hold   bool
 
 	// batch is the C calls of a flush, kept between flushes (cmdlist_batch.go).
-	batch []ffi.BatchCall
+	batch []native.BatchCall
 
 	// replay, when set, receives each record instead of the driver (tests).
 	replay func(r *cmdRecord, data []uint64)
@@ -175,7 +175,7 @@ func (l *CmdList) Discard() {
 }
 
 // Flush makes the recorded calls, in order, with one transition into C for
-// all of them (ffi.CallBatch), and empties the list.
+// all of them (native.CallBatch), and empties the list.
 func (l *CmdList) Flush() {
 	if l.replay == nil {
 		l.flushBatch()
@@ -239,7 +239,9 @@ func at[T any](data []uint64, i uint32) *T {
 // Draw calls or records vkCmdDraw.
 func (l *CmdList) Draw(cb CommandBuffer, vertexCount, instanceCount, firstVertex, firstInstance uint32) {
 	if !l.hold {
-		l.cmds.CmdDraw(cb, vertexCount, instanceCount, firstVertex, firstInstance)
+		if !l.cmds.tryNativeDraw(cb, vertexCount, instanceCount, firstVertex, firstInstance) {
+			l.cmds.CmdDraw(cb, vertexCount, instanceCount, firstVertex, firstInstance)
+		}
 		return
 	}
 	r := l.scalarRecord(opDraw, cb)
@@ -249,7 +251,9 @@ func (l *CmdList) Draw(cb CommandBuffer, vertexCount, instanceCount, firstVertex
 // DrawIndexed calls or records vkCmdDrawIndexed.
 func (l *CmdList) DrawIndexed(cb CommandBuffer, indexCount, instanceCount, firstIndex uint32, vertexOffset int32, firstInstance uint32) {
 	if !l.hold {
-		l.cmds.CmdDrawIndexed(cb, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance)
+		if !l.cmds.tryNativeDrawIndexed(cb, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance) {
+			l.cmds.CmdDrawIndexed(cb, indexCount, instanceCount, firstIndex, vertexOffset, firstInstance)
+		}
 		return
 	}
 	r := l.scalarRecord(opDrawIndexed, cb)
