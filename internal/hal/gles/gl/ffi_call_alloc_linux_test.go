@@ -17,6 +17,10 @@ import (
 // The calls recorded per draw make no heap object. abs stands in for the GL
 // functions: it ignores every argument but the first.
 func TestCallNumbersDoesNotAllocate(t *testing.T) {
+	// This fixture constructs Context without going through the GL loader.
+	if err := initCommonCallInterfaces(); err != nil {
+		t.Fatal(err)
+	}
 	lib, err := native.LoadLibrary("libc.so.6")
 	if err != nil {
 		t.Skip(err)

@@ -26,6 +26,10 @@ func growStack(n int) byte {
 // Arguments that stay on the stack reach the C function unchanged, integers
 // and floats, also when the stack moves during the call.
 func TestCallNumbersPassesArguments(t *testing.T) {
+	// This fixture constructs Context without going through the GL loader.
+	if err := initCommonCallInterfaces(); err != nil {
+		t.Fatal(err)
+	}
 	var got string
 	callback := func(fn any) unsafe.Pointer {
 		p := native.NewCallback(fn)
