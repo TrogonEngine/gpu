@@ -64,6 +64,7 @@ jobs:
     - name: Check Android arm64 source, tests, and ELF dependencies
       run: |
         export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/29.0.14206865"
+        export TROGON_GO="$GOROOT/bin/go"
         ./scripts/check-android-arm64-preview.sh
 
   # Build verification - Cross-platform
