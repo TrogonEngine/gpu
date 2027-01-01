@@ -13,7 +13,7 @@ import "fmt"
 // versions the backend accepts. Rust wgpu-hal relies on its version gate alone
 // (gles/adapter.rs expose; glow loads every proc those versions guarantee). Our
 // wrappers call through the raw pointers — on Windows syscall.SyscallN(0, …)
-// is an access violation, on Linux goffi returns zeros — so a context that
+// is an access violation, on Linux Trogon Native returns zeros — so a context that
 // lacks one of them, such as Windows' GDI generic OpenGL 1.1 implementation
 // (the windows-latest CI runner crashed in glGenVertexArrays), must fail Load
 // instead. Entry points that are optional and checked before use (sync objects,

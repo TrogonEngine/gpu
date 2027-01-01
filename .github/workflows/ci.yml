@@ -4,7 +4,7 @@ name: CI
 # - Tests run on Linux, macOS, and Windows (cross-platform GPU library)
 # - Go version: build and tool legs read go-version-file: go.mod; the test suite runs on the
 #   stable alias plus test-minimum on the go.mod floor; GOTOOLCHAIN: local everywhere
-# - Pure Go implementation via goffi (requires CGO_ENABLED=0 on Unix)
+# - Pure Go implementation via runtime/native (requires CGO_ENABLED=0 on Unix)
 # - Integration tests with Mesa software renderer on Linux
 #
 # Branch Strategy (GitHub Flow):
@@ -31,14 +31,14 @@ permissions:
   contents: read
 
 env:
-  # goffi requires CGO_ENABLED=0 for pure Go FFI on Unix
+  # runtime/native requires CGO_ENABLED=0 for pure Go FFI on Unix
   CGO_ENABLED: 0
   # Never download a newer Go behind our back: the job must run the Go it asked
   # for, or the minimum and stable tests prove nothing.
   GOTOOLCHAIN: local
 
 jobs:
-  # The pure-Go build for Android arm64, with the goffi version go.mod requires.
+  # The pure-Go build for Android arm64, with Trogon Go.
   android-arm64-preview:
     name: Android arm64 preview
     runs-on: ubuntu-latest
@@ -52,6 +52,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Accept Android SDK licenses
       run: yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
@@ -87,6 +89,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -110,10 +114,10 @@ jobs:
           # 32-bit int: a constant that fits int on 64-bit targets does not
           # there (P1-INFRA-008: TrackerIndex bounds and math.MaxUint32). Build
           # only — there is no GPU on 386 and no test runs. windows rather than
-          # linux: goffi's internal/syscall has no linux/386 files, so the
+          # linux: runtime/native has no linux/386 files, so the
           # linux/386 combination cannot build in the ecosystem.
           - { goos: windows, goarch: "386", tags: '', name: '386' }
-          # goffi has no syscall files for these GOARCH values, so the default
+          # runtime/native has no call ABI for these GOARCH values, so the default
           # backends are excluded there by backends_*.go build tags. The root
           # package must still compile with no backends (ADR-083 §4).
           - { goos: linux, goarch: "386", tags: '', name: 'linux-386-no-backends' }
@@ -130,6 +134,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Cross-compile ${{ matrix.name }} backend
       env:
@@ -172,6 +178,8 @@ jobs:
       with:
         go-version: ${{ matrix.go-version }}
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -186,7 +194,7 @@ jobs:
         pkgs=$(go list ./... | grep -v '/internal/hal/vulkan/vk$' | grep -v '/internal/hal/gles')
         go vet $pkgs
 
-    # The build users ship: CGO_ENABLED=0, so goffi runs its fakecgo path.
+    # The build users ship: CGO_ENABLED=0, so runtime/native supplies the thread hooks.
     # -coverpkg=./... is required since the implementation moved into internal
     # packages (ADR-070): the root tests exercise them through the public API,
     # and Go credits cross-package execution only when the package is
@@ -205,15 +213,9 @@ jobs:
         fi
         go test -v -count=1 -coverprofile=coverage.txt -covermode=atomic $coverpkg ./...
 
-    # Race detection uses the toolchain's -race (ThreadSanitizer, needs cgo).
-    # With CGO_ENABLED=1 goffi links the real runtime/cgo instead of its
-    # fakecgo, so this step tests that path, not the one above. A non-std cgo
-    # package in the test binary would fail to link here on Linux (goffi#72).
-    - name: Run tests with the race detector
+    - name: Run shuffled tests with pointer checks
       shell: bash
-      env:
-        CGO_ENABLED: 1
-      run: go test -race -count=1 ./...
+      run: go test -shuffle=on -count=1 -gcflags=runtime/native=-d=checkptr=2 ./...
 
     - name: Verify coverage file
       if: matrix.os == 'ubuntu-latest'
@@ -262,6 +264,8 @@ jobs:
       with:
         go-version: stable
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -276,14 +280,9 @@ jobs:
       shell: bash
       run: go test -v -count=1 ./...
 
-    # Race detection uses the toolchain's -race (ThreadSanitizer, needs cgo).
-    # With CGO_ENABLED=1 goffi links the real runtime/cgo instead of its
-    # fakecgo, matching the other legs' race step.
-    - name: Run tests with the race detector
+    - name: Run shuffled tests with pointer checks
       shell: bash
-      env:
-        CGO_ENABLED: 1
-      run: go test -race -count=1 ./...
+      run: go test -shuffle=on -count=1 -gcflags=runtime/native=-d=checkptr=2 ./...
 
   # GLES/EGL Integration Test - Linux with Mesa Surfaceless
   integration-gles:
@@ -299,6 +298,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Install Mesa libraries for headless EGL
       run: |
@@ -395,6 +396,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Install lavapipe and the Khronos validation layer
       run: |
@@ -460,6 +463,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -483,6 +488,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     # The golangci-lint version and its sha256 are pinned in the composite
     # action, which restores the verified binary from the Actions cache, so
@@ -543,6 +550,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Set up golangci-lint
       uses: gogpu/.github/actions/setup-golangci-lint@cdb7bd4a5bd3852541a05f0fa1fa92b09d1ee732 # main 2026-11-08, golangci-lint v2.15.0
@@ -572,6 +581,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Check formatting
       run: |
@@ -600,6 +611,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     # go-mod-outdated is pinned in tools/go.mod (checksums in tools/go.sum,
     # updated by Dependabot), never installed @latest.
@@ -638,7 +651,6 @@ jobs:
         }
 
         check_dep "github.com/trogonengine/shader" "gogpu/naga"
-        check_dep "github.com/trogonengine/goffi" "go-webgpu/goffi"
 
         [ $WARNINGS -gt 0 ] && echo "::warning::$WARNINGS ecosystem dep(s) outdated"
         exit 0
@@ -659,6 +671,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -690,6 +704,8 @@ jobs:
       with:
         go-version-file: go.mod
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download

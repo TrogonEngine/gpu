@@ -5,13 +5,11 @@ full support claim. It landed in
 [gogpu/wgpu#273](https://github.com/gogpu/wgpu/pull/273), whose squash included
 the Android WSI work prepared and discussed in
 [gogpu/wgpu#268](https://github.com/gogpu/wgpu/pull/268). Its current scope is
-Vulkan, arm64, Android API 29 or newer, and both `CGO_ENABLED=0` and
-`CGO_ENABLED=1`. GLES, software fallback, 32-bit Android, debug callbacks, and
+Vulkan, arm64, Android API 29 or newer, and `CGO_ENABLED=0`. GLES, software fallback, 32-bit Android, debug callbacks, and
 API 28 or older are out of scope.
 
-The native Vulkan backend uses `github.com/trogonengine/goffi` for Android
-and Bionic support. The Android CI lane checks the version pinned in
-`go.mod` and verified by `go.sum`.
+The Vulkan backend uses Trogon Go's `runtime/native` package for Android
+and Bionic support. Build with the shared fork and the local SDK modules.
 
 API 29 is the native symbol and application install floor. API 36 is the
 downstream Java compile/Play target and the newest runtime-observer endpoint;
@@ -96,18 +94,15 @@ Use Android NDK r29 and a clean checkout of this branch:
 
 ```bash
 ANDROID_NDK_HOME=/path/to/android-ndk-r29 \
-GOTOOLCHAIN=go1.26.5 \
+TROGON_GO=../trogon-go/trogon/go \
 ./scripts/check-android-arm64-preview.sh
 ```
 
-The script first asserts that the module graph selects the goffi release go.mod requires.
-It then verifies Android-only source selection; compiles every package and test
-for the default implementation in cgo0 and cgo1 modes; builds the headless
-example; checks the generated Go and NDK C ABI layouts; and audits its ELF
-dependencies. It requires Bionic `libc.so`/`libdl.so`, confirms `libvulkan.so`,
-and rejects glibc sonames, standalone `libpthread`, desktop WSI, GLES, and
-software fallback. CI runs it with Go 1.25.12 and Go 1.26.5 against that goffi
-release.
+The script checks Android source selection, verifies that the Vulkan-only
+graph uses `runtime/native` without GoFFI or runtime/cgo, cross-compiles
+the tests and links the default and Vulkan-only headless examples. It uses
+NDK Clang for a separate ABI fixture and llvm-readelf to audit the ELF
+dependencies. Production Go compilation runs with cgo disabled.
 
 These are deterministic cross-build and binary-shape checks. They do not prove
 process startup, adapter enumeration, surface creation, rendering,

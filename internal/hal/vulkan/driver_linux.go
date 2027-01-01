@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !goffi_static
+//go:build linux && !android && (amd64 || arm64)
 
 package vulkan
 
@@ -9,8 +9,8 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 var keepTLS sync.Once
@@ -45,12 +45,12 @@ func tlsName(info gputypes.AdapterInfo) string {
 // Failure to find this optional helper leaves the usual loader policy intact.
 func retainLoaded(name string) bool {
 	const lazyNoLoad = 1 | 4 // RTLD_LAZY | RTLD_NOLOAD on Linux amd64 and arm64
-	fn, err := ffi.GetSymbol(nil, "dlopen")
+	fn, err := native.GetSymbol(nil, "dlopen")
 	if err != nil {
 		return false
 	}
 	var call types.CallInterface
-	if ffi.PrepareCallInterface(&call, types.DefaultCall, types.PointerTypeDescriptor, []*types.TypeDescriptor{
+	if native.Prepare(&call, types.DefaultCall, types.PointerTypeDescriptor, []*types.TypeDescriptor{
 		types.PointerTypeDescriptor, types.SInt32TypeDescriptor,
 	}) != nil {
 		return false
@@ -58,7 +58,7 @@ func retainLoaded(name string) bool {
 	buf := []byte(name + "\x00")
 	arg, flags := unsafe.Pointer(&buf[0]), int32(lazyNoLoad)
 	var handle unsafe.Pointer
-	_, err = ffi.CallFunction(&call, fn, unsafe.Pointer(&handle), []unsafe.Pointer{unsafe.Pointer(&arg), unsafe.Pointer(&flags)})
+	_, err = native.Call(&call, fn, unsafe.Pointer(&handle), []unsafe.Pointer{unsafe.Pointer(&arg), unsafe.Pointer(&flags)})
 	runtime.KeepAlive(buf)
 	return err == nil && handle != nil
 }

@@ -19,8 +19,8 @@ package gl
 import (
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Common CallInterface signatures (reused across multiple GL functions)
@@ -93,21 +93,21 @@ func initCommonCallInterfaces() error {
 	var err error
 
 	// void fn(void)
-	err = ffi.PrepareCallInterface(&cifVoid, types.DefaultCall,
+	err = native.Prepare(&cifVoid, types.DefaultCall,
 		types.VoidTypeDescriptor, []*types.TypeDescriptor{})
 	if err != nil {
 		return err
 	}
 
 	// uint32 fn(void)
-	err = ffi.PrepareCallInterface(&cifUInt32, types.DefaultCall,
+	err = native.Prepare(&cifUInt32, types.DefaultCall,
 		types.UInt32TypeDescriptor, []*types.TypeDescriptor{})
 	if err != nil {
 		return err
 	}
 
 	// uint32 fn(uint32)
-	err = ffi.PrepareCallInterface(&cifUInt321, types.DefaultCall,
+	err = native.Prepare(&cifUInt321, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.UInt32TypeDescriptor})
 	if err != nil {
@@ -115,7 +115,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32)
-	err = ffi.PrepareCallInterface(&cifVoid1, types.DefaultCall,
+	err = native.Prepare(&cifVoid1, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.UInt32TypeDescriptor})
 	if err != nil {
@@ -123,7 +123,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, uint32, uint32)
-	err = ffi.PrepareCallInterface(&cifVoid4, types.DefaultCall,
+	err = native.Prepare(&cifVoid4, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -136,7 +136,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float, float, float, float)
-	err = ffi.PrepareCallInterface(&cifVoid4Float, types.DefaultCall,
+	err = native.Prepare(&cifVoid4Float, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.FloatTypeDescriptor,
@@ -149,7 +149,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float32) - glClearDepthf
-	err = ffi.PrepareCallInterface(&cifVoid1Float, types.DefaultCall,
+	err = native.Prepare(&cifVoid1Float, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.FloatTypeDescriptor})
 	if err != nil {
@@ -157,7 +157,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float32, float32) - glDepthRangef
-	err = ffi.PrepareCallInterface(&cifVoid2Float, types.DefaultCall,
+	err = native.Prepare(&cifVoid2Float, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.FloatTypeDescriptor,
@@ -168,7 +168,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float32, float32, float32) - glPolygonOffsetClamp
-	err = ffi.PrepareCallInterface(&cifVoid3Float, types.DefaultCall,
+	err = native.Prepare(&cifVoid3Float, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.FloatTypeDescriptor,
@@ -180,7 +180,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float64) - glClearDepth (desktop GL without glClearDepthf)
-	err = ffi.PrepareCallInterface(&cifVoid1Double, types.DefaultCall,
+	err = native.Prepare(&cifVoid1Double, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.DoubleTypeDescriptor})
 	if err != nil {
@@ -188,7 +188,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(float64, float64) - glDepthRange (desktop GL without glDepthRangef)
-	err = ffi.PrepareCallInterface(&cifVoid2Double, types.DefaultCall,
+	err = native.Prepare(&cifVoid2Double, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.DoubleTypeDescriptor,
@@ -199,7 +199,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void* fn(uint32)
-	err = ffi.PrepareCallInterface(&cifPtr1, types.DefaultCall,
+	err = native.Prepare(&cifPtr1, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.UInt32TypeDescriptor})
 	if err != nil {
@@ -207,7 +207,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void* fn(uint32, uint32) - MapBuffer
-	err = ffi.PrepareCallInterface(&cifPtr2UU, types.DefaultCall,
+	err = native.Prepare(&cifPtr2UU, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -218,7 +218,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, void*)
-	err = ffi.PrepareCallInterface(&cifVoid2, types.DefaultCall,
+	err = native.Prepare(&cifVoid2, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -229,7 +229,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32)
-	err = ffi.PrepareCallInterface(&cifVoid2UU, types.DefaultCall,
+	err = native.Prepare(&cifVoid2UU, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -240,7 +240,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, uint32)
-	err = ffi.PrepareCallInterface(&cifVoid3, types.DefaultCall,
+	err = native.Prepare(&cifVoid3, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -251,7 +251,7 @@ func initCommonCallInterfaces() error {
 		return err
 	}
 	// int32 fn(uint32, void*)
-	err = ffi.PrepareCallInterface(&cifInt322, types.DefaultCall,
+	err = native.Prepare(&cifInt322, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -262,7 +262,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, void*, void*) - ShaderSource
-	err = ffi.PrepareCallInterface(&cifVoid4Shader, types.DefaultCall,
+	err = native.Prepare(&cifVoid4Shader, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -275,7 +275,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, void*) - GetShaderiv
-	err = ffi.PrepareCallInterface(&cifVoid3Shader, types.DefaultCall,
+	err = native.Prepare(&cifVoid3Shader, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -287,7 +287,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, void*, void*) - GetShaderInfoLog
-	err = ffi.PrepareCallInterface(&cifVoid4Log, types.DefaultCall,
+	err = native.Prepare(&cifVoid4Log, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -300,7 +300,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, int32, void*) - PushDebugGroup
-	err = ffi.PrepareCallInterface(&cifVoid4DebugGroup, types.DefaultCall,
+	err = native.Prepare(&cifVoid4DebugGroup, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -313,7 +313,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, uint32, uint32, int32, void*) - DebugMessageInsert
-	err = ffi.PrepareCallInterface(&cifVoid6DebugInsert, types.DefaultCall,
+	err = native.Prepare(&cifVoid6DebugInsert, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -328,7 +328,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uintptr, void*, uint32) - BufferData
-	err = ffi.PrepareCallInterface(&cifVoid4Buffer, types.DefaultCall,
+	err = native.Prepare(&cifVoid4Buffer, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -341,7 +341,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uintptr, uintptr, void*) - BufferSubData
-	err = ffi.PrepareCallInterface(&cifVoid4SubBuf, types.DefaultCall,
+	err = native.Prepare(&cifVoid4SubBuf, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,  // target
@@ -354,7 +354,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, uint8, int32, uintptr) - VertexAttribPointer
-	err = ffi.PrepareCallInterface(&cifVoid6Attrib, types.DefaultCall,
+	err = native.Prepare(&cifVoid6Attrib, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,  // index
@@ -369,7 +369,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, int32, uintptr) - VertexAttribIPointer
-	err = ffi.PrepareCallInterface(&cifVoid5IAttrib, types.DefaultCall,
+	err = native.Prepare(&cifVoid5IAttrib, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,  // index
@@ -383,7 +383,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, uint32, uint32, int32) - FramebufferTexture2D
-	err = ffi.PrepareCallInterface(&cifVoid5FBO, types.DefaultCall,
+	err = native.Prepare(&cifVoid5FBO, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -397,7 +397,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, int32, int32, int32, int32, uint32, uint32, void*) - TexImage2D
-	err = ffi.PrepareCallInterface(&cifVoid9TexImg, types.DefaultCall,
+	err = native.Prepare(&cifVoid9TexImg, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -415,7 +415,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, int32, int32) - DrawArraysInstanced
-	err = ffi.PrepareCallInterface(&cifVoid4Draw, types.DefaultCall,
+	err = native.Prepare(&cifVoid4Draw, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -428,7 +428,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, void*, int32) - DrawElementsInstanced
-	err = ffi.PrepareCallInterface(&cifVoid5DrawElem, types.DefaultCall,
+	err = native.Prepare(&cifVoid5DrawElem, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -442,7 +442,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, void*, int32, int32) - DrawElementsInstancedBaseVertex
-	err = ffi.PrepareCallInterface(&cifVoid6DrawElemBV, types.DefaultCall,
+	err = native.Prepare(&cifVoid6DrawElemBV, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -457,7 +457,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, int32, int32, uint32) - DrawArraysInstancedBaseInstance
-	err = ffi.PrepareCallInterface(&cifVoid5DrawArrBI, types.DefaultCall,
+	err = native.Prepare(&cifVoid5DrawArrBI, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -471,7 +471,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, void*, int32, int32, uint32) - DrawElementsInstancedBaseVertexBaseInstance
-	err = ffi.PrepareCallInterface(&cifVoid7DrawElemBVBI, types.DefaultCall,
+	err = native.Prepare(&cifVoid7DrawElemBVBI, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -487,7 +487,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, void*, int32, int32) - MultiDrawArraysIndirect
-	err = ffi.PrepareCallInterface(&cifVoid4MultiArr, types.DefaultCall,
+	err = native.Prepare(&cifVoid4MultiArr, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -500,7 +500,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, void*, int32, int32) - MultiDrawElementsIndirect
-	err = ffi.PrepareCallInterface(&cifVoid5MultiElem, types.DefaultCall,
+	err = native.Prepare(&cifVoid5MultiElem, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -514,7 +514,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(int32, int32, int32, int32, uint32, uint32, void*) - ReadPixels
-	err = ffi.PrepareCallInterface(&cifVoid7ReadPx, types.DefaultCall,
+	err = native.Prepare(&cifVoid7ReadPx, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.SInt32TypeDescriptor,
@@ -530,7 +530,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, int32, uint32, int32, int32, uint8) - TexImage2DMultisample
-	err = ffi.PrepareCallInterface(&cifVoid6TexMS, types.DefaultCall,
+	err = native.Prepare(&cifVoid6TexMS, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor, // target
@@ -544,7 +544,7 @@ func initCommonCallInterfaces() error {
 		return err
 	}
 
-	err = ffi.PrepareCallInterface(&cifVoid7BindImage, types.DefaultCall,
+	err = native.Prepare(&cifVoid7BindImage, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor, // unit
@@ -560,7 +560,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(int32, int32, int32, int32, int32, int32, int32, int32, uint32, uint32) - BlitFramebuffer
-	err = ffi.PrepareCallInterface(&cifVoid10Blit, types.DefaultCall,
+	err = native.Prepare(&cifVoid10Blit, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.SInt32TypeDescriptor, // srcX0
@@ -579,7 +579,7 @@ func initCommonCallInterfaces() error {
 	}
 
 	// void fn(uint32, uint32, float32) - SamplerParameterf
-	err = ffi.PrepareCallInterface(&cifVoid3UUF, types.DefaultCall,
+	err = native.Prepare(&cifVoid3UUF, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,
@@ -600,7 +600,7 @@ func initCommonCallInterfaces() error {
 		return err
 	}
 	// void fn(uint32, int32, uint32, int32, int32) - RenderbufferStorageMultisample
-	if err := ffi.PrepareCallInterface(&cifVoid5RBStorageMS, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid5RBStorageMS, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor, // target
 			types.SInt32TypeDescriptor, // samples
@@ -611,7 +611,7 @@ func initCommonCallInterfaces() error {
 		return err
 	}
 	// void* fn(uint32, int64, int64, uint32) - MapBufferRange
-	if err := ffi.PrepareCallInterface(&cifPtr4MapRange, types.DefaultCall, types.PointerTypeDescriptor,
+	if err := native.Prepare(&cifPtr4MapRange, types.DefaultCall, types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor, // target
 			types.SInt64TypeDescriptor, // offset (GLintptr)
@@ -630,7 +630,7 @@ func initCommonCallInterfaces() error {
 // prepared on every call, including the fence-poll hot path (ClientWaitSync,
 // GetSyncStatus).
 func initSyncCopyCallInterfaces() error {
-	err := ffi.PrepareCallInterface(&cifUInt32Wait, types.DefaultCall,
+	err := native.Prepare(&cifUInt32Wait, types.DefaultCall,
 		types.UInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // sync
@@ -641,7 +641,7 @@ func initSyncCopyCallInterfaces() error {
 		return err
 	}
 
-	err = ffi.PrepareCallInterface(&cifVoid5Synciv, types.DefaultCall,
+	err = native.Prepare(&cifVoid5Synciv, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // sync
@@ -654,7 +654,7 @@ func initSyncCopyCallInterfaces() error {
 		return err
 	}
 
-	err = ffi.PrepareCallInterface(&cifVoid5CopyBuf, types.DefaultCall,
+	err = native.Prepare(&cifVoid5CopyBuf, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor,  // readTarget
@@ -667,7 +667,7 @@ func initSyncCopyCallInterfaces() error {
 		return err
 	}
 
-	return ffi.PrepareCallInterface(&cifVoid8CopyTex, types.DefaultCall,
+	return native.Prepare(&cifVoid8CopyTex, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.UInt32TypeDescriptor, // target
@@ -681,7 +681,7 @@ func initSyncCopyCallInterfaces() error {
 		})
 }
 
-// Context holds OpenGL function pointers loaded at runtime via goffi.
+// Context holds OpenGL function pointers loaded at runtime via Trogon Native.
 // Functions are loaded via eglGetProcAddress for all OpenGL functions.
 type Context struct {
 	isGLES bool
@@ -1213,18 +1213,18 @@ func (c *Context) requiredProcs() []requiredProc[unsafe.Pointer] {
 }
 
 // --- GL Function Wrappers ---
-// These use goffi CallFunction to call the loaded function pointers
+// These use native.Call to call the loaded function pointers
 
 func (c *Context) GetError() uint32 {
 	var result uint32
-	_, _ = ffi.CallFunction(&cifUInt32, c.glGetError, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifUInt32, c.glGetError, unsafe.Pointer(&result), nil)
 	return result
 }
 
 func (c *Context) GetString(name uint32) string {
 	var ptr uintptr
 	args := [1]unsafe.Pointer{unsafe.Pointer(&name)}
-	_, _ = ffi.CallFunction(&cifPtr1, c.glGetString, unsafe.Pointer(&ptr), args[:])
+	_, _ = native.Call(&cifPtr1, c.glGetString, unsafe.Pointer(&ptr), args[:])
 	if ptr == 0 {
 		return ""
 	}
@@ -1236,7 +1236,7 @@ func (c *Context) GetIntegerv(pname uint32, data *int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&data),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGetIntegerv, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGetIntegerv, nil, args[:])
 }
 
 // GetStringi returns an indexed string from an OpenGL string array (GL 3.0+).
@@ -1251,7 +1251,7 @@ func (c *Context) GetStringi(name, index uint32) string {
 		unsafe.Pointer(&name),
 		unsafe.Pointer(&index),
 	}
-	_, _ = ffi.CallFunction(&cifPtr2UU, c.glGetStringi, unsafe.Pointer(&ptr), args[:])
+	_, _ = native.Call(&cifPtr2UU, c.glGetStringi, unsafe.Pointer(&ptr), args[:])
 	if ptr == 0 {
 		return ""
 	}
@@ -1270,7 +1270,7 @@ func (c *Context) Disable(capability uint32) {
 
 func (c *Context) Clear(mask uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&mask)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glClear, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glClear, nil, args[:])
 }
 
 func (c *Context) ClearColor(r, g, b, a float32) {
@@ -1280,7 +1280,7 @@ func (c *Context) ClearColor(r, g, b, a float32) {
 		unsafe.Pointer(&b),
 		unsafe.Pointer(&a),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Float, c.glClearColor, nil, args[:])
+	_, _ = native.Call(&cifVoid4Float, c.glClearColor, nil, args[:])
 }
 
 // ClearDepth sets the depth value used by glClear(GL_DEPTH_BUFFER_BIT),
@@ -1291,18 +1291,18 @@ func (c *Context) ClearColor(r, g, b, a float32) {
 func (c *Context) ClearDepth(depth float64) {
 	if c.clearDepthDouble {
 		args := [1]unsafe.Pointer{unsafe.Pointer(&depth)}
-		_, _ = ffi.CallFunction(&cifVoid1Double, c.glClearDepth, nil, args[:])
+		_, _ = native.Call(&cifVoid1Double, c.glClearDepth, nil, args[:])
 		return
 	}
 	d := float32(depth)
 	args := [1]unsafe.Pointer{unsafe.Pointer(&d)}
-	_, _ = ffi.CallFunction(&cifVoid1Float, c.glClearDepth, nil, args[:])
+	_, _ = native.Call(&cifVoid1Float, c.glClearDepth, nil, args[:])
 }
 
 // ClearStencil sets the stencil value used by glClear(GL_STENCIL_BUFFER_BIT).
 func (c *Context) ClearStencil(s int32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&s)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glClearStencil, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glClearStencil, nil, args[:])
 }
 
 // DepthRange sets the mapping of NDC depth to window depth, through
@@ -1349,7 +1349,7 @@ func (c *Context) DrawArrays(mode uint32, first, count int32) {
 		unsafe.Pointer(&ufirst),
 		unsafe.Pointer(&ucount),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glDrawArrays, nil, args[:])
+	_, _ = native.Call(&cifVoid3, c.glDrawArrays, nil, args[:])
 }
 
 func (c *Context) DrawElements(mode uint32, count int32, typ uint32, indices uintptr) {
@@ -1360,15 +1360,15 @@ func (c *Context) DrawElements(mode uint32, count int32, typ uint32, indices uin
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&indices),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glDrawElements, nil, args[:])
+	_, _ = native.Call(&cifVoid4, c.glDrawElements, nil, args[:])
 }
 
 func (c *Context) Flush() {
-	_, _ = ffi.CallFunction(&cifVoid, c.glFlush, nil, nil)
+	_, _ = native.Call(&cifVoid, c.glFlush, nil, nil)
 }
 
 func (c *Context) Finish() {
-	_, _ = ffi.CallFunction(&cifVoid, c.glFinish, nil, nil)
+	_, _ = native.Call(&cifVoid, c.glFinish, nil, nil)
 }
 
 // --- Shaders ---
@@ -1376,13 +1376,13 @@ func (c *Context) Finish() {
 func (c *Context) CreateShader(shaderType uint32) uint32 {
 	var result uint32
 	args := [1]unsafe.Pointer{unsafe.Pointer(&shaderType)}
-	_, _ = ffi.CallFunction(&cifUInt321, c.glCreateShader, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifUInt321, c.glCreateShader, unsafe.Pointer(&result), args[:])
 	return result
 }
 
 func (c *Context) DeleteShader(shader uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&shader)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDeleteShader, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glDeleteShader, nil, args[:])
 }
 
 func (c *Context) ShaderSource(shader uint32, source string) {
@@ -1390,7 +1390,7 @@ func (c *Context) ShaderSource(shader uint32, source string) {
 	defer free()
 	count := int32(1)
 	length := int32(len(source))
-	// goffi PointerType: FFI reads 8 bytes from args[i] to fill the register.
+	// Trogon Native PointerType: FFI reads 8 bytes from args[i] to fill the register.
 	// For a pointer argument P, args[i] must point to a location that contains P,
 	// so that the FFI dereference yields P — not *P.
 	stringsPtr := &csource // **byte; FFI reads csource → OpenGL gets &csource as strings
@@ -1401,12 +1401,12 @@ func (c *Context) ShaderSource(shader uint32, source string) {
 		unsafe.Pointer(&stringsPtr),
 		unsafe.Pointer(&lengthsPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Shader, c.glShaderSource, nil, args[:])
+	_, _ = native.Call(&cifVoid4Shader, c.glShaderSource, nil, args[:])
 }
 
 func (c *Context) CompileShader(shader uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&shader)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glCompileShader, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glCompileShader, nil, args[:])
 }
 
 func (c *Context) GetShaderiv(shader uint32, pname uint32, params *int32) {
@@ -1415,7 +1415,7 @@ func (c *Context) GetShaderiv(shader uint32, pname uint32, params *int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&params), // FFI reads params (= &int32) → OpenGL writes output to *params
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glGetShaderiv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glGetShaderiv, nil, args[:])
 }
 
 func (c *Context) GetShaderInfoLog(shader uint32) string {
@@ -1434,19 +1434,19 @@ func (c *Context) GetShaderInfoLog(shader uint32) string {
 		unsafe.Pointer(&lenPtr),
 		unsafe.Pointer(&bufPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Log, c.glGetShaderInfoLog, nil, args[:])
+	_, _ = native.Call(&cifVoid4Log, c.glGetShaderInfoLog, nil, args[:])
 	return string(buf[:length])
 }
 
 func (c *Context) CreateProgram() uint32 {
 	var result uint32
-	_, _ = ffi.CallFunction(&cifUInt32, c.glCreateProgram, unsafe.Pointer(&result), nil)
+	_, _ = native.Call(&cifUInt32, c.glCreateProgram, unsafe.Pointer(&result), nil)
 	return result
 }
 
 func (c *Context) DeleteProgram(program uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&program)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDeleteProgram, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glDeleteProgram, nil, args[:])
 }
 
 func (c *Context) AttachShader(program, shader uint32) {
@@ -1454,12 +1454,12 @@ func (c *Context) AttachShader(program, shader uint32) {
 		unsafe.Pointer(&program),
 		unsafe.Pointer(&shader),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glAttachShader, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glAttachShader, nil, args[:])
 }
 
 func (c *Context) LinkProgram(program uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&program)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glLinkProgram, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glLinkProgram, nil, args[:])
 }
 
 func (c *Context) UseProgram(program uint32) {
@@ -1473,7 +1473,7 @@ func (c *Context) GetProgramiv(program uint32, pname uint32, params *int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&params), // FFI reads params (= &int32) → OpenGL writes output to *params
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glGetProgramiv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glGetProgramiv, nil, args[:])
 }
 
 func (c *Context) GetProgramInfoLog(program uint32) string {
@@ -1492,7 +1492,7 @@ func (c *Context) GetProgramInfoLog(program uint32) string {
 		unsafe.Pointer(&lenPtr),
 		unsafe.Pointer(&bufPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Log, c.glGetProgramInfoLog, nil, args[:])
+	_, _ = native.Call(&cifVoid4Log, c.glGetProgramInfoLog, nil, args[:])
 	return string(buf[:length])
 }
 
@@ -1504,7 +1504,7 @@ func (c *Context) GetUniformLocation(program uint32, name string) int32 {
 		unsafe.Pointer(&program),
 		unsafe.Pointer(&cname), // FFI reads cname → OpenGL gets char* name
 	}
-	_, _ = ffi.CallFunction(&cifInt322, c.glGetUniformLocation, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifInt322, c.glGetUniformLocation, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -1516,7 +1516,7 @@ func (c *Context) GetAttribLocation(program uint32, name string) int32 {
 		unsafe.Pointer(&program),
 		unsafe.Pointer(&cname), // FFI reads cname → OpenGL gets char* name
 	}
-	_, _ = ffi.CallFunction(&cifInt322, c.glGetAttribLocation, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifInt322, c.glGetAttribLocation, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -1529,7 +1529,7 @@ func (c *Context) GenBuffers(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pBuffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenBuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenBuffers, nil, args[:])
 	return buffer
 }
 
@@ -1540,7 +1540,7 @@ func (c *Context) DeleteBuffers(buffers ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pBuffers),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteBuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteBuffers, nil, args[:])
 }
 
 func (c *Context) BindBuffer(target, buffer uint32) {
@@ -1559,7 +1559,7 @@ func (c *Context) BufferData(target uint32, size int, data unsafe.Pointer, usage
 		unsafe.Pointer(&data), // unsafe.Pointer keeps the source alive for the call; FFI reads data → OpenGL gets void*
 		unsafe.Pointer(&usage),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4Buffer, c.glBufferData, nil, args[:])
+	_, _ = native.Call(&cifVoid4Buffer, c.glBufferData, nil, args[:])
 }
 
 // AllocateBuffer gives the buffer bound to target size bytes of undefined
@@ -1578,7 +1578,7 @@ func (c *Context) BufferSubData(target uint32, offset, size int, data unsafe.Poi
 		unsafe.Pointer(&sizePtr),
 		unsafe.Pointer(&dataPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4SubBuf, c.glBufferSubData, nil, args[:])
+	_, _ = native.Call(&cifVoid4SubBuf, c.glBufferSubData, nil, args[:])
 }
 
 // MapBuffer maps a buffer object's data store into the client's address space.
@@ -1594,7 +1594,7 @@ func (c *Context) MapBuffer(target, access uint32) uintptr {
 		unsafe.Pointer(&target),
 		unsafe.Pointer(&access),
 	}
-	_, _ = ffi.CallFunction(&cifPtr2UU, c.glMapBuffer, unsafe.Pointer(&ptr), args[:])
+	_, _ = native.Call(&cifPtr2UU, c.glMapBuffer, unsafe.Pointer(&ptr), args[:])
 	return ptr
 }
 
@@ -1614,7 +1614,7 @@ func (c *Context) MapBufferRange(target uint32, offset, length int64, access uin
 		unsafe.Pointer(&length),
 		unsafe.Pointer(&access),
 	}
-	_, _ = ffi.CallFunction(&cifPtr4MapRange, c.glMapBufferRange, unsafe.Pointer(&ptr), args[:])
+	_, _ = native.Call(&cifPtr4MapRange, c.glMapBufferRange, unsafe.Pointer(&ptr), args[:])
 	return ptr
 }
 
@@ -1627,7 +1627,7 @@ func (c *Context) UnmapBuffer(target uint32) bool {
 	}
 	var result uint32
 	args := [1]unsafe.Pointer{unsafe.Pointer(&target)}
-	_, _ = ffi.CallFunction(&cifUInt321, c.glUnmapBuffer, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifUInt321, c.glUnmapBuffer, unsafe.Pointer(&result), args[:])
 	return result != 0
 }
 
@@ -1640,7 +1640,7 @@ func (c *Context) GenVertexArrays(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pVao),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenVertexArrays, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenVertexArrays, nil, args[:])
 	return vao
 }
 
@@ -1651,7 +1651,7 @@ func (c *Context) DeleteVertexArrays(arrays ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pArrays),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteVertexArrays, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteVertexArrays, nil, args[:])
 }
 
 func (c *Context) BindVertexArray(array uint32) {
@@ -1714,7 +1714,7 @@ func (c *Context) ProvokingVertex(mode uint32) {
 		return
 	}
 	args := [1]unsafe.Pointer{unsafe.Pointer(&mode)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glProvokingVertex, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glProvokingVertex, nil, args[:])
 }
 
 // VertexAttribDivisor sets the instance divisor for a vertex attribute.
@@ -1740,7 +1740,7 @@ func (c *Context) GenTextures(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pTex),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenTextures, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenTextures, nil, args[:])
 	return tex
 }
 
@@ -1751,7 +1751,7 @@ func (c *Context) DeleteTextures(textures ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pTextures),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteTextures, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteTextures, nil, args[:])
 }
 
 func (c *Context) BindTexture(target, texture uint32) {
@@ -1788,7 +1788,7 @@ func (c *Context) TexImage2D(target uint32, level int32, internalformat int32, w
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&pixels),
 	}
-	_, _ = ffi.CallFunction(&cifVoid9TexImg, c.glTexImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid9TexImg, c.glTexImage2D, nil, args[:])
 }
 
 func (c *Context) TexSubImage2D(target uint32, level int32, xoffset, yoffset, width, height int32, format, typ uint32, pixels unsafe.Pointer) {
@@ -1804,7 +1804,7 @@ func (c *Context) TexSubImage2D(target uint32, level int32, xoffset, yoffset, wi
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&pixelsPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid9TexImg, c.glTexSubImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid9TexImg, c.glTexSubImage2D, nil, args[:])
 }
 
 // TexSubImage2DFromBuffer is TexSubImage2D with a PIXEL_UNPACK_BUFFER bound: GL reads
@@ -1824,27 +1824,27 @@ func (c *Context) TexSubImage2DFromBuffer(target uint32, level int32, xoffset, y
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid9TexImg, c.glTexSubImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid9TexImg, c.glTexSubImage2D, nil, args[:])
 }
 
 func (c *Context) GenerateMipmap(target uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&target)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glGenerateMipmap, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glGenerateMipmap, nil, args[:])
 }
 
 // initLayeredTextureCallInterfaces prepares the signatures of the 3D and 2D
 // array texture functions.
 func initLayeredTextureCallInterfaces() error {
 	u32, s32, ptr := types.UInt32TypeDescriptor, types.SInt32TypeDescriptor, types.PointerTypeDescriptor
-	if err := ffi.PrepareCallInterface(&cifVoid10TexImg3D, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid10TexImg3D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, s32, s32, s32, s32, s32, u32, u32, ptr}); err != nil {
 		return err
 	}
-	if err := ffi.PrepareCallInterface(&cifVoid11TexSubImg3D, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid11TexSubImg3D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, s32, s32, s32, s32, s32, s32, u32, u32, ptr}); err != nil {
 		return err
 	}
-	return ffi.PrepareCallInterface(&cifVoid5FBOLayer, types.DefaultCall, types.VoidTypeDescriptor,
+	return native.Prepare(&cifVoid5FBOLayer, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, u32, u32, s32, s32})
 }
 
@@ -1873,7 +1873,7 @@ func (c *Context) TexImage3D(target uint32, level, internalformat, width, height
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&pixels),
 	}
-	_, _ = ffi.CallFunction(&cifVoid10TexImg3D, c.glTexImage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid10TexImg3D, c.glTexImage3D, nil, args[:])
 }
 
 // TexSubImage3D writes a box of one mip level of a 3D or 2D array texture.
@@ -1896,7 +1896,7 @@ func (c *Context) TexSubImage3D(target uint32, level, xoffset, yoffset, zoffset,
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&pixelsPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid11TexSubImg3D, c.glTexSubImage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid11TexSubImg3D, c.glTexSubImage3D, nil, args[:])
 }
 
 // TexSubImage3DFromBuffer is TexSubImage3D with a PIXEL_UNPACK_BUFFER bound: GL reads
@@ -1921,26 +1921,26 @@ func (c *Context) TexSubImage3DFromBuffer(target uint32, level, xoffset, yoffset
 		unsafe.Pointer(&typ),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid11TexSubImg3D, c.glTexSubImage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid11TexSubImg3D, c.glTexSubImage3D, nil, args[:])
 }
 
 // initCompressedTextureCallInterfaces prepares the signatures of the
 // immutable storage and compressed upload functions.
 func initCompressedTextureCallInterfaces() error {
 	u32, s32, ptr := types.UInt32TypeDescriptor, types.SInt32TypeDescriptor, types.PointerTypeDescriptor
-	if err := ffi.PrepareCallInterface(&cifVoid5TexStorage2D, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid5TexStorage2D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, u32, s32, s32}); err != nil {
 		return err
 	}
-	if err := ffi.PrepareCallInterface(&cifVoid6TexStorage3D, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid6TexStorage3D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, u32, s32, s32, s32}); err != nil {
 		return err
 	}
-	if err := ffi.PrepareCallInterface(&cifVoid9CompSubImg2D, types.DefaultCall, types.VoidTypeDescriptor,
+	if err := native.Prepare(&cifVoid9CompSubImg2D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, s32, s32, s32, s32, u32, s32, ptr}); err != nil {
 		return err
 	}
-	return ffi.PrepareCallInterface(&cifVoid11CompSubImg3D, types.DefaultCall, types.VoidTypeDescriptor,
+	return native.Prepare(&cifVoid11CompSubImg3D, types.DefaultCall, types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{u32, s32, s32, s32, s32, s32, s32, s32, u32, s32, ptr})
 }
 
@@ -1974,7 +1974,7 @@ func (c *Context) TexStorage2D(target uint32, levels int32, internalformat uint3
 		unsafe.Pointer(&width),
 		unsafe.Pointer(&height),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5TexStorage2D, c.glTexStorage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid5TexStorage2D, c.glTexStorage2D, nil, args[:])
 }
 
 // TexStorage3D allocates immutable storage for every level of a 3D or 2D
@@ -1991,7 +1991,7 @@ func (c *Context) TexStorage3D(target uint32, levels int32, internalformat uint3
 		unsafe.Pointer(&height),
 		unsafe.Pointer(&depth),
 	}
-	_, _ = ffi.CallFunction(&cifVoid6TexStorage3D, c.glTexStorage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid6TexStorage3D, c.glTexStorage3D, nil, args[:])
 }
 
 // CompressedTexSubImage2D writes imageSize bytes of blocks into a rectangle
@@ -2014,7 +2014,7 @@ func (c *Context) CompressedTexSubImage2D(target uint32, level, xoffset, yoffset
 		unsafe.Pointer(&imageSize),
 		unsafe.Pointer(&dataPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid9CompSubImg2D, c.glCompressedTexSubImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid9CompSubImg2D, c.glCompressedTexSubImage2D, nil, args[:])
 }
 
 // CompressedTexSubImage2DFromBuffer is CompressedTexSubImage2D with a PIXEL_UNPACK_BUFFER bound: GL reads
@@ -2037,7 +2037,7 @@ func (c *Context) CompressedTexSubImage2DFromBuffer(target uint32, level, xoffse
 		unsafe.Pointer(&imageSize),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid9CompSubImg2D, c.glCompressedTexSubImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid9CompSubImg2D, c.glCompressedTexSubImage2D, nil, args[:])
 }
 
 // CompressedTexSubImage3D writes imageSize bytes of blocks into a box of one
@@ -2062,7 +2062,7 @@ func (c *Context) CompressedTexSubImage3D(target uint32, level, xoffset, yoffset
 		unsafe.Pointer(&imageSize),
 		unsafe.Pointer(&dataPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid11CompSubImg3D, c.glCompressedTexSubImage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid11CompSubImg3D, c.glCompressedTexSubImage3D, nil, args[:])
 }
 
 // CompressedTexSubImage3DFromBuffer is CompressedTexSubImage3D with a PIXEL_UNPACK_BUFFER bound: GL reads
@@ -2087,7 +2087,7 @@ func (c *Context) CompressedTexSubImage3DFromBuffer(target uint32, level, xoffse
 		unsafe.Pointer(&imageSize),
 		unsafe.Pointer(&offset),
 	}
-	_, _ = ffi.CallFunction(&cifVoid11CompSubImg3D, c.glCompressedTexSubImage3D, nil, args[:])
+	_, _ = native.Call(&cifVoid11CompSubImg3D, c.glCompressedTexSubImage3D, nil, args[:])
 }
 
 // FramebufferTextureLayer attaches one layer (a depth slice of a 3D texture
@@ -2104,7 +2104,7 @@ func (c *Context) FramebufferTextureLayer(target, attachment, texture uint32, le
 		unsafe.Pointer(&level),
 		unsafe.Pointer(&layer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5FBOLayer, c.glFramebufferTextureLayer, nil, args[:])
+	_, _ = native.Call(&cifVoid5FBOLayer, c.glFramebufferTextureLayer, nil, args[:])
 }
 
 // TexImage2DMultisample creates a multisample 2D texture image.
@@ -2126,7 +2126,7 @@ func (c *Context) TexImage2DMultisample(target uint32, samples int32, internalfo
 		unsafe.Pointer(&height),
 		unsafe.Pointer(&fixed),
 	}
-	_, _ = ffi.CallFunction(&cifVoid6TexMS, c.glTexImage2DMultisample, nil, args[:])
+	_, _ = native.Call(&cifVoid6TexMS, c.glTexImage2DMultisample, nil, args[:])
 }
 
 // BlitFramebuffer copies a block of pixels between framebuffers.
@@ -2148,7 +2148,7 @@ func (c *Context) BlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX
 		unsafe.Pointer(&mask),
 		unsafe.Pointer(&filter),
 	}
-	_, _ = ffi.CallFunction(&cifVoid10Blit, c.glBlitFramebuffer, nil, args[:])
+	_, _ = native.Call(&cifVoid10Blit, c.glBlitFramebuffer, nil, args[:])
 }
 
 // --- Sampler Objects ---
@@ -2166,7 +2166,7 @@ func (c *Context) GenSamplers(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pSampler),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenSamplers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenSamplers, nil, args[:])
 	return sampler
 }
 
@@ -2182,7 +2182,7 @@ func (c *Context) DeleteSamplers(samplers ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pSamplers),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteSamplers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteSamplers, nil, args[:])
 }
 
 // BindSampler binds a sampler object to a texture unit.
@@ -2209,7 +2209,7 @@ func (c *Context) SamplerParameteri(sampler, pname uint32, param int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&param),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glSamplerParameteri, nil, args[:])
+	_, _ = native.Call(&cifVoid3, c.glSamplerParameteri, nil, args[:])
 }
 
 // SamplerParameterf sets a float parameter on a sampler object.
@@ -2223,7 +2223,7 @@ func (c *Context) SamplerParameterf(sampler, pname uint32, param float32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&param),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3UUF, c.glSamplerParameterf, nil, args[:])
+	_, _ = native.Call(&cifVoid3UUF, c.glSamplerParameterf, nil, args[:])
 }
 
 // SupportsSamplerObjects returns true if GL sampler objects are supported.
@@ -2240,7 +2240,7 @@ func (c *Context) GenFramebuffers(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pFbo),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenFramebuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenFramebuffers, nil, args[:])
 	return fbo
 }
 
@@ -2251,7 +2251,7 @@ func (c *Context) DeleteFramebuffers(framebuffers ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pFramebuffers),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteFramebuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteFramebuffers, nil, args[:])
 }
 
 func (c *Context) BindFramebuffer(target, framebuffer uint32) {
@@ -2259,7 +2259,7 @@ func (c *Context) BindFramebuffer(target, framebuffer uint32) {
 		unsafe.Pointer(&target),
 		unsafe.Pointer(&framebuffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBindFramebuffer, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glBindFramebuffer, nil, args[:])
 }
 
 func (c *Context) FramebufferTexture2D(target, attachment, textarget, texture uint32, level int32) {
@@ -2270,13 +2270,13 @@ func (c *Context) FramebufferTexture2D(target, attachment, textarget, texture ui
 		unsafe.Pointer(&texture),
 		unsafe.Pointer(&level),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5FBO, c.glFramebufferTexture2D, nil, args[:])
+	_, _ = native.Call(&cifVoid5FBO, c.glFramebufferTexture2D, nil, args[:])
 }
 
 func (c *Context) CheckFramebufferStatus(target uint32) uint32 {
 	var result uint32
 	args := [1]unsafe.Pointer{unsafe.Pointer(&target)}
-	_, _ = ffi.CallFunction(&cifUInt321, c.glCheckFramebufferStatus, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifUInt321, c.glCheckFramebufferStatus, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -2292,7 +2292,7 @@ func (c *Context) DrawBuffers(bufs []uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pBufs),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDrawBuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDrawBuffers, nil, args[:])
 }
 
 // ClearBufferfv clears a specific draw buffer with float values.
@@ -2307,7 +2307,7 @@ func (c *Context) ClearBufferfv(buffer uint32, drawBuffer int32, value *[4]float
 		unsafe.Pointer(&db),
 		unsafe.Pointer(&pValue),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glClearBufferfv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glClearBufferfv, nil, args[:])
 }
 
 // ClearBufferiv clears a specific draw buffer of a signed integer format
@@ -2321,7 +2321,7 @@ func (c *Context) ClearBufferiv(buffer uint32, drawBuffer int32, value *[4]int32
 		unsafe.Pointer(&db),
 		unsafe.Pointer(&pValue),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glClearBufferiv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glClearBufferiv, nil, args[:])
 }
 
 // ClearBufferuiv clears a specific draw buffer of an unsigned integer format
@@ -2334,7 +2334,7 @@ func (c *Context) ClearBufferuiv(buffer uint32, drawBuffer int32, value *[4]uint
 		unsafe.Pointer(&db),
 		unsafe.Pointer(&pValue),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glClearBufferuiv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glClearBufferuiv, nil, args[:])
 }
 
 // --- Renderbuffers ---
@@ -2347,7 +2347,7 @@ func (c *Context) GenRenderbuffers(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pRbo),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenRenderbuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenRenderbuffers, nil, args[:])
 	return rbo
 }
 
@@ -2362,7 +2362,7 @@ func (c *Context) DeleteRenderbuffers(renderbuffers ...uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pRenderbuffers),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteRenderbuffers, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteRenderbuffers, nil, args[:])
 }
 
 // BindRenderbuffer binds a renderbuffer object to the given target
@@ -2372,7 +2372,7 @@ func (c *Context) BindRenderbuffer(target, renderbuffer uint32) {
 		unsafe.Pointer(&target),
 		unsafe.Pointer(&renderbuffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBindRenderbuffer, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glBindRenderbuffer, nil, args[:])
 }
 
 // RenderbufferStorage allocates storage for the currently bound renderbuffer.
@@ -2385,7 +2385,7 @@ func (c *Context) RenderbufferStorage(target, internalFormat uint32, width, heig
 		unsafe.Pointer(&uw),
 		unsafe.Pointer(&uh),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glRenderbufferStorage, nil, args[:])
+	_, _ = native.Call(&cifVoid4, c.glRenderbufferStorage, nil, args[:])
 }
 
 // RenderbufferStorageMultisample allocates multisampled storage for the
@@ -2401,7 +2401,7 @@ func (c *Context) RenderbufferStorageMultisample(target uint32, samples int32, i
 		unsafe.Pointer(&width),
 		unsafe.Pointer(&height),
 	}
-	_, _ = ffi.CallFunction(&cifVoid5RBStorageMS, c.glRenderbufferStorageMultisample, nil, args[:])
+	_, _ = native.Call(&cifVoid5RBStorageMS, c.glRenderbufferStorageMultisample, nil, args[:])
 }
 
 // FramebufferRenderbuffer attaches a renderbuffer to the currently bound
@@ -2413,7 +2413,7 @@ func (c *Context) FramebufferRenderbuffer(target, attachment, renderbufferTarget
 		unsafe.Pointer(&renderbufferTarget),
 		unsafe.Pointer(&renderbuffer),
 	}
-	_, _ = ffi.CallFunction(&cifVoid4, c.glFramebufferRenderbuffer, nil, args[:])
+	_, _ = native.Call(&cifVoid4, c.glFramebufferRenderbuffer, nil, args[:])
 }
 
 // --- Pixel Read/Store ---
@@ -2430,7 +2430,7 @@ func (c *Context) ReadPixels(x, y, width, height int32, format, dataType uint32,
 		unsafe.Pointer(&dataType),
 		unsafe.Pointer(&pixelsPtr),
 	}
-	_, _ = ffi.CallFunction(&cifVoid7ReadPx, c.glReadPixels, nil, args[:])
+	_, _ = native.Call(&cifVoid7ReadPx, c.glReadPixels, nil, args[:])
 }
 
 // PixelStorei sets pixel storage modes that affect ReadPixels and TexImage operations.
@@ -2439,7 +2439,7 @@ func (c *Context) PixelStorei(pname uint32, param int32) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&param),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glPixelStorei, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glPixelStorei, nil, args[:])
 }
 
 // --- Blending ---
@@ -2449,7 +2449,7 @@ func (c *Context) BlendFunc(sfactor, dfactor uint32) {
 		unsafe.Pointer(&sfactor),
 		unsafe.Pointer(&dfactor),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glBlendFunc, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glBlendFunc, nil, args[:])
 }
 
 func (c *Context) BlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) {
@@ -2464,7 +2464,7 @@ func (c *Context) BlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha uint32) {
 
 func (c *Context) BlendEquation(mode uint32) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&mode)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glBlendEquation, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glBlendEquation, nil, args[:])
 }
 
 // BlendEquationSeparate sets separate blend equations for RGB and alpha.
@@ -2648,7 +2648,7 @@ func (c *Context) GetUniformBlockIndex(program uint32, name string) uint32 {
 		unsafe.Pointer(&program),
 		unsafe.Pointer(&cname), // FFI reads cname → OpenGL gets char* name
 	}
-	_, _ = ffi.CallFunction(&cifInt322, c.glGetUniformBlockIndex, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifInt322, c.glGetUniformBlockIndex, unsafe.Pointer(&result), args[:])
 	return uint32(result)
 }
 
@@ -2659,7 +2659,7 @@ func (c *Context) UniformBlockBinding(program, blockIndex, blockBinding uint32) 
 		unsafe.Pointer(&blockIndex),
 		unsafe.Pointer(&blockBinding),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3, c.glUniformBlockBinding, nil, args[:])
+	_, _ = native.Call(&cifVoid3, c.glUniformBlockBinding, nil, args[:])
 }
 
 // --- Uniforms ---
@@ -2670,7 +2670,7 @@ func (c *Context) Uniform1i(location, value int32) {
 		unsafe.Pointer(&location),
 		unsafe.Pointer(&value),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glUniform1i, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glUniform1i, nil, args[:])
 }
 
 // --- Depth/Stencil ---
@@ -2999,7 +2999,7 @@ func (c *Context) GenQueries(n int32) uint32 {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&pQuery),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glGenQueries, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glGenQueries, nil, args[:])
 	return query
 }
 
@@ -3012,7 +3012,7 @@ func (c *Context) DeleteQueries(n int32, queries *uint32) {
 		unsafe.Pointer(&n),
 		unsafe.Pointer(&queries), // FFI reads queries (= *uint32) → OpenGL gets pointer to IDs
 	}
-	_, _ = ffi.CallFunction(&cifVoid2, c.glDeleteQueries, nil, args[:])
+	_, _ = native.Call(&cifVoid2, c.glDeleteQueries, nil, args[:])
 }
 
 // QueryCounter records a timestamp into a query object.
@@ -3025,7 +3025,7 @@ func (c *Context) QueryCounter(query, target uint32) {
 		unsafe.Pointer(&query),
 		unsafe.Pointer(&target),
 	}
-	_, _ = ffi.CallFunction(&cifVoid2UU, c.glQueryCounter, nil, args[:])
+	_, _ = native.Call(&cifVoid2UU, c.glQueryCounter, nil, args[:])
 }
 
 // GetQueryObjectui64v retrieves a 64-bit query result.
@@ -3038,7 +3038,7 @@ func (c *Context) GetQueryObjectui64v(query, pname uint32, result *uint64) {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&result),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glGetQueryObjectui64v, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glGetQueryObjectui64v, nil, args[:])
 }
 
 // SupportsTimestampQueries returns true if timestamp queries are supported.
@@ -3059,7 +3059,7 @@ func (c *Context) FenceSync(condition, flags uint32) uintptr {
 		unsafe.Pointer(&condition),
 		unsafe.Pointer(&flags),
 	}
-	_, _ = ffi.CallFunction(&cifPtr2UU, c.glFenceSync, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifPtr2UU, c.glFenceSync, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -3069,7 +3069,7 @@ func (c *Context) DeleteSync(sync uintptr) {
 		return
 	}
 	args := [1]unsafe.Pointer{unsafe.Pointer(&sync)}
-	_, _ = ffi.CallFunction(&cifVoid1, c.glDeleteSync, nil, args[:])
+	_, _ = native.Call(&cifVoid1, c.glDeleteSync, nil, args[:])
 }
 
 // ClientWaitSync blocks until the sync object is signaled or timeout expires.
@@ -3085,7 +3085,7 @@ func (c *Context) ClientWaitSync(sync uintptr, flags uint32, timeout uint64) uin
 		unsafe.Pointer(&flags),
 		unsafe.Pointer(&timeout),
 	}
-	_, _ = ffi.CallFunction(&cifUInt32Wait, c.glClientWaitSync, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cifUInt32Wait, c.glClientWaitSync, unsafe.Pointer(&result), args[:])
 	return result
 }
 
@@ -3108,7 +3108,7 @@ func (c *Context) GetSyncStatus(sync uintptr) uint32 {
 		unsafe.Pointer(&pLength), // FFI reads pLength (= &length) → OpenGL writes to length
 		unsafe.Pointer(&pValue),  // FFI reads pValue (= &value) → OpenGL writes to value
 	}
-	_, _ = ffi.CallFunction(&cifVoid5Synciv, c.glGetSynciv, nil, args[:])
+	_, _ = native.Call(&cifVoid5Synciv, c.glGetSynciv, nil, args[:])
 	return uint32(value)
 }
 
@@ -3154,11 +3154,11 @@ func (c *Context) CopyTexSubImage2D(target uint32, level, xoffset, yoffset, x, y
 		unsafe.Pointer(&width),
 		unsafe.Pointer(&height),
 	}
-	_, _ = ffi.CallFunction(&cifVoid8CopyTex, c.glCopyTexSubImage2D, nil, args[:])
+	_, _ = native.Call(&cifVoid8CopyTex, c.glCopyTexSubImage2D, nil, args[:])
 }
 
 // --- Helpers ---
-// Note: floatToUint32 and unsafePointer helpers removed - goffi handles type conversions
+// Note: floatToUint32 and unsafePointer helpers removed - Trogon Native handles type conversions
 
 // cAddr returns a C address (a string the driver owns) as an unsafe.Pointer. Memory outside the Go heap is ignored by
 // the garbage collector, and such addresses are never below 4096, so holding
@@ -3250,7 +3250,7 @@ func (c *Context) PushDebugGroup(source, id uint32, message string) {
 	}
 	p, n := debugMessage(message)
 	args := [4]unsafe.Pointer{unsafe.Pointer(&source), unsafe.Pointer(&id), unsafe.Pointer(&n), unsafe.Pointer(&p)}
-	_, _ = ffi.CallFunction(&cifVoid4DebugGroup, c.glPushDebugGroup, nil, args[:])
+	_, _ = native.Call(&cifVoid4DebugGroup, c.glPushDebugGroup, nil, args[:])
 }
 
 // PopDebugGroup closes the debug group opened last (glPopDebugGroup).
@@ -3258,7 +3258,7 @@ func (c *Context) PopDebugGroup() {
 	if c.glPopDebugGroup == nil {
 		return
 	}
-	_, _ = ffi.CallFunction(&cifVoid, c.glPopDebugGroup, nil, nil)
+	_, _ = native.Call(&cifVoid, c.glPopDebugGroup, nil, nil)
 }
 
 // DebugMessageInsert inserts a debug message (glDebugMessageInsert).
@@ -3271,7 +3271,7 @@ func (c *Context) DebugMessageInsert(source, typ, id, severity uint32, message s
 		unsafe.Pointer(&source), unsafe.Pointer(&typ), unsafe.Pointer(&id),
 		unsafe.Pointer(&severity), unsafe.Pointer(&n), unsafe.Pointer(&p),
 	}
-	_, _ = ffi.CallFunction(&cifVoid6DebugInsert, c.glDebugMessageInsert, nil, args[:])
+	_, _ = native.Call(&cifVoid6DebugInsert, c.glDebugMessageInsert, nil, args[:])
 }
 
 // getProcAddrEither returns the first of names the loader finds.
@@ -3304,6 +3304,6 @@ func (c *Context) QueryResult(query uint32) uint64 {
 		unsafe.Pointer(&pname),
 		unsafe.Pointer(&pResult),
 	}
-	_, _ = ffi.CallFunction(&cifVoid3Shader, c.glGetQueryObjectuiv, nil, args[:])
+	_, _ = native.Call(&cifVoid3Shader, c.glGetQueryObjectuiv, nil, args[:])
 	return uint64(result)
 }

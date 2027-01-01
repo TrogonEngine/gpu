@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
 // growStack makes the goroutine stack grow, and so move, below its caller.
@@ -28,7 +28,7 @@ func growStack(n int) byte {
 func TestCallNumbersPassesArguments(t *testing.T) {
 	var got string
 	callback := func(fn any) unsafe.Pointer {
-		p := ffi.NewCallback(fn)
+		p := native.NewCallback(fn)
 		return *(*unsafe.Pointer)(unsafe.Pointer(&p))
 	}
 	c := &Context{

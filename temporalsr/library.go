@@ -11,9 +11,9 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/fsr3"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Library owns a bridge, never the borrowed instance or frame handles.
@@ -28,14 +28,14 @@ func open(path, symbol string, instance uint64) (*Library, error) {
 	if !filepath.IsAbs(path) || strings.IndexByte(path, 0) >= 0 {
 		return nil, fmt.Errorf("temporalsr: expected absolute provider path")
 	}
-	h, err := ffi.LoadLibrary(path)
+	h, err := native.LoadLibrary(path)
 	if err != nil {
 		return nil, err
 	}
 	l := &Library{handle: h, name: symbol, instance: instance}
-	l.fn, err = ffi.GetSymbol(h, symbol)
+	l.fn, err = native.GetSymbol(h, symbol)
 	if err == nil {
-		err = ffi.PrepareCallInterface(&l.cif, types.DefaultCall, types.SInt32TypeDescriptor, []*types.TypeDescriptor{types.PointerTypeDescriptor, types.UInt64TypeDescriptor, types.UInt64TypeDescriptor})
+		err = native.Prepare(&l.cif, types.DefaultCall, types.SInt32TypeDescriptor, []*types.TypeDescriptor{types.PointerTypeDescriptor, types.UInt64TypeDescriptor, types.UInt64TypeDescriptor})
 	}
 	if err != nil {
 		_ = l.Close()
@@ -64,7 +64,7 @@ func (l *Library) invoke(p unsafe.Pointer, size, instance uint64) error {
 	}
 	// Reserve one return register for the 32-bit status on supported little-endian targets.
 	var result [2]int32
-	_, err := ffi.CallFunction(&l.cif, l.fn, unsafe.Pointer(&result[0]), []unsafe.Pointer{unsafe.Pointer(&p), unsafe.Pointer(&size), unsafe.Pointer(&instance)}) // #nosec G103 -- synchronous ABI borrows three typed arguments and one return register
+	_, err := native.Call(&l.cif, l.fn, unsafe.Pointer(&result[0]), []unsafe.Pointer{unsafe.Pointer(&p), unsafe.Pointer(&size), unsafe.Pointer(&instance)}) // #nosec G103 -- synchronous ABI borrows three typed arguments and one return register
 	runtime.KeepAlive(p)
 	if err != nil {
 		return err
@@ -93,7 +93,7 @@ func (l *Library) Close() error {
 	if l == nil || l.handle == nil {
 		return nil
 	}
-	err := ffi.FreeLibrary(l.handle)
+	err := native.FreeLibrary(l.handle)
 	l.handle, l.fn = nil, nil
 	return err
 }

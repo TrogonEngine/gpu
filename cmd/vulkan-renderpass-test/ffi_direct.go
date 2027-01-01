@@ -11,13 +11,13 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // DirectCreatePipeline tests direct FFI call to vkCreateGraphicsPipelines
-// bypassing our wrapper to isolate if the issue is in the wrapper or goffi.
+// bypassing our wrapper to isolate if the issue is in the wrapper or Trogon Native.
 func DirectCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.GraphicsPipelineCreateInfo) (vk.Pipeline, vk.Result, error) {
 	// Get the function pointer
 	fnPtr := cmds.DebugFunctionPointer("vkCreateGraphicsPipelines")
@@ -32,7 +32,7 @@ func DirectCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.Gr
 	u32 := types.UInt32TypeDescriptor
 	ptr := types.PointerTypeDescriptor
 
-	err := ffi.PrepareCallInterface(&cif, types.DefaultCall, resultRet,
+	err := native.Prepare(&cif, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr, ptr, ptr})
 	if err != nil {
 		return 0, 0, fmt.Errorf("PrepareCallInterface failed: %w", err)
@@ -44,7 +44,7 @@ func DirectCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.Gr
 	var allocator unsafe.Pointer // nil
 	var pipeline vk.Pipeline
 
-	// For goffi: args[i] must be pointer to WHERE the value is stored
+	// For Trogon Native: args[i] must be pointer to WHERE the value is stored
 	createInfoPtr := unsafe.Pointer(createInfo)
 	allocatorPtr := allocator
 	pipelinePtr := unsafe.Pointer(&pipeline)
@@ -65,7 +65,7 @@ func DirectCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.Gr
 	fmt.Printf("      createInfoPtr: %p\n", createInfoPtr)
 	fmt.Printf("      pipelinePtr (output): %p, value: 0x%X\n", pipelinePtr, pipeline)
 
-	_, _ = ffi.CallFunction(&cif, fnPtr, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&cif, fnPtr, unsafe.Pointer(&result), args[:])
 
 	fmt.Printf("      result: %d\n", result)
 	fmt.Printf("      pipeline after call: 0x%X\n", pipeline)
@@ -74,7 +74,7 @@ func DirectCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.Gr
 }
 
 // SyscallCreatePipeline tests using Windows syscall directly
-// to completely bypass goffi and test if it's a goffi issue.
+// to completely bypass Trogon Native and test if it's a Trogon Native issue.
 func SyscallCreatePipeline(cmds *vk.Commands, device vk.Device, createInfo *vk.GraphicsPipelineCreateInfo) (vk.Pipeline, vk.Result, error) {
 	// Get the function pointer
 	fnPtr := cmds.DebugFunctionPointer("vkCreateGraphicsPipelines")

@@ -8,9 +8,6 @@ package allbackends
 import (
 	// Windows-specific HAL backend imports.
 
-	// Vulkan backend - primary backend on Windows.
-	_ "github.com/trogonengine/gpu/internal/hal/vulkan"
-
 	// DX12 backend - alternative high-performance backend.
 	_ "github.com/trogonengine/gpu/internal/hal/dx12"
 

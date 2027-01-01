@@ -7,12 +7,12 @@ import (
 	"slices"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
 // flushBatch makes the recorded calls of every chunk in order with one
-// ffi.CallBatch: one transition into C for the whole held pass instead of
-// one goffi call per command. Each record becomes the C call its Commands
+// native.CallBatch: one transition into C for the whole held pass instead of
+// one Trogon Native call per command. Each record becomes the C call its Commands
 // wrapper would make, with pointer arguments pointing at the record's data
 // words, which live in the list's heap chunks until the batch returns. A
 // record whose function was not loaded is skipped, as the wrapper skips it.
@@ -21,7 +21,7 @@ func (l *CmdList) flushBatch() {
 	if len(b) > 0 {
 		// CallBatch fails only on a platform that cannot call C at all,
 		// where no Commands could have been loaded.
-		_ = ffi.CallBatch(b)
+		_ = native.CallBatch(b)
 	}
 	runtime.KeepAlive(l.chunks)
 	clear(b) // drop the function pointers until the next flush
@@ -29,7 +29,7 @@ func (l *CmdList) flushBatch() {
 
 // prepareBatch reserves space once for the whole pass. Write directly into
 // the reusable slots, compacting out commands missing on this device.
-func (l *CmdList) prepareBatch() []ffi.BatchCall {
+func (l *CmdList) prepareBatch() []native.BatchCall {
 	chunks := l.chunks[:l.cur+1]
 	total := 0
 	for _, c := range chunks {
@@ -50,14 +50,14 @@ func (l *CmdList) prepareBatch() []ffi.BatchCall {
 
 // setBatchArgs writes directly into a reused call slot, including trailing
 // zeros. Building an array literal here can force a temporary and a full copy.
-func setBatchArgs(dst *ffi.BatchCall, cb, a, b, c, d, e, f uintptr) {
+func setBatchArgs(dst *native.BatchCall, cb, a, b, c, d, e, f uintptr) {
 	dst.Args[0], dst.Args[1], dst.Args[2], dst.Args[3] = cb, a, b, c
 	dst.Args[4], dst.Args[5], dst.Args[6], dst.Args[7] = d, e, f, 0
 }
 
 // fillCall writes the C call of record r into dst. All pointer arguments
 // refer to the same chunk that owns the record.
-func (l *CmdList) fillCall(dst *ffi.BatchCall, r *cmdRecord, data []uint64) bool {
+func (l *CmdList) fillCall(dst *native.BatchCall, r *cmdRecord, data []uint64) bool {
 	c, a := l.cmds, &r.args
 	ptr := func(i uint32) uintptr { return uintptr(unsafe.Pointer(&data[i])) }
 	cb := uintptr(r.cb)

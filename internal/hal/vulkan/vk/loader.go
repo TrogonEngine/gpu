@@ -3,11 +3,11 @@
 // Copyright 2025 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-// Package vk provides Pure Go Vulkan bindings using goffi for FFI calls.
+// Package vk provides Pure Go Vulkan bindings using Trogon Native for FFI calls.
 //
-// # goffi Calling Convention
+// # Trogon Native Calling Convention
 //
-// CRITICAL: goffi expects args[] to contain pointers to WHERE argument values are stored,
+// CRITICAL: Trogon Native expects args[] to contain pointers to WHERE argument values are stored,
 // NOT the values themselves. This applies to ALL argument types, including pointers.
 //
 // For scalar types (uint32, uint64, etc.):
@@ -21,11 +21,10 @@
 //	args[i] = unsafe.Pointer(&ptr)    // ✓ Correct: pointer TO the pointer
 //
 //	// WRONG: args[i] = unsafe.Pointer(&data[0])
-//	// This passes the data address, but goffi reads it AS IF it contains a pointer,
+//	// This passes the data address, but Trogon Native reads it AS IF it contains a pointer,
 //	// interpreting the data bytes as a memory address → crash!
 //
-// This pattern is required because goffi uses ffi_call() internally, which reads
-// argument values FROM the addresses provided in the args array.
+// native.Call reads each argument from the address in its argument slot.
 //
 // # Intel Driver Compatibility
 //
@@ -42,20 +41,13 @@ import (
 	"runtime"
 	"sync"
 	"unsafe"
-
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 )
 
 var (
-	vulkanLib              unsafe.Pointer
-	vkGetInstanceProcAddr  unsafe.Pointer
-	vkGetDeviceProcAddr    unsafe.Pointer
-	cifGetInstanceProcAddr types.CallInterface
-	cifGetDeviceProcAddr   types.CallInterface
-
-	initOnce sync.Once
-	errInit  error
+	vkGetInstanceProcAddr unsafe.Pointer
+	vkGetDeviceProcAddr   unsafe.Pointer
+	initOnce              sync.Once
+	errInit               error
 )
 
 // vulkanLibraryName returns platform-specific Vulkan library name.
@@ -87,48 +79,14 @@ func Init() error {
 
 func doInit() error {
 	var err error
-
-	// Load Vulkan library
-	vulkanLib, err = ffi.LoadLibrary(vulkanLibraryName())
+	vkGetInstanceProcAddr, err = openVulkan(vulkanLibraryName())
 	if err != nil {
-		return fmt.Errorf("failed to load Vulkan library %s: %w", vulkanLibraryName(), err)
+		return fmt.Errorf("failed to initialize Vulkan loader %s: %w", vulkanLibraryName(), err)
 	}
-
-	// Get vkGetInstanceProcAddr
-	vkGetInstanceProcAddr, err = ffi.GetSymbol(vulkanLib, "vkGetInstanceProcAddr")
-	if err != nil {
-		return fmt.Errorf("vkGetInstanceProcAddr not found: %w", err)
-	}
-
-	// Prepare CallInterface for vkGetInstanceProcAddr
-	// PFN_vkVoidFunction vkGetInstanceProcAddr(VkInstance instance, const char* pName)
-	err = ffi.PrepareCallInterface(&cifGetInstanceProcAddr, types.DefaultCall,
-		types.PointerTypeDescriptor, // returns function pointer
-		[]*types.TypeDescriptor{
-			types.UInt64TypeDescriptor,  // VkInstance (handle, can be 0)
-			types.PointerTypeDescriptor, // const char* pName
-		})
-	if err != nil {
-		return fmt.Errorf("failed to prepare GetInstanceProcAddr interface: %w", err)
-	}
-
-	// Prepare CallInterface for vkGetDeviceProcAddr
-	// PFN_vkVoidFunction vkGetDeviceProcAddr(VkDevice device, const char* pName)
-	err = ffi.PrepareCallInterface(&cifGetDeviceProcAddr, types.DefaultCall,
-		types.PointerTypeDescriptor,
-		[]*types.TypeDescriptor{
-			types.UInt64TypeDescriptor,  // VkDevice
-			types.PointerTypeDescriptor, // const char* pName
-		})
-	if err != nil {
-		return fmt.Errorf("failed to prepare GetDeviceProcAddr interface: %w", err)
-	}
-
-	// Initialize signature templates
-	if err := InitSignatures(); err != nil {
+	if err = InitSignatures(); err != nil {
+		_ = Close()
 		return fmt.Errorf("failed to initialize signatures: %w", err)
 	}
-
 	return nil
 }
 
@@ -139,22 +97,7 @@ func GetInstanceProcAddr(instance Instance, name string) unsafe.Pointer {
 		return nil
 	}
 
-	// Convert name to null-terminated C string
-	cname := make([]byte, len(name)+1)
-	copy(cname, name)
-
-	var result unsafe.Pointer
-	// goffi expects args[] to contain pointers to WHERE values are stored.
-	// For pointer arguments, we need pointer-to-pointer: store the pointer
-	// in a variable, then pass &variable.
-	namePtr := unsafe.Pointer(&cname[0])
-	args := [2]unsafe.Pointer{
-		unsafe.Pointer(&instance),
-		unsafe.Pointer(&namePtr), // pointer TO the pointer
-	}
-
-	_, _ = ffi.CallFunction(&cifGetInstanceProcAddr, vkGetInstanceProcAddr, unsafe.Pointer(&result), args[:])
-	return result
+	return resolveProc(vkGetInstanceProcAddr, uint64(instance), name)
 }
 
 // SetDeviceProcAddr sets the vkGetDeviceProcAddr function pointer.
@@ -176,21 +119,7 @@ func GetDeviceProcAddr(device Device, name string) unsafe.Pointer {
 		}
 	}
 
-	// Convert name to null-terminated C string
-	cname := make([]byte, len(name)+1)
-	copy(cname, name)
-
-	var result unsafe.Pointer
-	// goffi expects args[] to contain pointers to WHERE values are stored.
-	// For pointer arguments, we need pointer-to-pointer.
-	namePtr := unsafe.Pointer(&cname[0])
-	args := [2]unsafe.Pointer{
-		unsafe.Pointer(&device),
-		unsafe.Pointer(&namePtr), // pointer TO the pointer
-	}
-
-	_, _ = ffi.CallFunction(&cifGetDeviceProcAddr, vkGetDeviceProcAddr, unsafe.Pointer(&result), args[:])
-	return result
+	return resolveProc(vkGetDeviceProcAddr, uint64(device), name)
 }
 
 // InstanceProcAddr returns the loader's PFN_vkGetInstanceProcAddr as a
@@ -206,14 +135,16 @@ func DeviceProcAddr() uintptr {
 	return uintptr(vkGetDeviceProcAddr)
 }
 
-// Close releases the Vulkan library.
+// Close releases the Vulkan library. All users of borrowed function
+// pointers and device resources must have stopped before Close.
 func Close() error {
-	if vulkanLib != nil {
-		err := ffi.FreeLibrary(vulkanLib)
-		vulkanLib = nil
-		vkGetInstanceProcAddr = nil
-		vkGetDeviceProcAddr = nil
+	if vkGetInstanceProcAddr == nil {
+		return nil
+	}
+	if err := closeVulkan(); err != nil {
 		return err
 	}
+	vkGetInstanceProcAddr = nil
+	vkGetDeviceProcAddr = nil
 	return nil
 }

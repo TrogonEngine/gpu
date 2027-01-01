@@ -23,10 +23,10 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
 	"golang.org/x/sys/unix"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Wayland SHM presentation for the software backend.
@@ -194,9 +194,9 @@ var (
 func initWayland() {
 	var err error
 
-	wlClientLib, err = ffi.LoadLibrary("libwayland-client.so.0")
+	wlClientLib, err = native.LoadLibrary("libwayland-client.so.0")
 	if err != nil {
-		wlClientLib, err = ffi.LoadLibrary("libwayland-client.so")
+		wlClientLib, err = native.LoadLibrary("libwayland-client.so")
 		if err != nil {
 			hal.Logger().Debug("software: Wayland blit unavailable — could not load libwayland-client", "error", err)
 			return
@@ -223,7 +223,7 @@ func initWayland() {
 		{"wl_event_queue_destroy", &symWlEventQueueDestroy},
 	}
 	for _, s := range symbols {
-		*s.dst, err = ffi.GetSymbol(wlClientLib, s.name)
+		*s.dst, err = native.GetSymbol(wlClientLib, s.name)
 		if err != nil {
 			hal.Logger().Debug("software: Wayland blit unavailable — missing symbol", "symbol", s.name, "error", err)
 			return
@@ -240,7 +240,7 @@ func initWayland() {
 		{"wl_buffer_interface", &wlBufferInterface},
 	}
 	for _, iface := range interfaces {
-		*iface.dst, err = ffi.GetSymbol(wlClientLib, iface.name)
+		*iface.dst, err = native.GetSymbol(wlClientLib, iface.name)
 		if err != nil {
 			hal.Logger().Debug("software: Wayland blit unavailable — missing interface", "interface", iface.name, "error", err)
 			return
@@ -255,28 +255,28 @@ func initWayland() {
 	// We'll call wl_proxy_marshal_constructor directly.
 
 	// int wl_display_roundtrip(wl_display*)
-	if err = ffi.PrepareCallInterface(&cifWlDisplayRoundtrip, types.DefaultCall,
+	if err = native.Prepare(&cifWlDisplayRoundtrip, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// int wl_display_flush(wl_display*)
-	if err = ffi.PrepareCallInterface(&cifWlDisplayFlush, types.DefaultCall,
+	if err = native.Prepare(&cifWlDisplayFlush, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// wl_event_queue* wl_display_create_queue(wl_display*)
-	if err = ffi.PrepareCallInterface(&cifWlDisplayCreateQueue, types.DefaultCall,
+	if err = native.Prepare(&cifWlDisplayCreateQueue, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// int wl_display_dispatch_queue_pending(wl_display*, wl_event_queue*)
-	if err = ffi.PrepareCallInterface(&cifWlDisplayDispatchQueueP, types.DefaultCall,
+	if err = native.Prepare(&cifWlDisplayDispatchQueueP, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // display
@@ -288,7 +288,7 @@ func initWayland() {
 	// wl_proxy* wl_proxy_marshal_constructor(wl_proxy*, uint32 opcode, wl_interface*, ...)
 	// Variadic: 3 fixed args (proxy, opcode, interface), rest variadic.
 	// nfixedargs=3 ensures correct ABI on ARM64 (Apple AAPCS64 variadic convention).
-	if err = ffi.PrepareVariadicCallInterface(&cifWlProxyMarshalConstructor, types.DefaultCall,
+	if err = native.PrepareVariadic(&cifWlProxyMarshalConstructor, types.DefaultCall,
 		3, // nfixedargs: proxy, opcode, interface are fixed
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -301,7 +301,7 @@ func initWayland() {
 	}
 
 	// int wl_proxy_add_listener(wl_proxy*, void(**)(void), void* data)
-	if err = ffi.PrepareCallInterface(&cifWlProxyAddListener, types.DefaultCall,
+	if err = native.Prepare(&cifWlProxyAddListener, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // proxy
@@ -312,14 +312,14 @@ func initWayland() {
 	}
 
 	// void wl_proxy_destroy(wl_proxy*)
-	if err = ffi.PrepareCallInterface(&cifWlProxyDestroy, types.DefaultCall,
+	if err = native.Prepare(&cifWlProxyDestroy, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// void wl_proxy_set_queue(wl_proxy*, wl_event_queue*)
-	if err = ffi.PrepareCallInterface(&cifWlProxySetQueue, types.DefaultCall,
+	if err = native.Prepare(&cifWlProxySetQueue, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // proxy
@@ -329,21 +329,21 @@ func initWayland() {
 	}
 
 	// wl_proxy* wl_proxy_create_wrapper(void* proxy)
-	if err = ffi.PrepareCallInterface(&cifWlProxyCreateWrapper, types.DefaultCall,
+	if err = native.Prepare(&cifWlProxyCreateWrapper, types.DefaultCall,
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// void wl_proxy_wrapper_destroy(void* wrapper)
-	if err = ffi.PrepareCallInterface(&cifWlProxyWrapperDestroy, types.DefaultCall,
+	if err = native.Prepare(&cifWlProxyWrapperDestroy, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
 	}
 
 	// int wl_display_roundtrip_queue(wl_display*, wl_event_queue*)
-	if err = ffi.PrepareCallInterface(&cifWlDisplayRoundtripQueue, types.DefaultCall,
+	if err = native.Prepare(&cifWlDisplayRoundtripQueue, types.DefaultCall,
 		types.SInt32TypeDescriptor,
 		[]*types.TypeDescriptor{
 			types.PointerTypeDescriptor, // display
@@ -353,7 +353,7 @@ func initWayland() {
 	}
 
 	// void wl_event_queue_destroy(wl_event_queue*)
-	if err = ffi.PrepareCallInterface(&cifWlEventQueueDestroy, types.DefaultCall,
+	if err = native.Prepare(&cifWlEventQueueDestroy, types.DefaultCall,
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{types.PointerTypeDescriptor}); err != nil {
 		return
@@ -363,7 +363,7 @@ func initWayland() {
 
 	// marshal2: wl_proxy_marshal(proxy, opcode) — for commit, pool destroy, buffer destroy.
 	// wl_proxy_marshal is variadic: nfixedargs=2 (proxy, opcode), no variadic args in this CIF.
-	if err = ffi.PrepareVariadicCallInterface(&cifMarshal2, types.DefaultCall,
+	if err = native.PrepareVariadic(&cifMarshal2, types.DefaultCall,
 		2, // nfixedargs: proxy + opcode are fixed
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -375,7 +375,7 @@ func initWayland() {
 
 	// attach: wl_proxy_marshal(proxy, opcode, buffer, x, y) — wl_surface_attach.
 	// wl_proxy_marshal is variadic: nfixedargs=2 (proxy, opcode), buffer/x/y are variadic.
-	if err = ffi.PrepareVariadicCallInterface(&cifSurfaceAttach, types.DefaultCall,
+	if err = native.PrepareVariadic(&cifSurfaceAttach, types.DefaultCall,
 		2, // nfixedargs: proxy + opcode are fixed
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -390,7 +390,7 @@ func initWayland() {
 
 	// damage_buffer: wl_proxy_marshal(proxy, opcode, x, y, w, h) — opcode 9.
 	// wl_proxy_marshal is variadic: nfixedargs=2 (proxy, opcode), x/y/w/h are variadic.
-	if err = ffi.PrepareVariadicCallInterface(&cifSurfaceDamageBuffer, types.DefaultCall,
+	if err = native.PrepareVariadic(&cifSurfaceDamageBuffer, types.DefaultCall,
 		2, // nfixedargs: proxy + opcode are fixed
 		types.VoidTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -434,7 +434,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 
 	wrapperArgs := [1]unsafe.Pointer{unsafe.Pointer(&display)}
 	var wrapper uintptr
-	_, _ = ffi.CallFunction(&cifWlProxyCreateWrapper, symWlProxyCreateWrapper, unsafe.Pointer(&wrapper), wrapperArgs[:])
+	_, _ = native.Call(&cifWlProxyCreateWrapper, symWlProxyCreateWrapper, unsafe.Pointer(&wrapper), wrapperArgs[:])
 	if wrapper == 0 {
 		hal.Logger().Warn("software: wl_proxy_create_wrapper failed")
 		return 0, 0
@@ -443,7 +443,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 		unsafe.Pointer(&wrapper),
 		unsafe.Pointer(&shmQueue),
 	}
-	_, _ = ffi.CallFunction(&cifWlProxySetQueue, symWlProxySetQueue, nil, setQueueArgs[:])
+	_, _ = native.Call(&cifWlProxySetQueue, symWlProxySetQueue, nil, setQueueArgs[:])
 
 	// wl_display_get_registry via WRAPPER → registry inherits shmQueue.
 	var opcode uint32 = 1
@@ -456,11 +456,11 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 		unsafe.Pointer(&null),
 	}
 	var registry uintptr
-	_, _ = ffi.CallFunction(&cifWlProxyMarshalConstructor, symWlProxyMarshalConstructor, unsafe.Pointer(&registry), args[:])
+	_, _ = native.Call(&cifWlProxyMarshalConstructor, symWlProxyMarshalConstructor, unsafe.Pointer(&registry), args[:])
 
 	// Wrapper no longer needed — child proxies already inherited the queue.
 	destroyWrapperArgs := [1]unsafe.Pointer{unsafe.Pointer(&wrapper)}
-	_, _ = ffi.CallFunction(&cifWlProxyWrapperDestroy, symWlProxyWrapperDestroy, nil, destroyWrapperArgs[:])
+	_, _ = native.Call(&cifWlProxyWrapperDestroy, symWlProxyWrapperDestroy, nil, destroyWrapperArgs[:])
 
 	if registry == 0 {
 		hal.Logger().Warn("software: wl_display_get_registry failed")
@@ -469,8 +469,8 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 
 	// Add registry listener to catch wl_shm global.
 	registryListenersOnce.Do(func() {
-		registryListenerFuncs[0] = ffi.NewCallback(registryGlobalCb)
-		registryListenerFuncs[1] = ffi.NewCallback(registryGlobalRemoveCb)
+		registryListenerFuncs[0] = native.NewCallback(registryGlobalCb)
+		registryListenerFuncs[1] = native.NewCallback(registryGlobalRemoveCb)
 	})
 
 	pendingShmBindMu.Lock()
@@ -485,7 +485,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 		unsafe.Pointer(&listenerData),
 	}
 	var addResult int32
-	_, _ = ffi.CallFunction(&cifWlProxyAddListener, symWlProxyAddListener, unsafe.Pointer(&addResult), addArgs[:])
+	_, _ = native.Call(&cifWlProxyAddListener, symWlProxyAddListener, unsafe.Pointer(&addResult), addArgs[:])
 
 	// Roundtrip on shmQueue (not default) to receive registry events.
 	roundtripArgs := [2]unsafe.Pointer{
@@ -496,7 +496,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 	// wl_display_roundtrip_queue returns -1 on error and sets errno.
 	// EPIPE/ECONNRESET = compositor dead, EPROTO = protocol error.
 	// Qt6 qwaylanddisplay.cpp and SDL3 SDL_waylandevents.c check errno here.
-	rtErrno, _ := ffi.CallFunction(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&rtResult), roundtripArgs[:])
+	rtErrno, _ := native.Call(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&rtResult), roundtripArgs[:])
 	if rtResult < 0 {
 		hal.Logger().Warn("software: wl_display_roundtrip_queue failed (init registry)", "errno", rtErrno, "errstr", rtErrno.Error())
 	}
@@ -508,7 +508,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 	if shmName == 0 {
 		hal.Logger().Warn("software: wl_shm not found in registry")
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		return 0, 0
 	}
 
@@ -521,11 +521,11 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 
 	// Simpler approach: load wl_proxy_marshal_constructor_versioned.
 	var symVersioned unsafe.Pointer
-	symVersioned, _ = ffi.GetSymbol(wlClientLib, "wl_proxy_marshal_constructor_versioned")
+	symVersioned, _ = native.GetSymbol(wlClientLib, "wl_proxy_marshal_constructor_versioned")
 	if symVersioned == nil {
 		hal.Logger().Warn("software: wl_proxy_marshal_constructor_versioned not found")
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		return 0, 0
 	}
 
@@ -534,7 +534,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 	//   wl_proxy_marshal_constructor_versioned(registry, 0, &wl_shm_interface, 1, name, "wl_shm", 1, NULL)
 	// Variadic: nfixedargs=4 (proxy, opcode, interface, version), rest variadic.
 	var cifVersioned types.CallInterface
-	if err := ffi.PrepareVariadicCallInterface(&cifVersioned, types.DefaultCall,
+	if err := native.PrepareVariadic(&cifVersioned, types.DefaultCall,
 		4, // nfixedargs: proxy, opcode, interface, version are fixed
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -548,17 +548,17 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 			types.PointerTypeDescriptor, // NULL terminator (variadic)
 		}); err != nil {
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		return 0, 0
 	}
 
 	// Get wl_shm_interface pointer.
 	var symShmInterface unsafe.Pointer
-	symShmInterface, _ = ffi.GetSymbol(wlClientLib, "wl_shm_interface")
+	symShmInterface, _ = native.GetSymbol(wlClientLib, "wl_shm_interface")
 	if symShmInterface == nil {
 		hal.Logger().Warn("software: wl_shm_interface not found")
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		return 0, 0
 	}
 
@@ -584,10 +584,10 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 		unsafe.Pointer(&null),
 	}
 	var shm uintptr
-	_, _ = ffi.CallFunction(&cifVersioned, symVersioned, unsafe.Pointer(&shm), bindArgs[:])
+	_, _ = native.Call(&cifVersioned, symVersioned, unsafe.Pointer(&shm), bindArgs[:])
 
 	// Roundtrip on shmQueue to ensure bind completes.
-	rtErrno, _ = ffi.CallFunction(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&rtResult), roundtripArgs[:])
+	rtErrno, _ = native.Call(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&rtResult), roundtripArgs[:])
 	if rtResult < 0 {
 		hal.Logger().Warn("software: wl_display_roundtrip_queue failed (init bind)", "errno", rtErrno, "errstr", rtErrno.Error())
 	}
@@ -595,7 +595,7 @@ func obtainWlShm(display, shmQueue uintptr) (uintptr, uintptr) {
 	if shm == 0 {
 		hal.Logger().Warn("software: wl_registry_bind for wl_shm failed")
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		return 0, 0
 	}
 	hal.Logger().Debug("software: wl_shm bound successfully", "shm", shm, "queue", "shmQueue")
@@ -611,7 +611,7 @@ func createShmQueue(display uintptr) uintptr {
 	}
 	var queue uintptr
 	args := [1]unsafe.Pointer{unsafe.Pointer(&display)}
-	_, _ = ffi.CallFunction(&cifWlDisplayCreateQueue, symWlDisplayCreateQueue, unsafe.Pointer(&queue), args[:])
+	_, _ = native.Call(&cifWlDisplayCreateQueue, symWlDisplayCreateQueue, unsafe.Pointer(&queue), args[:])
 	if queue == 0 {
 		hal.Logger().Warn("software: wl_display_create_queue failed for SHM buffers")
 	}
@@ -710,7 +710,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 	// wl_proxy_marshal_constructor for create_pool: proxy, opcode, interface, NULL_id, fd, size
 	// Variadic: nfixedargs=3 (proxy, opcode, interface), rest variadic.
 	var cifCreatePool types.CallInterface
-	if err := ffi.PrepareVariadicCallInterface(&cifCreatePool, types.DefaultCall,
+	if err := native.PrepareVariadic(&cifCreatePool, types.DefaultCall,
 		3, // nfixedargs: proxy, opcode, interface are fixed
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -736,7 +736,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 		unsafe.Pointer(&sizeVal),
 	}
 	var pool uintptr
-	_, _ = ffi.CallFunction(&cifCreatePool, symWlProxyMarshalConstructor, unsafe.Pointer(&pool), poolArgs[:])
+	_, _ = native.Call(&cifCreatePool, symWlProxyMarshalConstructor, unsafe.Pointer(&pool), poolArgs[:])
 	if pool == 0 {
 		_ = unix.Munmap(data)
 		_ = unix.Close(fd)
@@ -756,7 +756,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 
 	// Variadic: nfixedargs=3 (proxy, opcode, interface), rest variadic.
 	var cifCreateBuffer types.CallInterface
-	if err := ffi.PrepareVariadicCallInterface(&cifCreateBuffer, types.DefaultCall,
+	if err := native.PrepareVariadic(&cifCreateBuffer, types.DefaultCall,
 		3, // nfixedargs: proxy, opcode, interface are fixed
 		types.PointerTypeDescriptor,
 		[]*types.TypeDescriptor{
@@ -787,7 +787,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 		unsafe.Pointer(&format),
 	}
 	var buffer uintptr
-	_, _ = ffi.CallFunction(&cifCreateBuffer, symWlProxyMarshalConstructor, unsafe.Pointer(&buffer), bufArgs[:])
+	_, _ = native.Call(&cifCreateBuffer, symWlProxyMarshalConstructor, unsafe.Pointer(&buffer), bufArgs[:])
 	if buffer == 0 {
 		// Destroy pool: opcode 1
 		destroyPool(pool)
@@ -814,7 +814,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 	// Register wl_buffer.release listener (Qt6 qwaylandbuffer.cpp pattern).
 	// wl_buffer has one event: release (opcode 0). The listener array has 1 slot.
 	bufferListenerOnce.Do(func() {
-		bufferListenerFuncs[0] = ffi.NewCallback(bufferReleaseCb)
+		bufferListenerFuncs[0] = native.NewCallback(bufferReleaseCb)
 	})
 
 	// NOTE: do NOT register in bufferBusyMap here — the caller does
@@ -829,7 +829,7 @@ func waylandCreateShmBuffer(shm uintptr, width, height int32) *waylandShmBuffer 
 		unsafe.Pointer(&listenerData),
 	}
 	var addResult int32
-	_, _ = ffi.CallFunction(&cifWlProxyAddListener, symWlProxyAddListener, unsafe.Pointer(&addResult), addArgs[:])
+	_, _ = native.Call(&cifWlProxyAddListener, symWlProxyAddListener, unsafe.Pointer(&addResult), addArgs[:])
 
 	// Buffer proxy inherits shmQueue from wl_shm (via pool) through the
 	// display wrapper pattern (BUG-SW-WAYLAND-002). No wl_proxy_set_queue
@@ -846,10 +846,10 @@ func destroyPool(pool uintptr) {
 		unsafe.Pointer(&pool),
 		unsafe.Pointer(&destroyOpcode),
 	}
-	_, _ = ffi.CallFunction(&cifMarshal2, symWlProxyMarshal, nil, args[:])
+	_, _ = native.Call(&cifMarshal2, symWlProxyMarshal, nil, args[:])
 
 	destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&pool)}
-	_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+	_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 }
 
 // waylandDestroyShmBuffer releases all resources associated with a SHM buffer.
@@ -869,10 +869,10 @@ func waylandDestroyShmBuffer(buf *waylandShmBuffer) {
 			unsafe.Pointer(&buf.buffer),
 			unsafe.Pointer(&destroyOpcode),
 		}
-		_, _ = ffi.CallFunction(&cifMarshal2, symWlProxyMarshal, nil, marshalArgs[:])
+		_, _ = native.Call(&cifMarshal2, symWlProxyMarshal, nil, marshalArgs[:])
 
 		destroyArgs := [1]unsafe.Pointer{unsafe.Pointer(&buf.buffer)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, destroyArgs[:])
 		buf.buffer = 0
 	}
 	if buf.data != nil {
@@ -940,7 +940,7 @@ func (s *Surface) waylandPresent(data []byte, width, height int32) {
 	// (Qt6 polls POLLOUT and retries), EPIPE = compositor dead.
 	flushArgs := [1]unsafe.Pointer{unsafe.Pointer(&s.displayHandle)}
 	var flushResult int32
-	flushErrno, _ := ffi.CallFunction(&cifWlDisplayFlush, symWlDisplayFlush, unsafe.Pointer(&flushResult), flushArgs[:])
+	flushErrno, _ := native.Call(&cifWlDisplayFlush, symWlDisplayFlush, unsafe.Pointer(&flushResult), flushArgs[:])
 	if flushResult < 0 && flushErrno != syscall.EAGAIN {
 		hal.Logger().Warn("software: wl_display_flush failed", "errno", flushErrno, "errstr", flushErrno.Error())
 	}
@@ -1012,7 +1012,7 @@ func (s *Surface) waylandPresentDamage(data []byte, width, height int32, rects [
 
 	flushArgs := [1]unsafe.Pointer{unsafe.Pointer(&s.displayHandle)}
 	var flushResult int32
-	flushErrno, _ := ffi.CallFunction(&cifWlDisplayFlush, symWlDisplayFlush, unsafe.Pointer(&flushResult), flushArgs[:])
+	flushErrno, _ := native.Call(&cifWlDisplayFlush, symWlDisplayFlush, unsafe.Pointer(&flushResult), flushArgs[:])
 	if flushResult < 0 && flushErrno != syscall.EAGAIN {
 		hal.Logger().Warn("software: wl_display_flush failed (damage)", "errno", flushErrno, "errstr", flushErrno.Error())
 	}
@@ -1067,7 +1067,7 @@ func waylandSurfaceCommit(surface uintptr) {
 		unsafe.Pointer(&surface),
 		unsafe.Pointer(&opcode),
 	}
-	_, _ = ffi.CallFunction(&cifMarshal2, symWlProxyMarshal, nil, args[:])
+	_, _ = native.Call(&cifMarshal2, symWlProxyMarshal, nil, args[:])
 }
 
 // waylandSurfaceAttach calls wl_surface_attach(surface, buffer, x, y) — opcode 1.
@@ -1080,7 +1080,7 @@ func waylandSurfaceAttach(surface, buffer uintptr, x, y int32) {
 		unsafe.Pointer(&x),
 		unsafe.Pointer(&y),
 	}
-	_, _ = ffi.CallFunction(&cifSurfaceAttach, symWlProxyMarshal, nil, args[:])
+	_, _ = native.Call(&cifSurfaceAttach, symWlProxyMarshal, nil, args[:])
 }
 
 // waylandSurfaceDamageBuffer calls wl_surface_damage_buffer(surface, x, y, w, h) — opcode 9.
@@ -1096,7 +1096,7 @@ func waylandSurfaceDamageBuffer(surface uintptr, x, y, w, h int32) {
 		unsafe.Pointer(&w),
 		unsafe.Pointer(&h),
 	}
-	_, _ = ffi.CallFunction(&cifSurfaceDamageBuffer, symWlProxyMarshal, nil, args[:])
+	_, _ = native.Call(&cifSurfaceDamageBuffer, symWlProxyMarshal, nil, args[:])
 }
 
 // waylandDispatchShmQueue reads and dispatches events on the SHM queue.
@@ -1118,7 +1118,7 @@ func waylandDispatchShmQueue(display, queue uintptr) {
 		unsafe.Pointer(&queue),
 	}
 	var result int32
-	rtErrno, _ := ffi.CallFunction(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&result), args[:])
+	rtErrno, _ := native.Call(&cifWlDisplayRoundtripQueue, symWlDisplayRoundtripQueue, unsafe.Pointer(&result), args[:])
 	if result < 0 {
 		hal.Logger().Warn("software: wl_display_roundtrip_queue failed (dispatch)", "errno", rtErrno, "errstr", rtErrno.Error())
 	}
@@ -1136,20 +1136,20 @@ func (s *Surface) destroyWaylandBlitState() {
 	// Destroy wl_shm proxy (was leaked before BUG-SW-WAYLAND-002 fix).
 	if wl.wlShm != 0 {
 		args := [1]unsafe.Pointer{unsafe.Pointer(&wl.wlShm)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, args[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, args[:])
 		wl.wlShm = 0
 	}
 	// Destroy registry proxy (was leaked before BUG-SW-WAYLAND-002 fix).
 	if wl.registry != 0 {
 		args := [1]unsafe.Pointer{unsafe.Pointer(&wl.registry)}
-		_, _ = ffi.CallFunction(&cifWlProxyDestroy, symWlProxyDestroy, nil, args[:])
+		_, _ = native.Call(&cifWlProxyDestroy, symWlProxyDestroy, nil, args[:])
 		wl.registry = 0
 	}
 	// Destroy the SHM event queue LAST — all proxies assigned to it
 	// must be destroyed first (wl_event_queue_destroy asserts this).
 	if wl.shmQueue != 0 {
 		args := [1]unsafe.Pointer{unsafe.Pointer(&wl.shmQueue)}
-		_, _ = ffi.CallFunction(&cifWlEventQueueDestroy, symWlEventQueueDestroy, nil, args[:])
+		_, _ = native.Call(&cifWlEventQueueDestroy, symWlEventQueueDestroy, nil, args[:])
 		wl.shmQueue = 0
 	}
 }

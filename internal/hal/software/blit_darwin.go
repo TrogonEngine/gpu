@@ -21,9 +21,9 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // platformBlit is a no-op on platforms without native blit support.
@@ -644,11 +644,11 @@ func (m *metal) Open() (err error) {
 		return m.errorf("metal framework not found: %w", err)
 	}
 
-	if m.lib, err = ffi.LoadLibrary(metalLibraryLocation); err != nil {
+	if m.lib, err = native.LoadLibrary(metalLibraryLocation); err != nil {
 		return m.errorf("failed to load metal library: %w", err)
 	}
 
-	if m.symMTLCreateSystemDefaultDevice, err = ffi.GetSymbol(m.lib, "MTLCreateSystemDefaultDevice"); err != nil {
+	if m.symMTLCreateSystemDefaultDevice, err = native.GetSymbol(m.lib, "MTLCreateSystemDefaultDevice"); err != nil {
 		return m.errorf("MTLCreateSystemDefaultDevice is not found: %w", err)
 	}
 
@@ -658,7 +658,7 @@ func (m *metal) Open() (err error) {
 func (m *metal) CreateSystemDefaultDevice() (d mtlDevice, err error) {
 	d.objcAnyOpaque = objcAnyOpaqueNil
 
-	_, err = ffi.CallFunction(&cifMTLCreateSystemDefaultDevice, m.symMTLCreateSystemDefaultDevice, unsafe.Pointer(&d.data), []unsafe.Pointer{})
+	_, err = native.Call(&cifMTLCreateSystemDefaultDevice, m.symMTLCreateSystemDefaultDevice, unsafe.Pointer(&d.data), []unsafe.Pointer{})
 	if err != nil {
 		return mtlDevice{objcAnyOpaqueNil}, m.errorf("failed to MTLRegionMake2D: %w", err)
 	}
@@ -882,27 +882,27 @@ type coreGraphics struct {
 }
 
 func (c *coreGraphics) Open() (err error) {
-	if c.lib, err = ffi.LoadLibrary(coreGraphicsLibraryLocation); err != nil {
+	if c.lib, err = native.LoadLibrary(coreGraphicsLibraryLocation); err != nil {
 		return c.errorf("failed to load CoreGraphics: %w", err)
 	}
 
-	if c.symCGImageCreate, err = ffi.GetSymbol(c.lib, "CGImageCreate"); err != nil {
+	if c.symCGImageCreate, err = native.GetSymbol(c.lib, "CGImageCreate"); err != nil {
 		return c.errorf("CGImageCreate not found: %w", err)
 	}
 
-	if c.symCGDataProviderCreateWithData, err = ffi.GetSymbol(c.lib, "CGDataProviderCreateWithData"); err != nil {
+	if c.symCGDataProviderCreateWithData, err = native.GetSymbol(c.lib, "CGDataProviderCreateWithData"); err != nil {
 		return c.errorf("CGDataProviderCreateWithData not found: %w", err)
 	}
 
-	if c.symCGImageRelease, err = ffi.GetSymbol(c.lib, "CGImageRelease"); err != nil {
+	if c.symCGImageRelease, err = native.GetSymbol(c.lib, "CGImageRelease"); err != nil {
 		return c.errorf("CGImageRelease not found: %w", err)
 	}
 
-	if c.symCGDataProviderRelease, err = ffi.GetSymbol(c.lib, "CGDataProviderRelease"); err != nil {
+	if c.symCGDataProviderRelease, err = native.GetSymbol(c.lib, "CGDataProviderRelease"); err != nil {
 		return c.errorf("CGDataProviderRelease not found: %w", err)
 	}
 
-	if c.symCGColorSpaceCreateDeviceRGB, err = ffi.GetSymbol(c.lib, "CGColorSpaceCreateDeviceRGB"); err != nil {
+	if c.symCGColorSpaceCreateDeviceRGB, err = native.GetSymbol(c.lib, "CGColorSpaceCreateDeviceRGB"); err != nil {
 		return c.errorf("CGColorSpaceCreateDeviceRGB not found: %w", err)
 	}
 
@@ -921,7 +921,7 @@ func (c *coreGraphics) ImageCreate(
 	// CGImageRef: (struct CGImage)*
 	cgimg.objcAnyOpaque = objcAnyOpaqueNil
 
-	_, err = ffi.CallFunction(cifCoreGraphicsImageCreate, c.symCGImageCreate, cgimg.Pointer(), []unsafe.Pointer{
+	_, err = native.Call(cifCoreGraphicsImageCreate, c.symCGImageCreate, cgimg.Pointer(), []unsafe.Pointer{
 		unsafe.Pointer(&width),
 		unsafe.Pointer(&height),
 		unsafe.Pointer(&bitsPerComponent),
@@ -950,7 +950,7 @@ func (c *coreGraphics) DataProviderCreateWithData(
 	// CGDataProviderRef: (struct CGDataProvider)*
 	cgprovider.objcAnyOpaque = objcAnyOpaqueNil
 
-	_, err = ffi.CallFunction(cifCoreGraphicsDataProviderCreateWithData, c.symCGDataProviderCreateWithData, cgprovider.Pointer(), []unsafe.Pointer{
+	_, err = native.Call(cifCoreGraphicsDataProviderCreateWithData, c.symCGDataProviderCreateWithData, cgprovider.Pointer(), []unsafe.Pointer{
 		info.Pointer(),
 		data.Pointer(),
 		unsafe.Pointer(&size),
@@ -964,7 +964,7 @@ func (c *coreGraphics) DataProviderCreateWithData(
 }
 
 func (c *coreGraphics) ImageRelease(cgimage cgImage) error {
-	_, err := ffi.CallFunction(cifCoreGraphicsImageRelease, c.symCGImageRelease, nil, []unsafe.Pointer{cgimage.Pointer()})
+	_, err := native.Call(cifCoreGraphicsImageRelease, c.symCGImageRelease, nil, []unsafe.Pointer{cgimage.Pointer()})
 	if err != nil {
 		return c.errorf("failed to CGImageRelease: %w", err)
 	}
@@ -973,7 +973,7 @@ func (c *coreGraphics) ImageRelease(cgimage cgImage) error {
 }
 
 func (c *coreGraphics) DataProviderRelease(cgprovider cgDataProvider) error {
-	_, err := ffi.CallFunction(cifCoreGraphicsDataProviderRelease, c.symCGDataProviderRelease, nil, []unsafe.Pointer{cgprovider.Pointer()})
+	_, err := native.Call(cifCoreGraphicsDataProviderRelease, c.symCGDataProviderRelease, nil, []unsafe.Pointer{cgprovider.Pointer()})
 	if err != nil {
 		return c.errorf("failed to CGDataProviderRelease: %w", err)
 	}
@@ -984,7 +984,7 @@ func (c *coreGraphics) DataProviderRelease(cgprovider cgDataProvider) error {
 func (c *coreGraphics) ColorSpaceCreateDeviceRGB() (cgspace cgColorSpace, err error) {
 	cgspace.objcAnyOpaque = objcAnyOpaqueNil
 
-	_, err = ffi.CallFunction(cifCoreGraphicsColorSpaceCreateDeviceRGB, c.symCGColorSpaceCreateDeviceRGB, unsafe.Pointer(&cgspace.data), []unsafe.Pointer{})
+	_, err = native.Call(cifCoreGraphicsColorSpaceCreateDeviceRGB, c.symCGColorSpaceCreateDeviceRGB, unsafe.Pointer(&cgspace.data), []unsafe.Pointer{})
 	if err != nil {
 		return cgColorSpace{objcAnyOpaqueNil}, c.errorf("failed to CGColorSpaceCreateDeviceRGB: %w", err)
 	}
@@ -1027,32 +1027,32 @@ type objcReflect struct {
 }
 
 func (o *objcReflect) Open() (err error) {
-	o.lib, err = ffi.LoadLibrary(objcRuntimeLibraryLocation)
+	o.lib, err = native.LoadLibrary(objcRuntimeLibraryLocation)
 	if err != nil {
 		return o.errorf("failed to load libobjc: %w", err)
 	}
 
-	if o.symMsgSend, err = ffi.GetSymbol(o.lib, "objc_msgSend"); err != nil {
+	if o.symMsgSend, err = native.GetSymbol(o.lib, "objc_msgSend"); err != nil {
 		return o.errorf("objc_msgSend not found: %w", err)
 	}
 
-	if o.symMsgSendFpRet, err = ffi.GetSymbol(o.lib, "objc_msgSend_fpret"); err != nil {
+	if o.symMsgSendFpRet, err = native.GetSymbol(o.lib, "objc_msgSend_fpret"); err != nil {
 		o.symMsgSendFpRet = nil
 	}
 
-	if o.symMsgSendStRet, err = ffi.GetSymbol(o.lib, "objc_msgSend_stret"); err != nil {
+	if o.symMsgSendStRet, err = native.GetSymbol(o.lib, "objc_msgSend_stret"); err != nil {
 		o.symMsgSendStRet = nil
 	}
 
-	if o.symSelRegisterName, err = ffi.GetSymbol(o.lib, "sel_registerName"); err != nil {
+	if o.symSelRegisterName, err = native.GetSymbol(o.lib, "sel_registerName"); err != nil {
 		return o.errorf("sel_registerName not found: %w", err)
 	}
 
-	if o.symOBJCLookUpClass, err = ffi.GetSymbol(o.lib, "objc_lookUpClass"); err != nil {
+	if o.symOBJCLookUpClass, err = native.GetSymbol(o.lib, "objc_lookUpClass"); err != nil {
 		return o.errorf("objc_lookUpClass not found: %w", err)
 	}
 
-	if o.symObjectGetClass, err = ffi.GetSymbol(o.lib, "object_getClass"); err != nil {
+	if o.symObjectGetClass, err = native.GetSymbol(o.lib, "object_getClass"); err != nil {
 		return o.errorf("object_getClass not found: %w", err)
 	}
 
@@ -1072,7 +1072,7 @@ func (o *objcReflect) MsgSend(self objcAnyOpaque, op objcAnyOpaque, ret objcPoin
 	}
 
 	cif := &types.CallInterface{}
-	if err := ffi.PrepareCallInterface(cif, types.DefaultCall, ret.Type(), argTypes); err != nil {
+	if err := native.Prepare(cif, types.DefaultCall, ret.Type(), argTypes); err != nil {
 		return err
 	}
 
@@ -1084,7 +1084,7 @@ func (o *objcReflect) MsgSend(self objcAnyOpaque, op objcAnyOpaque, ret objcPoin
 	}
 
 	fn := o.objcMsgSendSymbol(ret.Type())
-	_, err := ffi.CallFunction(cif, fn, ret.Pointer(), argPtrs)
+	_, err := native.Call(cif, fn, ret.Pointer(), argPtrs)
 	runtime.KeepAlive(args)
 
 	return err
@@ -1116,7 +1116,7 @@ func (o *objcReflect) SelRegisterName(name string) (sel objcSEL, err error) {
 	cname := append([]byte(name), 0)
 	selname := unsafe.SliceData(cname)
 
-	_, err = ffi.CallFunction(cifOBJCSelRegisterName, o.symSelRegisterName, unsafe.Pointer(&sel.data), []unsafe.Pointer{
+	_, err = native.Call(cifOBJCSelRegisterName, o.symSelRegisterName, unsafe.Pointer(&sel.data), []unsafe.Pointer{
 		unsafe.Pointer(&selname),
 	})
 	if err != nil {
@@ -1142,7 +1142,7 @@ func (o *objcReflect) LookUpClass(name string) (cls objcAnyOpaque, err error) {
 	cname := append([]byte(name), 0)
 	selname := unsafe.SliceData(cname)
 
-	_, err = ffi.CallFunction(cifOBJCLookUpClass, o.symOBJCLookUpClass, unsafe.Pointer(&cls.data), []unsafe.Pointer{
+	_, err = native.Call(cifOBJCLookUpClass, o.symOBJCLookUpClass, unsafe.Pointer(&cls.data), []unsafe.Pointer{
 		unsafe.Pointer(&selname),
 	})
 	if err != nil {
@@ -1161,7 +1161,7 @@ func (o *objcReflect) LookUpClass(name string) (cls objcAnyOpaque, err error) {
 func (o *objcReflect) GetClass(obj objcAnyOpaque) (cls objcAnyOpaque, err error) {
 	cls = objcAnyOpaqueNil
 
-	_, err = ffi.CallFunction(cifOBJCGetClass, o.symObjectGetClass, unsafe.Pointer(&cls.data), []unsafe.Pointer{
+	_, err = native.Call(cifOBJCGetClass, o.symObjectGetClass, unsafe.Pointer(&cls.data), []unsafe.Pointer{
 		obj.Pointer(),
 	})
 	if err != nil {

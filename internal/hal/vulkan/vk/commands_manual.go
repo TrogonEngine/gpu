@@ -12,7 +12,7 @@ package vk
 import (
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
+	"runtime/native"
 )
 
 // CmdWriteTimestamp wraps vkCmdWriteTimestamp.
@@ -58,7 +58,7 @@ func (c *Commands) WaitSemaphores(device Device, pWaitInfo *SemaphoreWaitInfo, t
 		unsafe.Pointer(&pWaitInfo),
 		unsafe.Pointer(&timeout),
 	}
-	if _, err := ffi.CallFunction(&SigResultHandlePtrU64, c.waitSemaphores, unsafe.Pointer(&result), args[:]); err != nil {
+	if _, err := native.Call(&SigResultHandlePtrU64, c.waitSemaphores, unsafe.Pointer(&result), args[:]); err != nil {
 		return ErrorInitializationFailed
 	}
 	return Result(result)
@@ -77,7 +77,7 @@ func (c *Commands) GetBufferDeviceAddress(device Device, pInfo *BufferDeviceAddr
 		unsafe.Pointer(&device),
 		unsafe.Pointer(&pInfo),
 	}
-	_, _ = ffi.CallFunction(&SigU64HandlePtr, c.getBufferDeviceAddress, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&SigU64HandlePtr, c.getBufferDeviceAddress, unsafe.Pointer(&result), args[:])
 	return DeviceAddress(result)
 }
 
@@ -92,7 +92,7 @@ func (c *Commands) GetAccelerationStructureDeviceAddressKHR(device Device, pInfo
 		unsafe.Pointer(&device),
 		unsafe.Pointer(&pInfo),
 	}
-	_, _ = ffi.CallFunction(&SigU64HandlePtr, c.getAccelerationStructureDeviceAddressKHR, unsafe.Pointer(&result), args[:])
+	_, _ = native.Call(&SigU64HandlePtr, c.getAccelerationStructureDeviceAddressKHR, unsafe.Pointer(&result), args[:])
 	return DeviceAddress(result)
 }
 
@@ -113,7 +113,7 @@ func (c *Commands) CmdBuildAccelerationStructuresKHR(
 		unsafe.Pointer(&pInfos),
 		unsafe.Pointer(&ppBuildRangeInfos),
 	}
-	_, _ = ffi.CallFunction(&SigVoidCmdBuildAccelerationStructures, c.cmdBuildAccelerationStructuresKHR, nil, args[:])
+	_, _ = native.Call(&SigVoidCmdBuildAccelerationStructures, c.cmdBuildAccelerationStructuresKHR, nil, args[:])
 }
 
 // CmdWriteAccelerationStructuresPropertiesKHR wraps vkCmdWriteAccelerationStructuresPropertiesKHR.
@@ -137,7 +137,7 @@ func (c *Commands) CmdWriteAccelerationStructuresPropertiesKHR(
 		unsafe.Pointer(&queryPool),
 		unsafe.Pointer(&firstQuery),
 	}
-	_, _ = ffi.CallFunction(&SigVoidCmdWriteASProperties, c.cmdWriteAccelerationStructuresPropertiesKHR, nil, args[:])
+	_, _ = native.Call(&SigVoidCmdWriteASProperties, c.cmdWriteAccelerationStructuresPropertiesKHR, nil, args[:])
 }
 
 // GetAccelerationStructureBuildSizesKHR wraps vkGetAccelerationStructureBuildSizesKHR.
@@ -159,7 +159,7 @@ func (c *Commands) GetAccelerationStructureBuildSizesKHR(
 		unsafe.Pointer(&pMaxPrimitiveCounts),
 		unsafe.Pointer(&pSizeInfo),
 	}
-	_, _ = ffi.CallFunction(&SigVoidHandleHandlePtrPtrPtr, c.getAccelerationStructureBuildSizesKHR, nil, args[:])
+	_, _ = native.Call(&SigVoidHandleHandlePtrPtrPtr, c.getAccelerationStructureBuildSizesKHR, nil, args[:])
 }
 
 // HasPipelineBarrier2 reports whether vkCmdPipelineBarrier2KHR was loaded:

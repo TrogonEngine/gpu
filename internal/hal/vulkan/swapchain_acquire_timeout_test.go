@@ -11,9 +11,9 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
 	"github.com/trogonengine/gpu/internal/hal"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"runtime/native"
 )
 
 // fakeAcquireDriver answers the Vulkan calls of an acquire from memory. acquire
@@ -33,7 +33,7 @@ func (*fakeAcquireDriver) set(t *testing.T, cmds *vk.Commands, name string, fn a
 	if !field.IsValid() {
 		t.Fatalf("vk.Commands has no field %s", name)
 	}
-	*(*uintptr)(unsafe.Pointer(field.UnsafeAddr())) = ffi.NewCallback(fn)
+	*(*uintptr)(unsafe.Pointer(field.UnsafeAddr())) = native.NewCallback(fn)
 }
 
 // newFakeAcquireSurface returns a configured two-image surface whose acquires

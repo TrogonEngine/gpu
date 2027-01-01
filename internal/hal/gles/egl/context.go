@@ -461,7 +461,7 @@ func (c *Context) WindowKind() WindowKind {
 
 // GetGLProcAddress returns the address of an OpenGL function.
 // It uses eglGetProcAddress to load both core and extension functions.
-// Returns unsafe.Pointer for compatibility with goffi-based GL context.
+// Returns unsafe.Pointer for compatibility with Trogon Native-based GL context.
 func GetGLProcAddress(name string) unsafe.Pointer {
 	return cAddr(GetProcAddress(name))
 }

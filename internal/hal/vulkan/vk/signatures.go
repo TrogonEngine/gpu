@@ -3,7 +3,7 @@
 // Copyright 2025 The GoGPU Authors
 // SPDX-License-Identifier: MIT
 
-// Package vk provides Pure Go Vulkan bindings using goffi.
+// Package vk provides Pure Go Vulkan bindings using Trogon Native.
 //
 // This file contains CallInterface signatures that are reused across
 // multiple Vulkan functions with identical parameter types.
@@ -11,8 +11,8 @@
 package vk
 
 import (
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Signature templates - reused across functions with identical signatures.
@@ -277,91 +277,91 @@ func InitSignatures() error {
 	// === Result-returning signatures ===
 
 	// VkResult(ptr, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultPtrPtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultPtrPtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultPtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultPtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandlePtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandlePtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle)
-	err = ffi.PrepareCallInterface(&SigResultHandle, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandle, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleU32PtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32PtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, ptr, ptr, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandlePtrPtrPtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandlePtrPtrPtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u64, u32, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleU64U32Ptr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU64U32Ptr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandlePtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandlePtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, ptr, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandlePtrPtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandlePtrPtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleHandlePtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleHandlePtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, u32, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleU32U32PtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32U32PtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, u32, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, ptr, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleU32PtrPtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32PtrPtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(device, ptr)
-	err = ffi.PrepareCallInterface(&SigResultDevicePtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultDevicePtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
@@ -370,189 +370,189 @@ func InitSignatures() error {
 	// === Void-returning signatures ===
 
 	// void(handle, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandlePtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandlePtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandlePtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandlePtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandlePtrPtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandlePtrPtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32Ptr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32Ptr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle)
-	err = ffi.PrepareCallInterface(&SigVoidHandle, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandle, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, handle)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32Handle, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32Handle, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32x4, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32x4, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32, i32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32x3I32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32x3I32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, u32, i32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32U32PtrPtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32U32PtrPtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u64, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU64U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU64U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32U32Ptr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32U32Ptr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, ptr) for floats
-	err = ffi.PrepareCallInterface(&SigVoidHandleFloatPtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleFloatPtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32x3, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32x3, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, handle, u32) for CmdWriteTimestamp
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32HandleU32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32HandleU32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u64, u32) for draw indirect
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU64U32Count, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU64U32Count, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32) for dispatch
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32U32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32U32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u64)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU64, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU64, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, ptr) for rendering
-	err = ffi.PrepareCallInterface(&SigVoidHandlePtrRendering, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandlePtrRendering, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32, u32, u32, ptr, u32, ptr) - vkCmdBindDescriptorSets
-	err = ffi.PrepareCallInterface(&SigVoidCmdBindDescriptorSets, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdBindDescriptorSets, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u64, u32, u32, ptr, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32, u32, u32, u32, u32, ptr, u32, ptr, u32, ptr) - vkCmdPipelineBarrier
-	err = ffi.PrepareCallInterface(&SigVoidCmdPipelineBarrier, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdPipelineBarrier, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, u32, u32, ptr, u32, ptr, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u64, u64, u32) - vkCmdFillBuffer
-	err = ffi.PrepareCallInterface(&SigVoidCmdFillBuffer, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdFillBuffer, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, handle, u32, ptr) - vkCmdCopyBuffer
-	err = ffi.PrepareCallInterface(&SigVoidCmdCopyBuffer, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdCopyBuffer, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, handle, u32, u32, ptr) - vkCmdCopyBufferToImage
-	err = ffi.PrepareCallInterface(&SigVoidCmdCopyBufferToImage, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdCopyBufferToImage, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, handle, u32, ptr) - vkCmdCopyImageToBuffer
-	err = ffi.PrepareCallInterface(&SigVoidCmdCopyImageToBuffer, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdCopyImageToBuffer, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, handle, u32, u32, ptr) - vkCmdCopyImage
-	err = ffi.PrepareCallInterface(&SigVoidCmdCopyImage, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdCopyImage, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u64, u32, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(device, u32, u32, ptr) - vkUpdateDescriptorSets
-	err = ffi.PrepareCallInterface(&SigVoidDeviceUpdateDescriptorSets, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidDeviceUpdateDescriptorSets, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(device, u32, ptr) - vkGetDeviceQueue
-	err = ffi.PrepareCallInterface(&SigVoidDeviceU32Ptr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidDeviceU32Ptr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32, ptr})
 	if err != nil {
 		return err
@@ -561,84 +561,84 @@ func InitSignatures() error {
 	// === Additional Result-returning signatures ===
 
 	// VkResult(ptr)
-	err = ffi.PrepareCallInterface(&SigResultPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, u32)
-	err = ffi.PrepareCallInterface(&SigResultHandleHandleU32, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleHandleU32, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32)
-	err = ffi.PrepareCallInterface(&SigResultHandleU32, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle)
-	err = ffi.PrepareCallInterface(&SigResultHandleHandle, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleHandle, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleU32Ptr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32Ptr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, handle, u64) - vkBindBufferMemory
-	err = ffi.PrepareCallInterface(&SigResultHandle4, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandle4, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u64})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, u64, u64, u32, ptr) - vkMapMemory
-	err = ffi.PrepareCallInterface(&SigResultMapMemory, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultMapMemory, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, ptr, handle) - vkQueueSubmit
-	err = ffi.PrepareCallInterface(&SigResultHandleU32PtrHandle, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32PtrHandle, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, u64})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, ptr, u32, u64) - vkWaitForFences
-	err = ffi.PrepareCallInterface(&SigResultWaitForFences, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultWaitForFences, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, u32, u64})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, ptr, ptr)
-	err = ffi.PrepareCallInterface(&SigResultHandleHandlePtrPtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleHandlePtrPtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, u64, handle, handle, ptr) - vkAcquireNextImageKHR
-	err = ffi.PrepareCallInterface(&SigResultAcquireNextImage, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultAcquireNextImage, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u64, u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, handle, ptr) - vkGetPhysicalDeviceSurfaceSupportKHR
-	err = ffi.PrepareCallInterface(&SigResultHandleU32HandlePtr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32HandlePtr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, u64, ptr})
 	if err != nil {
 		return err
@@ -647,63 +647,63 @@ func InitSignatures() error {
 	// === Additional Void-returning signatures ===
 
 	// void(handle, handle)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandle, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandle, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, handle)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleHandle, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleHandle, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleU32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleU32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, handle, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandle3U32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandle3U32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, ptr, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandlePtrU32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandlePtrU32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr, u32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, ptr)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU32Ptr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU32Ptr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr})
 	if err != nil {
 		return err
@@ -711,118 +711,118 @@ func InitSignatures() error {
 
 	// void(handle, f32) - for blend constants (ptr)
 	f32 := types.FloatTypeDescriptor
-	err = ffi.PrepareCallInterface(&SigVoidHandleF32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleF32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, f32})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u64, u32, u32)
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandleU64U32U32, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandleU64U32U32, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, u32})
 	if err != nil {
 		return err
 	}
 
-	err = ffi.PrepareCallInterface(&SigVoidCmdDrawIndirectCount, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdDrawIndirectCount, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u64, u64, u32, u32})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, u32, ptr) - vkFreeDescriptorSets
-	err = ffi.PrepareCallInterface(&SigResultHandleHandleU32Ptr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleHandleU32Ptr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, handle, u32, ptr, ptr, ptr) - vkCreateGraphicsPipelines
-	err = ffi.PrepareCallInterface(&SigResultCreatePipelines, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultCreatePipelines, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, u32, handle, u64, u64, u32) - vkCmdCopyQueryPoolResults
-	err = ffi.PrepareCallInterface(&SigVoidCmdCopyQueryPoolResults, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdCopyQueryPoolResults, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u32, u64, u64, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, ptr, u64) - vkWaitSemaphores
-	err = ffi.PrepareCallInterface(&SigResultHandlePtrU64, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandlePtrU64, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, ptr, u64})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, u32, u32, ptr) - vkCmdPushConstants
-	err = ffi.PrepareCallInterface(&SigVoidCmdPushConstants, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdPushConstants, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u32, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// === Ray tracing signatures ===
-	if err := ffi.PrepareCallInterface(&sigCreateRayPipeline, types.DefaultCall, resultRet,
+	if err := native.Prepare(&sigCreateRayPipeline, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u64, u32, ptr, ptr, ptr}); err != nil {
 		return err
 	}
-	if err := ffi.PrepareCallInterface(&sigRayHandles, types.DefaultCall, resultRet,
+	if err := native.Prepare(&sigRayHandles, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u64, u32, u32, u64, ptr}); err != nil {
 		return err
 	}
-	if err := ffi.PrepareCallInterface(&sigTraceRays, types.DefaultCall, voidRet,
+	if err := native.Prepare(&sigTraceRays, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, ptr, ptr, ptr, ptr, u32, u32, u32}); err != nil {
 		return err
 	}
 
 	// void(handle, u32, ptr, ptr) - vkCmdBuildAccelerationStructuresKHR
-	err = ffi.PrepareCallInterface(&SigVoidCmdBuildAccelerationStructures, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdBuildAccelerationStructures, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, ptr, u32, handle, u32) - vkCmdWriteAccelerationStructuresPropertiesKHR
-	err = ffi.PrepareCallInterface(&SigVoidCmdWriteASProperties, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdWriteASProperties, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, u32, u64, u32})
 	if err != nil {
 		return err
 	}
 
 	// VkDeviceAddress(handle, ptr) - returns uint64
-	err = ffi.PrepareCallInterface(&SigU64HandlePtr, types.DefaultCall, u64,
+	err = native.Prepare(&SigU64HandlePtr, types.DefaultCall, u64,
 		[]*types.TypeDescriptor{u64, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, u32, ptr, ptr, ptr) - vkGetAccelerationStructureBuildSizesKHR
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandlePtrPtrPtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandlePtrPtrPtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u32, ptr, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, ptr, ptr) - vkGetImageSubresourceLayout
-	err = ffi.PrepareCallInterface(&SigVoidHandleHandlePtrPtr, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidHandleHandlePtrPtr, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, ptr, ptr})
 	if err != nil {
 		return err
 	}
 
 	// void(handle, handle, u32, ptr, u32, ptr) - vkCmdClearColorImage, vkCmdClearDepthStencilImage
-	err = ffi.PrepareCallInterface(&SigVoidCmdClearImage, types.DefaultCall, voidRet,
+	err = native.Prepare(&SigVoidCmdClearImage, types.DefaultCall, voidRet,
 		[]*types.TypeDescriptor{u64, u64, u32, ptr, u32, ptr})
 	if err != nil {
 		return err
 	}
 
 	// VkResult(handle, u32, i32, ptr) - vkGetMemoryFdPropertiesKHR
-	err = ffi.PrepareCallInterface(&SigResultHandleU32I32Ptr, types.DefaultCall, resultRet,
+	err = native.Prepare(&SigResultHandleU32I32Ptr, types.DefaultCall, resultRet,
 		[]*types.TypeDescriptor{u64, u32, i32, ptr})
 	if err != nil {
 		return err

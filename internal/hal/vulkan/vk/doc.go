@@ -6,7 +6,7 @@
 // Package vk provides Pure Go Vulkan bindings generated from vk.xml.
 //
 // This package contains low-level Vulkan types, constants, and function
-// pointers, called through goffi (Pure Go FFI). It does not use CGO.
+// pointers, called through Trogon Native (Pure Go FFI). It does not use CGO.
 //
 // # Generation
 //

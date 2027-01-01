@@ -5,7 +5,7 @@
 
 // Package gles implements the HAL backend for OpenGL ES 3.0 / OpenGL 3.3+.
 //
-// This backend is Pure Go, without CGO: syscall on Windows, goffi on Linux.
+// This backend is Pure Go, without CGO: syscall on Windows, Trogon Native on Linux.
 //
 // # Platform Support
 //

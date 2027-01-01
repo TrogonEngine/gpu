@@ -7,6 +7,7 @@ package vk
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"runtime"
 	"sync"
@@ -14,8 +15,8 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
 	naga "github.com/trogonengine/shader"
+	"runtime/native"
 )
 
 const drawFixtureWGSL = `
@@ -37,6 +38,9 @@ fn fs_main() -> @location(0) vec4<f32> {
 // command can be recorded validly against it.
 type drawFixture struct {
 	c        *Commands
+	pd       PhysicalDevice
+	image    Image
+	indices  Buffer
 	device   Device
 	queue    Queue
 	cmdPool  CommandPool
@@ -53,7 +57,7 @@ func newDrawFixture(tb testing.TB) *drawFixture {
 	tb.Helper()
 	c, instance := newTestInstance(tb)
 	pd, device, family := newTestDevice(tb, c, instance)
-	f := &drawFixture{c: c, device: device}
+	f := &drawFixture{c: c, pd: pd, device: device}
 
 	check := func(what string, r Result) {
 		tb.Helper()
@@ -72,11 +76,12 @@ func newDrawFixture(tb testing.TB) *drawFixture {
 		ArrayLayers:   1,
 		Samples:       SampleCount1Bit,
 		Tiling:        ImageTilingOptimal,
-		Usage:         ImageUsageFlags(ImageUsageColorAttachmentBit),
+		Usage:         ImageUsageFlags(ImageUsageColorAttachmentBit | ImageUsageTransferSrcBit),
 		InitialLayout: ImageLayoutUndefined,
 	}
 	var image Image
 	check("vkCreateImage", c.CreateImage(device, &imageInfo, nil, &image))
+	f.image = image
 	tb.Cleanup(func() { c.DestroyImage(device, image, nil) })
 	var req MemoryRequirements
 	c.GetImageMemoryRequirements(device, image, &req)
@@ -260,6 +265,9 @@ func (f *drawFixture) begin(tb testing.TB) {
 	scissor := Rect2D{Extent: Extent2D{Width: drawFixtureSize, Height: drawFixtureSize}}
 	f.c.CmdSetScissor(f.cmd, 0, 1, &scissor)
 	f.c.CmdBindDescriptorSets(f.cmd, PipelineBindPointGraphics, f.layout, 0, 1, &f.set, 0, nil)
+	if f.indices != 0 {
+		f.c.CmdBindIndexBuffer(f.cmd, f.indices, 0, IndexTypeUint32)
+	}
 }
 
 // restart runs what was recorded and starts recording again, so a
@@ -278,6 +286,11 @@ func (f *drawFixture) restart(tb testing.TB) {
 func (f *drawFixture) finish(tb testing.TB) {
 	tb.Helper()
 	f.c.CmdEndRenderPass(f.cmd)
+	f.submit(tb)
+}
+
+func (f *drawFixture) submit(tb testing.TB) {
+	tb.Helper()
 	if r := f.c.EndCommandBuffer(f.cmd); r != Success {
 		tb.Fatalf("vkEndCommandBuffer: %d", r)
 	}
@@ -290,31 +303,9 @@ func (f *drawFixture) finish(tb testing.TB) {
 	}
 }
 
-// goffiAllocsPerCall is how many heap allocations goffi v0.6.9 itself makes
-// per call with slots argument words, on this platform: none on every
-// platform goffi supports. The wrappers add none either (ffi_call.go). The
-// two per-platform allocations of goffi v0.6.8 are gone in this release —
-// Windows amd64 from five argument words up (go-webgpu/goffi#126) and the
-// arm64 argument layout (go-webgpu/goffi#125).
-//
-// ok is false on a platform goffi does not support.
-func goffiAllocsPerCall(slots int) (allocs float64, ok bool) {
-	switch runtime.GOARCH {
-	case "amd64", "arm64":
-		return 0, true
-	}
-	return 0, false
-}
-
-// TestGeneratedWrappersDoNotAllocate records real hot-path commands on a real
-// device and checks that the generated wrappers and the goffi call path below
-// them make no Go heap allocation per call (see ffi_call.go and
-// goffiAllocsPerCall, which is zero on every supported platform since goffi
-// v0.6.9).
+// TestGeneratedWrappersDoNotAllocate records hot-path commands on a
+// real device and checks that each prepared call stays allocation-free.
 func TestGeneratedWrappersDoNotAllocate(t *testing.T) {
-	if _, ok := goffiAllocsPerCall(0); !ok {
-		t.Skipf("goffi has no call path on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
 	f := newDrawFixture(t)
 	c, cmd := f.c, f.cmd
 	viewport := Viewport{Width: drawFixtureSize, Height: drawFixtureSize, MaxDepth: 1}
@@ -335,9 +326,9 @@ func TestGeneratedWrappersDoNotAllocate(t *testing.T) {
 		{"CmdDraw", 5, func() { c.CmdDraw(cmd, 3, 1, 0, 0) }},
 	}
 	for _, tc := range cases {
-		want, _ := goffiAllocsPerCall(tc.slots)
+		const want = 0.0
 		if got := testing.AllocsPerRun(100, tc.fn); got != want {
-			t.Errorf("%s: %v allocations per call, want %v (goffi's own on %s/%s)", tc.name, got, want, runtime.GOOS, runtime.GOARCH)
+			t.Errorf("%s: %v allocations per call, want %v (%d argument words)", tc.name, got, want, tc.slots)
 		}
 	}
 	f.finish(t)
@@ -373,9 +364,9 @@ func stackMoveCallback(_, _, _, _ uintptr) uintptr {
 	return False
 }
 
-// stackMoveCallbackPtr is made once: goffi has a fixed number of callback
+// stackMoveCallbackPtr is made once: Trogon Native has a fixed number of callback
 // slots, and the test may run many times in one process (-count).
-var stackMoveCallbackPtr = sync.OnceValue(func() uintptr { return ffi.NewCallback(stackMoveCallback) })
+var stackMoveCallbackPtr = sync.OnceValue(func() uintptr { return native.NewCallback(stackMoveCallback) })
 
 const validationLayer = "VK_LAYER_KHRONOS_validation"
 
@@ -505,6 +496,39 @@ func benchmarkRecording(b *testing.B, record func(f *drawFixture)) {
 
 func BenchmarkCmdDraw(b *testing.B) {
 	benchmarkRecording(b, func(f *drawFixture) { f.c.CmdDraw(f.cmd, 3, 1, 0, 0) })
+}
+
+// Compare the same vkCmdDraw stream including the cost of recording, packing
+// and replaying each held batch. Queue execution stays outside the timer.
+func BenchmarkDrawBatch(b *testing.B) {
+	for _, size := range []int{1, 8, 64, 256} {
+		for _, held := range []bool{false, true} {
+			b.Run(fmt.Sprintf("draws=%d/held=%t", size, held), func(b *testing.B) {
+				f := newDrawFixture(b)
+				list := NewCmdList(f.c)
+				list.SetHold(held)
+				b.ReportAllocs()
+				commands := 0
+				for b.Loop() {
+					for range size {
+						list.Draw(f.cmd, 3, 1, 0, 0)
+					}
+					if held {
+						list.Flush()
+					}
+					commands += size
+					if commands >= benchRecordLimit {
+						b.StopTimer()
+						f.restart(b)
+						commands = 0
+						b.StartTimer()
+					}
+				}
+				f.finish(b)
+				b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*size), "ns/draw")
+			})
+		}
+	}
 }
 
 func BenchmarkCmdBindDescriptorSets(b *testing.B) {

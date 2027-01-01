@@ -6,8 +6,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // returnDriverHeap asks the C library to give the memory that a driver has
@@ -25,7 +25,7 @@ func returnDriverHeap() {
 	}
 	var pad uintptr
 	var released int32
-	_, _ = ffi.CallFunction(&trim.cif, trim.fn, unsafe.Pointer(&released), []unsafe.Pointer{unsafe.Pointer(&pad)})
+	_, _ = native.Call(&trim.cif, trim.fn, unsafe.Pointer(&released), []unsafe.Pointer{unsafe.Pointer(&pad)})
 }
 
 type trimFunc struct {
@@ -34,16 +34,16 @@ type trimFunc struct {
 }
 
 var mallocTrim = sync.OnceValue(func() *trimFunc {
-	lib, err := ffi.LoadLibrary("libc.so.6")
+	lib, err := native.LoadLibrary("libc.so.6")
 	if err != nil {
 		return nil
 	}
-	fn, err := ffi.GetSymbol(lib, "malloc_trim")
+	fn, err := native.GetSymbol(lib, "malloc_trim")
 	if err != nil {
 		return nil
 	}
 	t := &trimFunc{fn: fn}
-	if ffi.PrepareCallInterface(&t.cif, types.DefaultCall, types.SInt32TypeDescriptor, []*types.TypeDescriptor{types.UInt64TypeDescriptor}) != nil {
+	if native.Prepare(&t.cif, types.DefaultCall, types.SInt32TypeDescriptor, []*types.TypeDescriptor{types.UInt64TypeDescriptor}) != nil {
 		return nil
 	}
 	return t

@@ -9,21 +9,21 @@ import (
 	"errors"
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // Allocation-free FFI calls for the generated wrappers (commands_gen.go).
 //
-// goffi's convention passes every argument by address: avalue[i] points to
-// the value of argument i. ffi.CallFunction leaks avalue (it reaches the
+// Trogon Native's convention passes every argument by address: avalue[i] points to
+// the value of argument i. native.Call leaks avalue (it reaches the
 // architecture code through an interface call), so in a wrapper written as
 //
 //	args := [2]unsafe.Pointer{unsafe.Pointer(&device), unsafe.Pointer(&pInfo)}
-//	ffi.CallFunction(&sig, fn, unsafe.Pointer(&result), args[:])
+//	native.Call(&sig, fn, unsafe.Pointer(&result), args[:])
 //
 // the compiler moves args, every parameter and the result to the heap: one
-// allocation each, on every call. goffi wants that escape for one reason
+// allocation each, on every call. Trogon Native wants that escape for one reason
 // only. Its call path copies the value of each pointer argument into an
 // integer register word before the C call, and Go memory reached through
 // such a word must not move: the goroutine stack moves when it grows, which
@@ -72,9 +72,9 @@ func ffiEscape(p unsafe.Pointer) {
 // a struct, which it does not support (see ffiCall).
 var errFFIStructResult = errors.New("vk: ffiCall does not support struct results")
 
-// ffiCall is ffi.CallFunction for the generated wrappers, without the C
+// ffiCall is native.Call for the generated wrappers, without the C
 // errno, which Vulkan does not use (VkResult is the API error). Unlike
-// ffi.CallFunction it does not make avalue or rvalue escape; see the comment
+// native.Call it does not make avalue or rvalue escape; see the comment
 // at the top of this file for why that is safe. Callers must keep every
 // pointer argument escaping (ffiEscape).
 //
@@ -86,7 +86,7 @@ func ffiCall(cif *types.CallInterface, fn, rvalue unsafe.Pointer, avalue []unsaf
 		return errFFIStructResult
 	}
 	args := unsafe.Slice((*unsafe.Pointer)(noescape(unsafe.Pointer(unsafe.SliceData(avalue)))), len(avalue))
-	_, err := ffi.CallFunction(cif, fn, noescape(rvalue), args)
+	_, err := native.Call(cif, fn, noescape(rvalue), args)
 	return err
 }
 

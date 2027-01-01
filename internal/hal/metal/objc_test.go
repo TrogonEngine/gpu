@@ -295,7 +295,7 @@ func TestAutoreleasePoolPinsAndBalancesOSThread(t *testing.T) {
 					outer.Drain()
 					return
 				}
-				// Exercise goffi calls while the nested pool owns the thread. A
+				// Exercise Trogon Native calls while the nested pool owns the thread. A
 				// scheduler yield must not migrate this goroutine before Drain.
 				if GetClass("NSObject") == 0 || GetClass("NSString") == 0 {
 					t.Errorf("ObjC class lookup failed")

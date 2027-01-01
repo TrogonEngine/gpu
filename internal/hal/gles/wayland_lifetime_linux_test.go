@@ -14,9 +14,9 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // The Wayland lifetime tests (ADR-077, #379) need a Wayland compositor. They
@@ -45,22 +45,22 @@ type waylandClient struct {
 }
 
 func loadWaylandClient() (*waylandClient, error) {
-	lib, err := ffi.LoadLibrary("libwayland-client.so.0")
+	lib, err := native.LoadLibrary("libwayland-client.so.0")
 	if err != nil {
 		return nil, err
 	}
 	c := &waylandClient{}
-	if c.connect, err = ffi.GetSymbol(lib, "wl_display_connect"); err != nil {
+	if c.connect, err = native.GetSymbol(lib, "wl_display_connect"); err != nil {
 		return nil, err
 	}
-	if c.disconnect, err = ffi.GetSymbol(lib, "wl_display_disconnect"); err != nil {
+	if c.disconnect, err = native.GetSymbol(lib, "wl_display_disconnect"); err != nil {
 		return nil, err
 	}
 	ptr := []*types.TypeDescriptor{types.PointerTypeDescriptor}
-	if err := ffi.PrepareCallInterface(&c.cifConnect, types.DefaultCall, types.PointerTypeDescriptor, ptr); err != nil {
+	if err := native.Prepare(&c.cifConnect, types.DefaultCall, types.PointerTypeDescriptor, ptr); err != nil {
 		return nil, err
 	}
-	if err := ffi.PrepareCallInterface(&c.cifDisconnect, types.DefaultCall, types.VoidTypeDescriptor, ptr); err != nil {
+	if err := native.Prepare(&c.cifDisconnect, types.DefaultCall, types.VoidTypeDescriptor, ptr); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -71,13 +71,13 @@ func (c *waylandClient) connectDisplay() uintptr {
 	var display uintptr
 	var name uintptr // NULL: WAYLAND_DISPLAY
 	args := [1]unsafe.Pointer{unsafe.Pointer(&name)}
-	_, _ = ffi.CallFunction(&c.cifConnect, c.connect, unsafe.Pointer(&display), args[:])
+	_, _ = native.Call(&c.cifConnect, c.connect, unsafe.Pointer(&display), args[:])
 	return display
 }
 
 func (c *waylandClient) disconnectDisplay(display uintptr) {
 	args := [1]unsafe.Pointer{unsafe.Pointer(&display)}
-	_, _ = ffi.CallFunction(&c.cifDisconnect, c.disconnect, nil, args[:])
+	_, _ = native.Call(&c.cifDisconnect, c.disconnect, nil, args[:])
 }
 
 // waylandCase is one shutdown order, run in a child process.

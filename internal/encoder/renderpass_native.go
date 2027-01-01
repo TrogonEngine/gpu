@@ -393,15 +393,11 @@ func (p *RenderPassEncoder) Draw(args gputypes.DrawArgs) {
 	}
 }
 
-// DrawIndexed draws indexed primitives.
-func (p *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
-	if !p.validateDrawState("DrawIndexed") {
-		return
-	}
+func (p *RenderPassEncoder) validateIndexState() bool {
 	if !p.indexBufferSet {
 		p.encoder.SetError(fmt.Errorf("wgpu: RenderPass.DrawIndexed: no index buffer set (call SetIndexBuffer first): %w",
 			core.ErrDrawMissingIndexBuffer))
-		return
+		return false
 	}
 	// VAL-B2: Validate index format matches pipeline's strip index format.
 	// Matches Rust wgpu-core render.rs:568-582 (UnmatchedIndexFormats).
@@ -409,6 +405,14 @@ func (p *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
 		p.encoder.SetError(fmt.Errorf(
 			"wgpu: RenderPass.DrawIndexed: index buffer format %v does not match pipeline strip index format %v: %w",
 			p.indexBufferFormat, *p.currentStripIndexFormat, core.ErrDrawIndexFormatMismatch))
+		return false
+	}
+	return true
+}
+
+// DrawIndexed draws indexed primitives.
+func (p *RenderPassEncoder) DrawIndexed(args gputypes.DrawIndexedArgs) {
+	if !p.validateDrawState("DrawIndexed") || !p.validateIndexState() {
 		return
 	}
 	// firstInstance needs no feature gate (see Draw).

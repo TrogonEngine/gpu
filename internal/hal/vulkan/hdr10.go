@@ -5,9 +5,9 @@ package vulkan
 import (
 	"unsafe"
 
-	"github.com/trogonengine/goffi/ffi"
-	"github.com/trogonengine/goffi/types"
 	"github.com/trogonengine/gpu/internal/hal/vulkan/vk"
+	"runtime/native"
+	"runtime/native/types"
 )
 
 // SetHDR10Peak sends static mastering data once per swapchain and peak.
@@ -28,7 +28,7 @@ func (d *Device) SetHDR10Peak(peak float32) {
 		}
 		var cif types.CallInterface
 		ptr := types.PointerTypeDescriptor
-		if ffi.PrepareCallInterface(&cif, types.DefaultCall, types.VoidTypeDescriptor, []*types.TypeDescriptor{ptr, types.UInt32TypeDescriptor, ptr, ptr}) != nil {
+		if native.Prepare(&cif, types.DefaultCall, types.VoidTypeDescriptor, []*types.TypeDescriptor{ptr, types.UInt32TypeDescriptor, ptr, ptr}) != nil {
 			return
 		}
 		info := vk.HdrMetadataEXT{SType: vk.StructureTypeHdrMetadataExt,
@@ -36,7 +36,7 @@ func (d *Device) SetHDR10Peak(peak float32) {
 			DisplayPrimaryBlue: vk.XYColorEXT{X: .131, Y: .046}, WhitePoint: vk.XYColorEXT{X: .3127, Y: .3290},
 			MaxLuminance: peak, MaxContentLightLevel: peak}
 		n, swap, data := uint32(1), &s.handle, &info
-		if _, err := ffi.CallFunction(&cif, proc, nil, []unsafe.Pointer{unsafe.Pointer(&d.handle), unsafe.Pointer(&n), unsafe.Pointer(&swap), unsafe.Pointer(&data)}); err == nil {
+		if _, err := native.Call(&cif, proc, nil, []unsafe.Pointer{unsafe.Pointer(&d.handle), unsafe.Pointer(&n), unsafe.Pointer(&swap), unsafe.Pointer(&data)}); err == nil {
 			s.hdrPeak = peak
 		}
 	}

@@ -43,7 +43,7 @@
 // RequestAdapterOptions.ForceFallbackAdapter then prefers it over other CPU
 // adapters. Other GOOS/GOARCH combinations are outside the default registration
 // set, and the backend packages are not importable outside the module; some of
-// them cannot build the Pure Go backends at all (goffi has no syscall files for
+// them cannot build the Pure Go backends at all (Trogon Native has no syscall files for
 // them).
 //
 // Build tags remove a backend for a smaller binary: wgpu_novulkan,

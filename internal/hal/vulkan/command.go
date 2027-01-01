@@ -177,7 +177,7 @@ func (e *CommandEncoder) BeginEncoding(label string) error {
 	raw := e.free[len(e.free)-1]
 	e.free = e.free[:len(e.free)-1]
 
-	// VK-001: Validate handle after allocation. goffi returns zeros on nil
+	// VK-001: Validate handle after allocation. Trogon Native returns zeros on nil
 	// function pointer (no crash, no error), so vkAllocateCommandBuffers
 	// could "succeed" with a null handle (gogpu#119).
 	if raw == 0 {
@@ -569,10 +569,10 @@ func (e *CommandEncoder) discardHeld() {
 	}
 }
 
-// CanHoldRenderPass implements hal.RenderPassHolder: a pass is held unless it
-// writes timestamps, which are recorded around the pass directly.
+// CanHoldRenderPass selects the transit barrier path for immediate builds
+// and for passes that record timestamps directly around the pass.
 func (e *CommandEncoder) CanHoldRenderPass(desc *hal.RenderPassDescriptor) bool {
-	return desc != nil && desc.TimestampWrites == nil
+	return !immediateRenderPasses && desc != nil && desc.TimestampWrites == nil
 }
 
 // ReleaseRenderPass implements hal.RenderPassHolder: the barriers go
@@ -1698,6 +1698,9 @@ func (e *RenderPassEncoder) DrawIndirect(buffer hal.Buffer, offset uint64, drawC
 		e.encoder.rec().DrawIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
 		return
 	}
+	if e.encoder.rec().TryIndirectScope(false, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
+		return
+	}
 	for i := uint32(0); i < drawCount; i++ {
 		recordOffset, _ := indirect.RecordOffset(offset, uint64(drawIndirectStride), i)
 		e.encoder.rec().DrawIndirect(e.encoder.active, buf.handle, vk.DeviceSize(recordOffset), 1, drawIndirectStride)
@@ -1729,6 +1732,9 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 
 	if batched {
 		e.encoder.rec().DrawIndexedIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
+		return
+	}
+	if e.encoder.rec().TryIndirectScope(true, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
 		return
 	}
 	for i := uint32(0); i < drawCount; i++ {
