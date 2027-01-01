@@ -530,6 +530,12 @@ func (e *CoreCommandEncoder) Error() error {
 // Returns the render pass encoder and nil on success.
 // Returns nil and an error if the encoder is not in Recording state.
 func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreRenderPassEncoder, error) {
+	return e.BeginRenderPassInto(desc, nil)
+}
+
+// BeginRenderPassInto accepts a previous pass owned by this encoder. Check
+// the recording state under the lock before touching any pass storage.
+func (e *CoreCommandEncoder) BeginRenderPassInto(desc *RenderPassDescriptor, pass *CoreRenderPassEncoder) (*CoreRenderPassEncoder, error) {
 	e.mu.Lock()
 	defer e.unlockAndDispatch()
 
@@ -545,7 +551,11 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	}
 
 	// The pass, its context and its HAL descriptor are one allocation.
-	pass := &CoreRenderPassEncoder{}
+	if pass == nil {
+		pass = new(CoreRenderPassEncoder)
+	} else {
+		*pass = CoreRenderPassEncoder{}
+	}
 	pass.context.ColorFormats = pass.colorFormats[:0]
 
 	// Validate MRT rules: attachment count, sample count consistency,
@@ -631,9 +641,7 @@ func (e *CoreCommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*CoreR
 	// Transition to locked state
 	e.status.Store(int32(CommandEncoderStatusLocked))
 
-	pass.raw = halPass
-	pass.encoder = e
-	pass.device = e.device
+	pass.raw, pass.encoder, pass.device = halPass, e, e.device
 	pass.label = desc.Label
 	pass.passContext = &pass.context
 	pass.scope = scope
@@ -693,6 +701,12 @@ func (e *CoreCommandEncoder) EndRenderPass(pass *CoreRenderPassEncoder) error {
 // Returns the compute pass encoder and nil on success.
 // Returns nil and an error if the encoder is not in Recording state.
 func (e *CoreCommandEncoder) BeginComputePass(desc *CoreComputePassDescriptor) (*CoreComputePassEncoder, error) {
+	return e.BeginComputePassInto(desc, nil)
+}
+
+// BeginComputePassInto accepts a previous pass owned by this encoder. Check
+// the recording state under the lock before touching any pass storage.
+func (e *CoreCommandEncoder) BeginComputePassInto(desc *CoreComputePassDescriptor, pass *CoreComputePassEncoder) (*CoreComputePassEncoder, error) {
 	e.mu.Lock()
 	defer e.unlockAndDispatch()
 
@@ -748,7 +762,10 @@ func (e *CoreCommandEncoder) BeginComputePass(desc *CoreComputePassDescriptor) (
 	// Transition to locked state
 	e.status.Store(int32(CommandEncoderStatusLocked))
 
-	pass := &CoreComputePassEncoder{
+	if pass == nil {
+		pass = new(CoreComputePassEncoder)
+	}
+	*pass = CoreComputePassEncoder{
 		raw:           halPass,
 		encoder:       e,
 		device:        e.device,

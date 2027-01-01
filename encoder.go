@@ -24,14 +24,31 @@ type CommandEncoder struct {
 	// record the user's commands through it (limits, features, indirect
 	// validation) and the encoder reaches it through the internal seam.
 	device *Device
+
+	// Used only by the short-lived pass APIs. Ordinary handles never alias these.
+	render  *RenderPassEncoder
+	compute *ComputePassEncoder
 }
 
 // BeginRenderPass begins a render pass.
 // The returned RenderPassEncoder records draw commands.
 // Call RenderPassEncoder.End() when done.
 func (e *CommandEncoder) BeginRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
+	return e.beginRenderPass(desc, &RenderPassEncoder{encoder: e})
+}
+
+// BeginReusableRenderPass borrows a pass until End. The next reusable
+// render pass on this encoder overwrites the returned handle. Do not retain
+// it or use it after End. Use BeginRenderPass for independent handles.
+func (e *CommandEncoder) BeginReusableRenderPass(desc *RenderPassDescriptor) (*RenderPassEncoder, error) {
+	if e.render == nil {
+		e.render = &RenderPassEncoder{encoder: e}
+	}
+	return e.beginRenderPass(desc, e.render)
+}
+
+func (e *CommandEncoder) beginRenderPass(desc *RenderPassDescriptor, pass *RenderPassEncoder) (*RenderPassEncoder, error) {
 	var converted encoder.RenderPassDescriptor
-	pass := &RenderPassEncoder{encoder: e}
 	if err := e.impl.BeginRenderPassInto(encoderRenderPassDescriptor(desc, &converted, pass.colorOne[:0]), &pass.pass); err != nil {
 		return nil, err
 	}
@@ -48,6 +65,21 @@ func (e *CommandEncoder) BeginComputePass(desc *ComputePassDescriptor) (*Compute
 		return nil, err
 	}
 	return &ComputePassEncoder{impl: pass}, nil
+}
+
+// BeginReusableComputePass borrows a pass until End. The next reusable
+// compute pass on this encoder overwrites the returned handle. Do not retain
+// it or use it after End. Use BeginComputePass for independent handles.
+func (e *CommandEncoder) BeginReusableComputePass(desc *ComputePassDescriptor) (*ComputePassEncoder, error) {
+	if e.compute == nil {
+		e.compute = new(ComputePassEncoder)
+	}
+	pass, err := e.impl.BeginComputePassInto(encoderComputePassDescriptor(desc), e.compute.impl)
+	if err != nil {
+		return nil, err
+	}
+	e.compute.impl = pass
+	return e.compute, nil
 }
 
 // CopyBufferToBuffer copies data between buffers.
