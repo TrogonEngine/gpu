@@ -53,7 +53,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Accept Android SDK licenses
       run: yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
@@ -91,7 +91,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
@@ -136,7 +136,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Cross-compile ${{ matrix.name }} backend
       env:
@@ -180,7 +180,7 @@ jobs:
         go-version: ${{ matrix.go-version }}
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
@@ -266,7 +266,7 @@ jobs:
         go-version: stable
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
@@ -300,7 +300,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Install Mesa libraries for headless EGL
       run: |
@@ -398,7 +398,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Install lavapipe and the Khronos validation layer
       run: |
@@ -435,7 +435,9 @@ jobs:
     - name: Run the vk FFI guard tests with Vulkan and the layer required
       env:
         WGPU_REQUIRE: "vulkan,vvl"
-      run: go test -v -count=1 ./internal/hal/vulkan/vk -run 'TestGeneratedWrappersDoNotAllocate|TestFFICallSurvivesStackMoveDuringCall'
+      run: |
+        go test -v -count=1 ./internal/hal/vulkan/vk -run 'TestGeneratedWrappersDoNotAllocate|TestFFICallSurvivesStackMoveDuringCall'
+        go test -gcflags=runtime/native=-d=checkptr=2 -v -count=1 ./internal/hal/vulkan/vk -run 'TestGeneratedWrappersDoNotAllocate|TestFFICallSurvivesStackMoveDuringCall'
 
     # No Test leg has a Vulkan driver, so TestDrawIndirectCount skips its
     # Vulkan path everywhere else. Here it must draw: lavapipe offers
@@ -465,7 +467,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
@@ -490,7 +492,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     # The golangci-lint version and its sha256 are pinned in the composite
     # action, which restores the verified binary from the Actions cache, so
@@ -552,7 +554,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Set up golangci-lint
       uses: gogpu/.github/actions/setup-golangci-lint@cdb7bd4a5bd3852541a05f0fa1fa92b09d1ee732 # main 2026-11-08, golangci-lint v2.15.0
@@ -583,7 +585,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Check formatting
       run: |
@@ -613,7 +615,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     # go-mod-outdated is pinned in tools/go.mod (checksums in tools/go.sum,
     # updated by Dependabot), never installed @latest.
@@ -673,7 +675,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
@@ -706,7 +708,7 @@ jobs:
         go-version-file: go.mod
         cache: true
     - name: Build Trogon Go from pinned source
-      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
+      uses: TrogonEngine/trogon-go/trogon@7ffa19cd268adaac5e946b6689d81f800e5e41ad
 
     - name: Download dependencies
       run: go mod download
