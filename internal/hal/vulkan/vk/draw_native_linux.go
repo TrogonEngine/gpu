@@ -1,4 +1,4 @@
-//go:build trogonnative && (amd64 || arm64) && !android
+//go:build trogonnative && !trogongenericdraw && (amd64 || arm64) && !android
 
 package vk
 
