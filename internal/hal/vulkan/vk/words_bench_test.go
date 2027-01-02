@@ -26,3 +26,15 @@ func BenchmarkCommandBufferCycle(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkCmdSetStencilReference(b *testing.B) {
+	benchmarkRecording(b, func(f *drawFixture) {
+		f.c.CmdSetStencilReference(f.cmd, StencilFaceFlags(StencilFaceFrontAndBack), 42)
+	})
+}
+
+func BenchmarkImmediateBlend(b *testing.B) {
+	benchmarkRecording(b, func(f *drawFixture) {
+		f.list.SetBlendConstants(f.cmd, [4]float32{0.25, 0.5, 0.75, 1})
+	})
+}

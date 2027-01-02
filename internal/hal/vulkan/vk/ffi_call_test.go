@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/trogonengine/gpu/internal/teststack"
 	naga "github.com/trogonengine/shader"
 	"runtime/native"
 )
@@ -37,6 +38,7 @@ fn fs_main() -> @location(0) vec4<f32> {
 // pass, with a graphics pipeline and a descriptor set bound: every hot-path
 // command can be recorded validly against it.
 type drawFixture struct {
+	list     *CmdList
 	c        *Commands
 	pd       PhysicalDevice
 	image    Image
@@ -57,7 +59,7 @@ func newDrawFixture(tb testing.TB) *drawFixture {
 	tb.Helper()
 	c, instance := newTestInstance(tb)
 	pd, device, family := newTestDevice(tb, c, instance)
-	f := &drawFixture{c: c, pd: pd, device: device}
+	f := &drawFixture{c: c, pd: pd, device: device, list: NewCmdList(c)}
 
 	check := func(what string, r Result) {
 		tb.Helper()
@@ -324,6 +326,8 @@ func TestGeneratedWrappersDoNotAllocate(t *testing.T) {
 		{"CmdBindDescriptorSets", 8, func() { c.CmdBindDescriptorSets(cmd, PipelineBindPointGraphics, f.layout, 0, 1, &f.set, 0, nil) }},
 		{"CmdPushConstants", 6, func() { c.CmdPushConstants(cmd, f.layout, ShaderStageFlags(ShaderStageVertexBit), 0, 16, pushPtr) }},
 		{"CmdDraw", 5, func() { c.CmdDraw(cmd, 3, 1, 0, 0) }},
+		{"CmdSetStencilReference", 3, func() { c.CmdSetStencilReference(cmd, StencilFaceFlags(StencilFaceFrontAndBack), 42) }},
+		{"SetBlendConstants", 2, func() { f.list.SetBlendConstants(cmd, [4]float32{0.25, 0.5, 0.75, 1}) }},
 	}
 	for _, tc := range cases {
 		const want = 0.0
@@ -444,10 +448,9 @@ func TestFFICallSurvivesStackMoveDuringCall(t *testing.T) {
 	done := make(chan outcome)
 	go func() { // a fresh goroutine starts on a small stack
 		var o outcome
-		var marker byte
-		o.stackBefore = uintptr(unsafe.Pointer(&marker))
+		o.stackBefore = teststack.Position()
 		o.result = c.CreateInstance(&info, nil, &o.instance)
-		o.stackAfter = uintptr(unsafe.Pointer(&marker))
+		o.stackAfter = teststack.Position()
 		done <- o
 	}()
 	o := <-done

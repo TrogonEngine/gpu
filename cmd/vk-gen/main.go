@@ -1142,6 +1142,8 @@ var wordSignatures = map[string]string{
 	"vkCmdBindPipeline":        "void(handle,u32,handle)",
 	"vkCmdBindIndexBuffer":     "void(handle,handle,u64,u32)",
 	"vkCmdBindVertexBuffers":   "void(handle,u32,u32,ptr,ptr)",
+	"vkCmdExecuteCommands":     "void(handle,u32,ptr)",
+	"vkCmdSetStencilReference": "void(handle,u32,u32)",
 	"vkCmdSetViewport":         "void(handle,u32,u32,ptr)",
 	"vkCmdSetScissor":          "void(handle,u32,u32,ptr)",
 	"vkCmdPushConstants":       "void(handle,handle,u32,u32,u32,ptr)",

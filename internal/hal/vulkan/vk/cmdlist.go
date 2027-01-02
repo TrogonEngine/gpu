@@ -3,6 +3,7 @@
 package vk
 
 import (
+	"runtime"
 	"unsafe"
 
 	"runtime/native"
@@ -385,6 +386,15 @@ func (l *CmdList) SetBlendConstants(cb CommandBuffer, constants [4]float32) {
 		}
 		l.direct.blend = constants
 		p := unsafe.Pointer(&l.direct.blend)
+		if useWordCalls {
+			call := registerCall{Entry: l.cmds.cmdSetBlendConstants, Args: [6]uintptr{uintptr(cb), uintptr(p)}}
+			_, _ = call.Invoke()
+			if ffiAlwaysFalse {
+				ffiEscape(p)
+			}
+			runtime.KeepAlive(l)
+			return
+		}
 		args := [2]unsafe.Pointer{unsafe.Pointer(&cb), unsafe.Pointer(&p)}
 		_ = ffiCall(&SigVoidHandlePtr, l.cmds.cmdSetBlendConstants, nil, args[:])
 		return
