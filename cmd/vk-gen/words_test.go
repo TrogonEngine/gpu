@@ -28,11 +28,11 @@ func TestGeneratedWordCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join("../../internal/hal/vulkan/vk", name))
+	want, err := os.ReadFile(filepath.Join("..", "..", "internal", "hal", "vulkan", "vk", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got, want) {
+	if !bytes.Equal(got, bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))) {
 		t.Fatal("regenerate commands_gen.go with vk-gen")
 	}
 	branches := bytes.Split(got, []byte("if useWordCalls {"))
