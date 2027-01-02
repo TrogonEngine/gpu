@@ -641,6 +641,13 @@ func vendorIDToName(id uint32) string {
 	}
 }
 
+// Single-call builds emit one Vulkan command per indirect record. Each
+// command starts draw_index at zero, so clients must use their single-draw
+// fallback even on hardware that supports multiDrawIndirect.
+func supportsMultiDraw(features *vk.PhysicalDeviceFeatures) bool {
+	return !vk.SingleCalls && features.MultiDrawIndirect != 0
+}
+
 // featuresFromPhysicalDevice maps Vulkan physical device features to WebGPU features.
 // Reference: wgpu-hal/src/vulkan/adapter.rs:584-829
 func featuresFromPhysicalDevice(features *vk.PhysicalDeviceFeatures) gputypes.Features {
@@ -661,7 +668,7 @@ func featuresFromPhysicalDevice(features *vk.PhysicalDeviceFeatures) gputypes.Fe
 	if features.DrawIndirectFirstInstance != 0 {
 		result |= gputypes.Features(gputypes.FeatureIndirectFirstInstance)
 	}
-	if features.MultiDrawIndirect != 0 {
+	if supportsMultiDraw(features) {
 		result |= gputypes.Features(gputypes.FeatureMultiDrawIndirect)
 	}
 

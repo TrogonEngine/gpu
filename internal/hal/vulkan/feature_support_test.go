@@ -273,3 +273,17 @@ func TestEnableSynchronization2(t *testing.T) {
 		})
 	}
 }
+
+func TestIndirectDrawFeatures(t *testing.T) {
+	for _, enabled := range []vk.Bool32{0, 1} {
+		hw := vk.PhysicalDeviceFeatures{MultiDrawIndirect: enabled, DrawIndirectFirstInstance: 1}
+		got := featuresFromPhysicalDevice(&hw)
+		wantMulti := enabled == 1 && !vk.SingleCalls
+		if got.Contains(gputypes.FeatureMultiDrawIndirect) != wantMulti {
+			t.Errorf("hardware multiDrawIndirect=%d, single calls=%v: want multi-draw=%v", enabled, vk.SingleCalls, wantMulti)
+		}
+		if !got.Contains(gputypes.FeatureIndirectFirstInstance) {
+			t.Error("lost independent indirect first-instance support")
+		}
+	}
+}
