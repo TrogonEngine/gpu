@@ -1,5 +1,4 @@
-// Package teststack supplies extra stack space for tests that deliberately
-// fault on Windows. It does not recover or change the tested panic.
+// Package teststack helps tests grow and observe the goroutine stack.
 package teststack
 
 import "runtime"

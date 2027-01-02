@@ -109,3 +109,58 @@ func TestTrogonWordCallsOutput(t *testing.T) {
 		t.Fatal("eighth argument lost across callback")
 	}
 }
+
+// Keep the callbacks alive across -count runs. The tests use one synchronous
+// call at a time, including when a callback forces the Go stack to grow.
+type commandArgs struct {
+	executeCB, secondary, stencilCB, timestampCB, pool, blendCB uintptr
+	count, mask, reference, stage, query                        uint32
+	blend                                                       [4]float32
+}
+
+var received commandArgs
+
+var commandProbes = sync.OnceValue(func() *Commands {
+	entry := func(fn any) unsafe.Pointer {
+		pc := native.NewCallback(fn)
+		return *(*unsafe.Pointer)(unsafe.Pointer(&pc))
+	}
+	return &Commands{
+		cmdExecuteCommands: entry(func(cb uintptr, count uint32, buffers *CommandBuffer) {
+			stackMoveSink.Store(uint32(growStack(stackMoveDepth)))
+			runtime.GC()
+			received.executeCB, received.count, received.secondary = cb, count, uintptr(*buffers)
+		}),
+		cmdSetStencilReference: entry(func(cb uintptr, mask, reference uint32) {
+			received.stencilCB, received.mask, received.reference = cb, mask, reference
+		}),
+		cmdWriteTimestamp: entry(func(cb uintptr, stage uint32, pool uintptr, query uint32) {
+			received.timestampCB, received.stage, received.pool, received.query = cb, stage, pool, query
+		}),
+		cmdSetBlendConstants: entry(func(cb uintptr, blend *[4]float32) {
+			stackMoveSink.Store(uint32(growStack(stackMoveDepth)))
+			runtime.GC()
+			received.blendCB, received.blend = cb, *blend
+		}),
+	}
+})
+
+func TestTrogonWordCallsCommandArgs(t *testing.T) {
+	const cb = 1<<54 + 9
+	want := commandArgs{
+		executeCB: cb, count: 1, secondary: 1<<47 + 5,
+		stencilCB: cb, mask: 3, reference: 0xffffffff,
+		timestampCB: cb, stage: 0x400, pool: 1<<49 + 11, query: 0x80000002,
+		blendCB: cb, blend: [4]float32{0.25, -1, 2, 0.5},
+	}
+	received = commandArgs{}
+	c := commandProbes()
+	secondary := CommandBuffer(want.secondary)
+	c.CmdExecuteCommands(cb, want.count, &secondary)
+	c.CmdSetStencilReference(cb, StencilFaceFlags(want.mask), want.reference)
+	c.CmdWriteTimestamp(cb, PipelineStageFlagBits(want.stage), QueryPool(want.pool), want.query)
+	NewCmdList(c).SetBlendConstants(cb, want.blend)
+	if received != want {
+		t.Fatalf("command arguments after callbacks and GC: got %+v, want %+v", received, want)
+	}
+}

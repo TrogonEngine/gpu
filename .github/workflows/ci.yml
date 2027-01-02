@@ -449,8 +449,16 @@ jobs:
           go test -tags="$tags" -gcflags=runtime/native=-d=checkptr=2 -count=1 ./internal/hal/vulkan/vk \
             -run '^Test(TrogonWordCalls|TrogonNativeDraw|GeneratedWrappersDoNotAllocate|FFICallSurvivesStackMoveDuringCall|CmdList)'
           go test -tags="$tags" -count=1 ./internal/hal/vulkan \
-            -run '^Test(ComputePassDispatchBarriers|ComputeBatchRecordsCoreBarriers|IndirectValidationBatch)$'
+            -run '^Test(ComputePassDispatchBarriers|ComputeBatchRecordsCoreBarriers|IndirectValidationBatch|IndirectDrawFeatures)$'
+          go test -tags="$tags" -count=1 ./internal/hal/allbackends -run '^TestFeatureShaderDrawIndex$'
         done
+
+    - name: Check stack relocation and allocation-free Vulkan word calls with strict pointer checks
+      env:
+        WGPU_REQUIRE: "vulkan,vvl"
+      run: |
+        go test -tags=trogonnative,trogonimmediate,trogonwords -gcflags=all=-d=checkptr=2 -count=1 ./internal/hal/vulkan/vk \
+          -run '^Test(TrogonWordCalls|TrogonNativeDraw|GeneratedWrappersDoNotAllocate|FFICallSurvivesStackMoveDuringCall|CmdList)'
 
     # No Test leg has a Vulkan driver, so TestDrawIndirectCount skips its
     # Vulkan path everywhere else. Here it must draw: lavapipe offers

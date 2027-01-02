@@ -2939,6 +2939,15 @@ func (c *Commands) CmdSetStencilWriteMask(commandBuffer CommandBuffer, faceMask 
 
 // CmdSetStencilReference wraps vkCmdSetStencilReference.
 func (c *Commands) CmdSetStencilReference(commandBuffer CommandBuffer, faceMask StencilFaceFlags, reference uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdSetStencilReference, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(faceMask)),
+			uintptr(uint32(reference)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&faceMask),
@@ -3804,6 +3813,18 @@ func (c *Commands) CmdEndRenderPass(commandBuffer CommandBuffer) {
 
 // CmdExecuteCommands wraps vkCmdExecuteCommands.
 func (c *Commands) CmdExecuteCommands(commandBuffer CommandBuffer, commandBufferCount uint32, pCommandBuffers *CommandBuffer) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdExecuteCommands, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(commandBufferCount)),
+			uintptr(unsafe.Pointer(pCommandBuffers)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pCommandBuffers))
+		}
+		return
+	}
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&commandBufferCount),

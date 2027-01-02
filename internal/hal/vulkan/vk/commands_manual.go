@@ -21,6 +21,13 @@ func (c *Commands) CmdWriteTimestamp(commandBuffer CommandBuffer, pipelineStage 
 	if c.cmdWriteTimestamp == nil {
 		return
 	}
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdWriteTimestamp, Args: [6]uintptr{
+			uintptr(commandBuffer), uintptr(uint32(pipelineStage)), uintptr(queryPool), uintptr(query),
+		}}
+		_, _ = call.Invoke()
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pipelineStage),
