@@ -1443,9 +1443,9 @@ func (e *CommandEncoder) BeginComputePass(desc *hal.ComputePassDescriptor) hal.C
 		cpe.endTimestamp = e.beginPassTimestamps(tw.QuerySet, tw.BeginningOfPassWriteIndex, tw.EndOfPassWriteIndex)
 	}
 
-	// The pass's commands go into the command list and reach the driver in
-	// one batched call at End, or earlier when core records a barrier.
-	if e.device != nil && e.device.barrier2 && e.active != 0 {
+	// Immediate builds issue compute commands and barriers individually.
+	// Other builds can hold them until End on synchronization2 devices.
+	if !vk.SingleCalls && e.device != nil && e.device.barrier2 && e.active != 0 {
 		e.computeBatch = true
 		e.rec().SetHold(true)
 	}
@@ -1689,7 +1689,7 @@ func (e *RenderPassEncoder) DrawIndirect(buffer hal.Buffer, offset uint64, drawC
 	if !indirect.RangeFits(buf.size, offset, uint64(drawIndirectStride), drawCount) {
 		return
 	}
-	call, batched, ok := indirectCallPlan(e.encoder.device.supportsMultiDrawIndirect,
+	call, batched, ok := indirectCallPlan(!vk.SingleCalls && e.encoder.device.supportsMultiDrawIndirect,
 		e.encoder.device.maxDrawIndirectCount, offset, drawCount, drawIndirectStride)
 	if !ok {
 		return
@@ -1698,7 +1698,7 @@ func (e *RenderPassEncoder) DrawIndirect(buffer hal.Buffer, offset uint64, drawC
 		e.encoder.rec().DrawIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
 		return
 	}
-	if e.encoder.rec().TryIndirectScope(false, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
+	if !vk.SingleCalls && e.encoder.rec().TryIndirectScope(false, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
 		return
 	}
 	for i := uint32(0); i < drawCount; i++ {
@@ -1720,7 +1720,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 		return
 	}
 	call, batched, ok := indirectCallPlan(
-		e.encoder.device.supportsMultiDrawIndirect,
+		!vk.SingleCalls && e.encoder.device.supportsMultiDrawIndirect,
 		e.encoder.device.maxDrawIndirectCount,
 		offset,
 		drawCount,
@@ -1734,7 +1734,7 @@ func (e *RenderPassEncoder) DrawIndexedIndirect(buffer hal.Buffer, offset uint64
 		e.encoder.rec().DrawIndexedIndirect(e.encoder.active, buf.handle, vk.DeviceSize(call.offset), call.count, call.stride)
 		return
 	}
-	if e.encoder.rec().TryIndirectScope(true, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
+	if !vk.SingleCalls && e.encoder.rec().TryIndirectScope(true, e.encoder.active, buf.handle, vk.DeviceSize(offset), drawCount, call.stride) {
 		return
 	}
 	for i := uint32(0); i < drawCount; i++ {

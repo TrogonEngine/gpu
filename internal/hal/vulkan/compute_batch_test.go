@@ -18,20 +18,20 @@ import (
 func TestComputeBatchRecordsCoreBarriers(t *testing.T) {
 	enc := &CommandEncoder{device: &Device{cmds: &vk.Commands{}, barrier2: true}, active: 1}
 	pass := enc.BeginComputePass(&hal.ComputePassDescriptor{})
-	if !enc.computeBatch {
-		t.Fatal("compute pass on a synchronization2 device is not batched")
+	if enc.computeBatch == vk.SingleCalls {
+		t.Fatalf("single calls %v, compute batch %v", vk.SingleCalls, enc.computeBatch)
 	}
 	storage := hal.BufferUsageTransition{OldUsage: gputypes.BufferUsageStorage, NewUsage: gputypes.BufferUsageStorage}
 	image := hal.TextureUsageTransition{OldUsage: gputypes.TextureUsageStorageBinding, NewUsage: gputypes.TextureUsageStorageBinding}
 	for range 3 {
 		pass.Dispatch(1, 1, 1)
 		enc.TransitionBuffers([]hal.BufferBarrier{{Buffer: &Buffer{handle: 2}, Usage: storage}})
-		if !enc.held.Pending() {
-			t.Fatal("a buffer barrier made the calls the compute pass had recorded")
+		if enc.held.Pending() == vk.SingleCalls || enc.held.Holding() == vk.SingleCalls {
+			t.Fatalf("unexpected recording state after buffer barrier, single calls %v", vk.SingleCalls)
 		}
 		enc.TransitionTextures([]hal.TextureBarrier{{Texture: &Texture{handle: 3, format: gputypes.TextureFormatRGBA8Unorm}, Usage: image}})
-		if !enc.held.Pending() {
-			t.Fatal("a texture barrier made the calls the compute pass had recorded")
+		if enc.held.Pending() == vk.SingleCalls || enc.held.Holding() == vk.SingleCalls {
+			t.Fatalf("unexpected recording state after texture barrier, single calls %v", vk.SingleCalls)
 		}
 	}
 	pass.End()
@@ -92,6 +92,13 @@ func TestIndirectValidationBatch(t *testing.T) {
 	pass := enc.BeginComputePass(nil).(*ComputePassEncoder)
 	validate := func() bool {
 		return pass.TryBatchIndirectValidation(&ComputePipeline{handle: 2}, &BindGroup{handle: 3}, &BindGroup{handle: 4}, &Buffer{handle: 5})
+	}
+	if vk.SingleCalls {
+		if validate() || enc.computeBatch || enc.held != nil || pass.pipeline != nil {
+			t.Fatal("immediate validation unexpectedly recorded commands")
+		}
+		pass.End()
+		return
 	}
 	pass.endTimestamp.pool = 1
 	if validate() || enc.held.Pending() || pass.pipeline != nil {

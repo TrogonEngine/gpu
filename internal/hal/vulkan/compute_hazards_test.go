@@ -69,8 +69,8 @@ func TestComputePassDispatchBarriers(t *testing.T) {
 		if enc.hazards.Pending() {
 			t.Fatalf("barrier2=%v: a core barrier left dispatch writes unfenced", barrier2)
 		}
-		if barrier2 && !enc.held.ExtendMemoryBarrier2(enc.active, 0, 0) {
-			t.Fatal("core's storage barrier did not widen the global barrier")
+		if barrier2 && enc.held.ExtendMemoryBarrier2(enc.active, 0, 0) == vk.SingleCalls {
+			t.Fatalf("unexpected deferred storage barrier, single calls %v", vk.SingleCalls)
 		}
 		pass.Dispatch(1, 1, 1)
 		// Buffer 10 had a barrier in the pass and no dispatch touched it

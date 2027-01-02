@@ -1118,6 +1118,108 @@ func isVulkanEnum(typeName string) bool {
 	return knownEnums[typeName]
 }
 
+// Only specialize audited fixed signatures. Changes in vk.xml must match
+// the full ABI shape before a direct frame may replace the prepared path.
+var wordSignatures = map[string]string{
+	"vkGetEventStatus":         "Result(handle,handle)",
+	"vkGetFenceStatus":         "Result(handle,handle)",
+	"vkResetFences":            "Result(handle,u32,ptr)",
+	"vkWaitForFences":          "Result(handle,u32,ptr,u32,u64)",
+	"vkBeginCommandBuffer":     "Result(handle,ptr)",
+	"vkEndCommandBuffer":       "Result(handle)",
+	"vkResetCommandPool":       "Result(handle,handle,u32)",
+	"vkResetCommandBuffer":     "Result(handle,u32)",
+	"vkAllocateCommandBuffers": "Result(handle,ptr,ptr)",
+	"vkFreeCommandBuffers":     "void(handle,handle,u32,ptr)",
+	"vkQueueSubmit":            "Result(handle,u32,ptr,handle)",
+	"vkQueueSubmit2":           "Result(handle,u32,ptr,handle)",
+	"vkQueuePresentKHR":        "Result(handle,ptr)",
+	"vkAcquireNextImageKHR":    "Result(handle,handle,u64,handle,handle,ptr)",
+	"vkResetDescriptorPool":    "Result(handle,handle,u32)",
+	"vkAllocateDescriptorSets": "Result(handle,ptr,ptr)",
+	"vkUpdateDescriptorSets":   "void(handle,u32,ptr,u32,ptr)",
+	"vkCmdBindDescriptorSets":  "void(handle,u32,handle,u32,u32,ptr,u32,ptr)",
+	"vkCmdBindPipeline":        "void(handle,u32,handle)",
+	"vkCmdBindIndexBuffer":     "void(handle,handle,u64,u32)",
+	"vkCmdBindVertexBuffers":   "void(handle,u32,u32,ptr,ptr)",
+	"vkCmdSetViewport":         "void(handle,u32,u32,ptr)",
+	"vkCmdSetScissor":          "void(handle,u32,u32,ptr)",
+	"vkCmdPushConstants":       "void(handle,handle,u32,u32,u32,ptr)",
+	"vkCmdDraw":                "void(handle,u32,u32,u32,u32)",
+	"vkCmdDrawIndexed":         "void(handle,u32,u32,u32,i32,u32)",
+	"vkCmdDrawIndirect":        "void(handle,handle,u64,u32,u32)",
+	"vkCmdDrawIndexedIndirect": "void(handle,handle,u64,u32,u32)",
+	"vkCmdDispatch":            "void(handle,u32,u32,u32)",
+	"vkCmdDispatchIndirect":    "void(handle,handle,u64)",
+	"vkCmdCopyBuffer":          "void(handle,handle,handle,u32,ptr)",
+	"vkCmdCopyImage":           "void(handle,handle,u32,handle,u32,u32,ptr)",
+	"vkCmdCopyBufferToImage":   "void(handle,handle,handle,u32,u32,ptr)",
+	"vkCmdCopyImageToBuffer":   "void(handle,handle,u32,handle,u32,ptr)",
+	"vkCmdFillBuffer":          "void(handle,handle,u64,u64,u32)",
+	"vkCmdResolveImage":        "void(handle,handle,u32,handle,u32,u32,ptr)",
+	"vkCmdBeginRenderPass":     "void(handle,ptr,u32)",
+	"vkCmdEndRenderPass":       "void(handle)",
+	"vkCmdBeginRendering":      "void(handle,ptr)",
+	"vkCmdEndRendering":        "void(handle)",
+	"vkCmdPipelineBarrier":     "void(handle,u32,u32,u32,u32,ptr,u32,ptr,u32,ptr)",
+	"vkCmdPipelineBarrier2":    "void(handle,ptr)",
+}
+
+// writeWordCall generates one runtime transition per Vulkan operation.
+func writeWordCall(f *os.File, name, field string, sig commandSignature, params []Param) {
+	want, ok := wordSignatures[name]
+	if !ok || len(params) == 0 || len(params) > 10 || len(sig.paramTypes) != len(params) ||
+		sig.returnType+"("+strings.Join(sig.paramTypes, ",")+")" != want {
+		return
+	}
+	result := sig.returnType == "Result"
+	if result && len(params) > 6 || !result && sig.returnType != "void" {
+		return
+	}
+	var args []string
+	for i, p := range params {
+		expr := p.Name
+		switch sig.paramTypes[i] {
+		case "handle", "u64":
+		case "u32":
+			expr = "uint32(" + expr + ")"
+		case "i32":
+			expr = "int32(" + expr + ")"
+		case "ptr":
+			if !strings.HasPrefix(vkToGoParamType(p), "*") {
+				return
+			}
+			expr = "unsafe.Pointer(" + expr + ")"
+		default:
+			return
+		}
+		args = append(args, "uintptr("+expr+")")
+	}
+	fmt.Fprintln(f, "\tif useWordCalls {")
+	frame, target, size := "registerCall", "Entry:c."+field, 6
+	switch {
+	case len(args) > 8:
+		frame, target, size = "voidCall", "PC:uintptr(c."+field+")", 10
+	case len(args) > 6:
+		frame, size = "eightCall", 8
+	}
+	fmt.Fprintf(f, "\t\tcall := %s{%s, Args:[%d]uintptr{\n%s,\n}}\n", frame, target, size, strings.Join(args, ",\n"))
+	if result {
+		fmt.Fprintln(f, "\t\tstatus, err := call.Invoke()")
+	} else {
+		fmt.Fprintln(f, "\t\tcall.Invoke()")
+	}
+	// Keep pointer targets stable and live across blocking calls and callbacks.
+	writeEscapes(f, pointerArgExprs(params))
+	if result {
+		fmt.Fprintln(f, "\t\tif err != nil {return ErrorInitializationFailed}")
+		fmt.Fprintln(f, "\t\treturn Result(status)")
+	} else {
+		fmt.Fprintln(f, "\t\treturn")
+	}
+	fmt.Fprintln(f, "\t}")
+}
+
 // generateCommandMethod generates a wrapper method for a Vulkan command
 func generateCommandMethod(f *os.File, cmd Command) error {
 	name := cmd.Proto.Name
@@ -1172,6 +1274,8 @@ func generateCommandMethod(f *os.File, cmd Command) error {
 	}
 
 	fmt.Fprintln(f, " {")
+
+	writeWordCall(f, name, goFieldName, sig, params)
 
 	// Method body
 	hasReturn := returnType == "VkResult" || returnType != "void"

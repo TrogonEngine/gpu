@@ -1020,6 +1020,22 @@ func (c *Commands) GetDeviceQueue(device Device, queueFamilyIndex uint32, queueI
 
 // QueueSubmit wraps vkQueueSubmit.
 func (c *Commands) QueueSubmit(queue Queue, submitCount uint32, pSubmits *SubmitInfo, fence Fence) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.queueSubmit, Args: [6]uintptr{
+			uintptr(queue),
+			uintptr(uint32(submitCount)),
+			uintptr(unsafe.Pointer(pSubmits)),
+			uintptr(fence),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pSubmits))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&queue),
@@ -1352,6 +1368,21 @@ func (c *Commands) DestroyFence(device Device, fence Fence, pAllocator *Allocati
 
 // ResetFences wraps vkResetFences.
 func (c *Commands) ResetFences(device Device, fenceCount uint32, pFences *Fence) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.resetFences, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(uint32(fenceCount)),
+			uintptr(unsafe.Pointer(pFences)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pFences))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -1373,6 +1404,17 @@ func (c *Commands) ResetFences(device Device, fenceCount uint32, pFences *Fence)
 
 // GetFenceStatus wraps vkGetFenceStatus.
 func (c *Commands) GetFenceStatus(device Device, fence Fence) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.getFenceStatus, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(fence),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -1389,6 +1431,23 @@ func (c *Commands) GetFenceStatus(device Device, fence Fence) Result {
 
 // WaitForFences wraps vkWaitForFences.
 func (c *Commands) WaitForFences(device Device, fenceCount uint32, pFences *Fence, waitAll Bool32, timeout uint64) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.waitForFences, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(uint32(fenceCount)),
+			uintptr(unsafe.Pointer(pFences)),
+			uintptr(uint32(waitAll)),
+			uintptr(timeout),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pFences))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -1492,6 +1551,17 @@ func (c *Commands) DestroyEvent(device Device, event Event, pAllocator *Allocati
 
 // GetEventStatus wraps vkGetEventStatus.
 func (c *Commands) GetEventStatus(device Device, event Event) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.getEventStatus, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(event),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -2258,6 +2328,18 @@ func (c *Commands) DestroyDescriptorPool(device Device, descriptorPool Descripto
 
 // ResetDescriptorPool wraps vkResetDescriptorPool.
 func (c *Commands) ResetDescriptorPool(device Device, descriptorPool DescriptorPool, flags DescriptorPoolResetFlags) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.resetDescriptorPool, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(descriptorPool),
+			uintptr(uint32(flags)),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -2275,6 +2357,22 @@ func (c *Commands) ResetDescriptorPool(device Device, descriptorPool DescriptorP
 
 // AllocateDescriptorSets wraps vkAllocateDescriptorSets.
 func (c *Commands) AllocateDescriptorSets(device Device, pAllocateInfo *DescriptorSetAllocateInfo, pDescriptorSets *DescriptorSet) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.allocateDescriptorSets, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(unsafe.Pointer(pAllocateInfo)),
+			uintptr(unsafe.Pointer(pDescriptorSets)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pAllocateInfo))
+			ffiEscape(unsafe.Pointer(pDescriptorSets))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -2319,6 +2417,21 @@ func (c *Commands) FreeDescriptorSets(device Device, descriptorPool DescriptorPo
 
 // UpdateDescriptorSets wraps vkUpdateDescriptorSets.
 func (c *Commands) UpdateDescriptorSets(device Device, descriptorWriteCount uint32, pDescriptorWrites *WriteDescriptorSet, descriptorCopyCount uint32, pDescriptorCopies *CopyDescriptorSet) {
+	if useWordCalls {
+		call := registerCall{Entry: c.updateDescriptorSets, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(uint32(descriptorWriteCount)),
+			uintptr(unsafe.Pointer(pDescriptorWrites)),
+			uintptr(uint32(descriptorCopyCount)),
+			uintptr(unsafe.Pointer(pDescriptorCopies)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pDescriptorWrites))
+			ffiEscape(unsafe.Pointer(pDescriptorCopies))
+		}
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&device),
 		unsafe.Pointer(&descriptorWriteCount),
@@ -2491,6 +2604,18 @@ func (c *Commands) DestroyCommandPool(device Device, commandPool CommandPool, pA
 
 // ResetCommandPool wraps vkResetCommandPool.
 func (c *Commands) ResetCommandPool(device Device, commandPool CommandPool, flags CommandPoolResetFlags) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.resetCommandPool, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(commandPool),
+			uintptr(uint32(flags)),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -2508,6 +2633,22 @@ func (c *Commands) ResetCommandPool(device Device, commandPool CommandPool, flag
 
 // AllocateCommandBuffers wraps vkAllocateCommandBuffers.
 func (c *Commands) AllocateCommandBuffers(device Device, pAllocateInfo *CommandBufferAllocateInfo, pCommandBuffers *CommandBuffer) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.allocateCommandBuffers, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(unsafe.Pointer(pAllocateInfo)),
+			uintptr(unsafe.Pointer(pCommandBuffers)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pAllocateInfo))
+			ffiEscape(unsafe.Pointer(pCommandBuffers))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -2530,6 +2671,19 @@ func (c *Commands) AllocateCommandBuffers(device Device, pAllocateInfo *CommandB
 
 // FreeCommandBuffers wraps vkFreeCommandBuffers.
 func (c *Commands) FreeCommandBuffers(device Device, commandPool CommandPool, commandBufferCount uint32, pCommandBuffers *CommandBuffer) {
+	if useWordCalls {
+		call := registerCall{Entry: c.freeCommandBuffers, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(commandPool),
+			uintptr(uint32(commandBufferCount)),
+			uintptr(unsafe.Pointer(pCommandBuffers)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pCommandBuffers))
+		}
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&device),
 		unsafe.Pointer(&commandPool),
@@ -2547,6 +2701,20 @@ func (c *Commands) FreeCommandBuffers(device Device, commandPool CommandPool, co
 
 // BeginCommandBuffer wraps vkBeginCommandBuffer.
 func (c *Commands) BeginCommandBuffer(commandBuffer CommandBuffer, pBeginInfo *CommandBufferBeginInfo) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.beginCommandBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(unsafe.Pointer(pBeginInfo)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pBeginInfo))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
@@ -2567,6 +2735,16 @@ func (c *Commands) BeginCommandBuffer(commandBuffer CommandBuffer, pBeginInfo *C
 
 // EndCommandBuffer wraps vkEndCommandBuffer.
 func (c *Commands) EndCommandBuffer(commandBuffer CommandBuffer) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.endCommandBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
@@ -2582,6 +2760,17 @@ func (c *Commands) EndCommandBuffer(commandBuffer CommandBuffer) Result {
 
 // ResetCommandBuffer wraps vkResetCommandBuffer.
 func (c *Commands) ResetCommandBuffer(commandBuffer CommandBuffer, flags CommandBufferResetFlags) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.resetCommandBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(flags)),
+		}}
+		status, err := call.Invoke()
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
@@ -2598,6 +2787,15 @@ func (c *Commands) ResetCommandBuffer(commandBuffer CommandBuffer, flags Command
 
 // CmdBindPipeline wraps vkCmdBindPipeline.
 func (c *Commands) CmdBindPipeline(commandBuffer CommandBuffer, pipelineBindPoint PipelineBindPoint, pipeline Pipeline) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdBindPipeline, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(pipelineBindPoint)),
+			uintptr(pipeline),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pipelineBindPoint),
@@ -2623,6 +2821,19 @@ func (c *Commands) CmdSetAttachmentFeedbackLoopEnableEXT(commandBuffer CommandBu
 
 // CmdSetViewport wraps vkCmdSetViewport.
 func (c *Commands) CmdSetViewport(commandBuffer CommandBuffer, firstViewport uint32, viewportCount uint32, pViewports *Viewport) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdSetViewport, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(firstViewport)),
+			uintptr(uint32(viewportCount)),
+			uintptr(unsafe.Pointer(pViewports)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pViewports))
+		}
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&firstViewport),
@@ -2640,6 +2851,19 @@ func (c *Commands) CmdSetViewport(commandBuffer CommandBuffer, firstViewport uin
 
 // CmdSetScissor wraps vkCmdSetScissor.
 func (c *Commands) CmdSetScissor(commandBuffer CommandBuffer, firstScissor uint32, scissorCount uint32, pScissors *Rect2D) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdSetScissor, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(firstScissor)),
+			uintptr(uint32(scissorCount)),
+			uintptr(unsafe.Pointer(pScissors)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pScissors))
+		}
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&firstScissor),
@@ -2728,6 +2952,24 @@ func (c *Commands) CmdSetStencilReference(commandBuffer CommandBuffer, faceMask 
 
 // CmdBindDescriptorSets wraps vkCmdBindDescriptorSets.
 func (c *Commands) CmdBindDescriptorSets(commandBuffer CommandBuffer, pipelineBindPoint PipelineBindPoint, layout PipelineLayout, firstSet uint32, descriptorSetCount uint32, pDescriptorSets *DescriptorSet, dynamicOffsetCount uint32, pDynamicOffsets *uint32) {
+	if useWordCalls {
+		call := eightCall{Entry: c.cmdBindDescriptorSets, Args: [8]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(pipelineBindPoint)),
+			uintptr(layout),
+			uintptr(uint32(firstSet)),
+			uintptr(uint32(descriptorSetCount)),
+			uintptr(unsafe.Pointer(pDescriptorSets)),
+			uintptr(uint32(dynamicOffsetCount)),
+			uintptr(unsafe.Pointer(pDynamicOffsets)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pDescriptorSets))
+			ffiEscape(unsafe.Pointer(pDynamicOffsets))
+		}
+		return
+	}
 	args := [8]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pipelineBindPoint),
@@ -2750,6 +2992,16 @@ func (c *Commands) CmdBindDescriptorSets(commandBuffer CommandBuffer, pipelineBi
 
 // CmdBindIndexBuffer wraps vkCmdBindIndexBuffer.
 func (c *Commands) CmdBindIndexBuffer(commandBuffer CommandBuffer, buffer Buffer, offset DeviceSize, indexType IndexType) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdBindIndexBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(buffer),
+			uintptr(offset),
+			uintptr(uint32(indexType)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&buffer),
@@ -2764,6 +3016,21 @@ func (c *Commands) CmdBindIndexBuffer(commandBuffer CommandBuffer, buffer Buffer
 
 // CmdBindVertexBuffers wraps vkCmdBindVertexBuffers.
 func (c *Commands) CmdBindVertexBuffers(commandBuffer CommandBuffer, firstBinding uint32, bindingCount uint32, pBuffers *Buffer, pOffsets *DeviceSize) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdBindVertexBuffers, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(firstBinding)),
+			uintptr(uint32(bindingCount)),
+			uintptr(unsafe.Pointer(pBuffers)),
+			uintptr(unsafe.Pointer(pOffsets)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pBuffers))
+			ffiEscape(unsafe.Pointer(pOffsets))
+		}
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&firstBinding),
@@ -2783,6 +3050,17 @@ func (c *Commands) CmdBindVertexBuffers(commandBuffer CommandBuffer, firstBindin
 
 // CmdDraw wraps vkCmdDraw.
 func (c *Commands) CmdDraw(commandBuffer CommandBuffer, vertexCount uint32, instanceCount uint32, firstVertex uint32, firstInstance uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDraw, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(vertexCount)),
+			uintptr(uint32(instanceCount)),
+			uintptr(uint32(firstVertex)),
+			uintptr(uint32(firstInstance)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&vertexCount),
@@ -2798,6 +3076,18 @@ func (c *Commands) CmdDraw(commandBuffer CommandBuffer, vertexCount uint32, inst
 
 // CmdDrawIndexed wraps vkCmdDrawIndexed.
 func (c *Commands) CmdDrawIndexed(commandBuffer CommandBuffer, indexCount uint32, instanceCount uint32, firstIndex uint32, vertexOffset int32, firstInstance uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDrawIndexed, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(indexCount)),
+			uintptr(uint32(instanceCount)),
+			uintptr(uint32(firstIndex)),
+			uintptr(int32(vertexOffset)),
+			uintptr(uint32(firstInstance)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [6]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&indexCount),
@@ -2818,6 +3108,17 @@ func (c *Commands) CmdDrawIndexed(commandBuffer CommandBuffer, indexCount uint32
 
 // CmdDrawIndirect wraps vkCmdDrawIndirect.
 func (c *Commands) CmdDrawIndirect(commandBuffer CommandBuffer, buffer Buffer, offset DeviceSize, drawCount uint32, stride uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDrawIndirect, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(buffer),
+			uintptr(offset),
+			uintptr(uint32(drawCount)),
+			uintptr(uint32(stride)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&buffer),
@@ -2833,6 +3134,17 @@ func (c *Commands) CmdDrawIndirect(commandBuffer CommandBuffer, buffer Buffer, o
 
 // CmdDrawIndexedIndirect wraps vkCmdDrawIndexedIndirect.
 func (c *Commands) CmdDrawIndexedIndirect(commandBuffer CommandBuffer, buffer Buffer, offset DeviceSize, drawCount uint32, stride uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDrawIndexedIndirect, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(buffer),
+			uintptr(offset),
+			uintptr(uint32(drawCount)),
+			uintptr(uint32(stride)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&buffer),
@@ -2848,6 +3160,16 @@ func (c *Commands) CmdDrawIndexedIndirect(commandBuffer CommandBuffer, buffer Bu
 
 // CmdDispatch wraps vkCmdDispatch.
 func (c *Commands) CmdDispatch(commandBuffer CommandBuffer, groupCountX uint32, groupCountY uint32, groupCountZ uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDispatch, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(groupCountX)),
+			uintptr(uint32(groupCountY)),
+			uintptr(uint32(groupCountZ)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&groupCountX),
@@ -2862,6 +3184,15 @@ func (c *Commands) CmdDispatch(commandBuffer CommandBuffer, groupCountX uint32, 
 
 // CmdDispatchIndirect wraps vkCmdDispatchIndirect.
 func (c *Commands) CmdDispatchIndirect(commandBuffer CommandBuffer, buffer Buffer, offset DeviceSize) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdDispatchIndirect, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(buffer),
+			uintptr(offset),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&buffer),
@@ -2926,6 +3257,20 @@ func (c *Commands) CmdUpdatePipelineIndirectBufferNV(commandBuffer CommandBuffer
 
 // CmdCopyBuffer wraps vkCmdCopyBuffer.
 func (c *Commands) CmdCopyBuffer(commandBuffer CommandBuffer, srcBuffer Buffer, dstBuffer Buffer, regionCount uint32, pRegions *BufferCopy) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdCopyBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(srcBuffer),
+			uintptr(dstBuffer),
+			uintptr(uint32(regionCount)),
+			uintptr(unsafe.Pointer(pRegions)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRegions))
+		}
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcBuffer),
@@ -2944,6 +3289,22 @@ func (c *Commands) CmdCopyBuffer(commandBuffer CommandBuffer, srcBuffer Buffer, 
 
 // CmdCopyImage wraps vkCmdCopyImage.
 func (c *Commands) CmdCopyImage(commandBuffer CommandBuffer, srcImage Image, srcImageLayout ImageLayout, dstImage Image, dstImageLayout ImageLayout, regionCount uint32, pRegions *ImageCopy) {
+	if useWordCalls {
+		call := eightCall{Entry: c.cmdCopyImage, Args: [8]uintptr{
+			uintptr(commandBuffer),
+			uintptr(srcImage),
+			uintptr(uint32(srcImageLayout)),
+			uintptr(dstImage),
+			uintptr(uint32(dstImageLayout)),
+			uintptr(uint32(regionCount)),
+			uintptr(unsafe.Pointer(pRegions)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRegions))
+		}
+		return
+	}
 	args := [7]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcImage),
@@ -2966,6 +3327,21 @@ func (c *Commands) CmdCopyImage(commandBuffer CommandBuffer, srcImage Image, src
 
 // CmdCopyBufferToImage wraps vkCmdCopyBufferToImage.
 func (c *Commands) CmdCopyBufferToImage(commandBuffer CommandBuffer, srcBuffer Buffer, dstImage Image, dstImageLayout ImageLayout, regionCount uint32, pRegions *BufferImageCopy) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdCopyBufferToImage, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(srcBuffer),
+			uintptr(dstImage),
+			uintptr(uint32(dstImageLayout)),
+			uintptr(uint32(regionCount)),
+			uintptr(unsafe.Pointer(pRegions)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRegions))
+		}
+		return
+	}
 	args := [6]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcBuffer),
@@ -2985,6 +3361,21 @@ func (c *Commands) CmdCopyBufferToImage(commandBuffer CommandBuffer, srcBuffer B
 
 // CmdCopyImageToBuffer wraps vkCmdCopyImageToBuffer.
 func (c *Commands) CmdCopyImageToBuffer(commandBuffer CommandBuffer, srcImage Image, srcImageLayout ImageLayout, dstBuffer Buffer, regionCount uint32, pRegions *BufferImageCopy) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdCopyImageToBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(srcImage),
+			uintptr(uint32(srcImageLayout)),
+			uintptr(dstBuffer),
+			uintptr(uint32(regionCount)),
+			uintptr(unsafe.Pointer(pRegions)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRegions))
+		}
+		return
+	}
 	args := [6]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcImage),
@@ -3040,6 +3431,17 @@ func (c *Commands) CmdCopyMemoryToImageIndirectKHR(commandBuffer CommandBuffer, 
 
 // CmdFillBuffer wraps vkCmdFillBuffer.
 func (c *Commands) CmdFillBuffer(commandBuffer CommandBuffer, dstBuffer Buffer, dstOffset DeviceSize, size DeviceSize, data uint32) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdFillBuffer, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(dstBuffer),
+			uintptr(dstOffset),
+			uintptr(size),
+			uintptr(uint32(data)),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [5]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&dstBuffer),
@@ -3114,6 +3516,22 @@ func (c *Commands) CmdClearAttachments(commandBuffer CommandBuffer, attachmentCo
 
 // CmdResolveImage wraps vkCmdResolveImage.
 func (c *Commands) CmdResolveImage(commandBuffer CommandBuffer, srcImage Image, srcImageLayout ImageLayout, dstImage Image, dstImageLayout ImageLayout, regionCount uint32, pRegions *ImageResolve) {
+	if useWordCalls {
+		call := eightCall{Entry: c.cmdResolveImage, Args: [8]uintptr{
+			uintptr(commandBuffer),
+			uintptr(srcImage),
+			uintptr(uint32(srcImageLayout)),
+			uintptr(dstImage),
+			uintptr(uint32(dstImageLayout)),
+			uintptr(uint32(regionCount)),
+			uintptr(unsafe.Pointer(pRegions)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRegions))
+		}
+		return
+	}
 	args := [7]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcImage),
@@ -3162,6 +3580,27 @@ func (c *Commands) CmdResetEvent(commandBuffer CommandBuffer, event Event, stage
 
 // CmdPipelineBarrier wraps vkCmdPipelineBarrier.
 func (c *Commands) CmdPipelineBarrier(commandBuffer CommandBuffer, srcStageMask PipelineStageFlags, dstStageMask PipelineStageFlags, dependencyFlags DependencyFlags, memoryBarrierCount uint32, pMemoryBarriers *MemoryBarrier, bufferMemoryBarrierCount uint32, pBufferMemoryBarriers *BufferMemoryBarrier, imageMemoryBarrierCount uint32, pImageMemoryBarriers *ImageMemoryBarrier) {
+	if useWordCalls {
+		call := voidCall{PC: uintptr(c.cmdPipelineBarrier), Args: [10]uintptr{
+			uintptr(commandBuffer),
+			uintptr(uint32(srcStageMask)),
+			uintptr(uint32(dstStageMask)),
+			uintptr(uint32(dependencyFlags)),
+			uintptr(uint32(memoryBarrierCount)),
+			uintptr(unsafe.Pointer(pMemoryBarriers)),
+			uintptr(uint32(bufferMemoryBarrierCount)),
+			uintptr(unsafe.Pointer(pBufferMemoryBarriers)),
+			uintptr(uint32(imageMemoryBarrierCount)),
+			uintptr(unsafe.Pointer(pImageMemoryBarriers)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pMemoryBarriers))
+			ffiEscape(unsafe.Pointer(pBufferMemoryBarriers))
+			ffiEscape(unsafe.Pointer(pImageMemoryBarriers))
+		}
+		return
+	}
 	args := [10]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&srcStageMask),
@@ -3273,6 +3712,21 @@ func (c *Commands) CmdResetQueryPool(commandBuffer CommandBuffer, queryPool Quer
 
 // CmdPushConstants wraps vkCmdPushConstants.
 func (c *Commands) CmdPushConstants(commandBuffer CommandBuffer, layout PipelineLayout, stageFlags ShaderStageFlags, offset uint32, size uint32, pValues *uintptr) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdPushConstants, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(layout),
+			uintptr(uint32(stageFlags)),
+			uintptr(uint32(offset)),
+			uintptr(uint32(size)),
+			uintptr(unsafe.Pointer(pValues)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pValues))
+		}
+		return
+	}
 	args := [6]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&layout),
@@ -3292,6 +3746,18 @@ func (c *Commands) CmdPushConstants(commandBuffer CommandBuffer, layout Pipeline
 
 // CmdBeginRenderPass wraps vkCmdBeginRenderPass.
 func (c *Commands) CmdBeginRenderPass(commandBuffer CommandBuffer, pRenderPassBegin *RenderPassBeginInfo, contents SubpassContents) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdBeginRenderPass, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(unsafe.Pointer(pRenderPassBegin)),
+			uintptr(uint32(contents)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRenderPassBegin))
+		}
+		return
+	}
 	args := [3]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pRenderPassBegin),
@@ -3320,6 +3786,13 @@ func (c *Commands) CmdNextSubpass(commandBuffer CommandBuffer, contents SubpassC
 
 // CmdEndRenderPass wraps vkCmdEndRenderPass.
 func (c *Commands) CmdEndRenderPass(commandBuffer CommandBuffer) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdEndRenderPass, Args: [6]uintptr{
+			uintptr(commandBuffer),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 	}
@@ -3726,6 +4199,24 @@ func (c *Commands) GetSwapchainImagesKHR(device Device, swapchain SwapchainKHR, 
 
 // AcquireNextImageKHR wraps vkAcquireNextImageKHR.
 func (c *Commands) AcquireNextImageKHR(device Device, swapchain SwapchainKHR, timeout uint64, semaphore Semaphore, fence Fence, pImageIndex *uint32) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.acquireNextImageKHR, Args: [6]uintptr{
+			uintptr(device),
+			uintptr(swapchain),
+			uintptr(timeout),
+			uintptr(semaphore),
+			uintptr(fence),
+			uintptr(unsafe.Pointer(pImageIndex)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pImageIndex))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [6]unsafe.Pointer{
 		unsafe.Pointer(&device),
@@ -3750,6 +4241,20 @@ func (c *Commands) AcquireNextImageKHR(device Device, swapchain SwapchainKHR, ti
 
 // QueuePresentKHR wraps vkQueuePresentKHR.
 func (c *Commands) QueuePresentKHR(queue Queue, pPresentInfo *PresentInfoKHR) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.queuePresentKHR, Args: [6]uintptr{
+			uintptr(queue),
+			uintptr(unsafe.Pointer(pPresentInfo)),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pPresentInfo))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&queue),
@@ -8629,6 +9134,17 @@ func (c *Commands) CmdResetEvent2(commandBuffer CommandBuffer, event Event, stag
 
 // CmdPipelineBarrier2 wraps vkCmdPipelineBarrier2.
 func (c *Commands) CmdPipelineBarrier2(commandBuffer CommandBuffer, pDependencyInfo *DependencyInfo) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdPipelineBarrier2, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(unsafe.Pointer(pDependencyInfo)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pDependencyInfo))
+		}
+		return
+	}
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pDependencyInfo),
@@ -8644,6 +9160,22 @@ func (c *Commands) CmdPipelineBarrier2(commandBuffer CommandBuffer, pDependencyI
 
 // QueueSubmit2 wraps vkQueueSubmit2.
 func (c *Commands) QueueSubmit2(queue Queue, submitCount uint32, pSubmits *SubmitInfo2, fence Fence) Result {
+	if useWordCalls {
+		call := registerCall{Entry: c.queueSubmit2, Args: [6]uintptr{
+			uintptr(queue),
+			uintptr(uint32(submitCount)),
+			uintptr(unsafe.Pointer(pSubmits)),
+			uintptr(fence),
+		}}
+		status, err := call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pSubmits))
+		}
+		if err != nil {
+			return ErrorInitializationFailed
+		}
+		return Result(status)
+	}
 	var result int32
 	args := [4]unsafe.Pointer{
 		unsafe.Pointer(&queue),
@@ -9662,6 +10194,17 @@ func (c *Commands) CmdCudaLaunchKernelNV(commandBuffer CommandBuffer, pLaunchInf
 
 // CmdBeginRendering wraps vkCmdBeginRendering.
 func (c *Commands) CmdBeginRendering(commandBuffer CommandBuffer, pRenderingInfo *RenderingInfo) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdBeginRendering, Args: [6]uintptr{
+			uintptr(commandBuffer),
+			uintptr(unsafe.Pointer(pRenderingInfo)),
+		}}
+		call.Invoke()
+		if ffiAlwaysFalse {
+			ffiEscape(unsafe.Pointer(pRenderingInfo))
+		}
+		return
+	}
 	args := [2]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 		unsafe.Pointer(&pRenderingInfo),
@@ -9677,6 +10220,13 @@ func (c *Commands) CmdBeginRendering(commandBuffer CommandBuffer, pRenderingInfo
 
 // CmdEndRendering wraps vkCmdEndRendering.
 func (c *Commands) CmdEndRendering(commandBuffer CommandBuffer) {
+	if useWordCalls {
+		call := registerCall{Entry: c.cmdEndRendering, Args: [6]uintptr{
+			uintptr(commandBuffer),
+		}}
+		call.Invoke()
+		return
+	}
 	args := [1]unsafe.Pointer{
 		unsafe.Pointer(&commandBuffer),
 	}

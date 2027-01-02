@@ -15,7 +15,7 @@ import (
 // While holding (SetHold), every method records its call: its arguments are
 // copied into Go memory, including what a pointer argument points to, so
 // nothing the caller passed needs to outlive the method. Flush then makes
-// the recorded calls in order, all of them in one native.CallBatch, and the
+// the recorded calls in order, individually on immediate builds. The
 // command buffer receives the same commands in the same order as if they
 // had been made at once. A vkCmd* function returns nothing and only appends
 // to its command buffer, so the delay is invisible to Vulkan.
@@ -174,11 +174,11 @@ func (l *CmdList) Discard() {
 	l.cur = 0
 }
 
-// Flush makes the recorded calls, in order, with one transition into C for
-// all of them (native.CallBatch), and empties the list.
+// Flush issues recorded calls in order. Immediate builds keep a separate
+// runtime transition per command even when query resets require deferral.
 func (l *CmdList) Flush() {
 	if l.replay == nil {
-		l.flushBatch()
+		l.flushRecorded()
 	}
 	for _, c := range l.chunks[:l.cur+1] {
 		if l.replay != nil {
